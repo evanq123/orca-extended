@@ -75,7 +75,7 @@ export async function downloadForkInstaller(
       type: 'warning',
       message: `Orca fork ${version} downloaded and checksum verified`,
       detail: mac
-        ? 'Unofficial, ad-hoc signed build without Apple notarization. macOS may block it. Quit Orca before replacing the app in Applications.'
+        ? 'Apple has not notarized this unofficial build. macOS may block it. Quit Orca before replacing the app in Applications.'
         : 'Unofficial, unsigned installer. Windows may show a security warning. Save your work and close Orca before installing.',
       buttons: ['Show in folder', mac ? 'Open disk image' : 'Open installer', 'Later'],
       defaultId: 0,
