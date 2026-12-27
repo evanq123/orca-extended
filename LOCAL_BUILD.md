@@ -27,23 +27,22 @@ Install Node 24+ and pnpm matching `packageManager` in `package.json`, then run:
 
 ## Publishing the fork
 
-Use **Actions → Fork release → Run workflow** on the public `llm-workspace-fork` branch. Leave **Publish** unchecked to build and verify only. Check **Publish** to create a draft, verify the three x64 installers (Linux, Windows and Intel macOS) and their checksums, and publish the stable tag at the original commit. Failed runs may leave an unpublished draft. Inspect it before deleting or rerunning. A fresh dispatch reserves the next available revision.
+### Release checklist
 
-Build Apple silicon separately on the dedicated Mac from that exact published tag and commit. Keep the signing identity off hosted runners and reuse the certificate to preserve Keychain approval. Verify the disk image, architecture and pinned signing certificate on the mounted app.
+1. Keep the stable upstream version (for example `1.4.323`) in `package.json`. When updating upstream, merge a reviewed stable tag and move inherited workflows to `.github/upstream-workflows/`. Only the manual `fork-release.yml` belongs in `.github/workflows/`.
+2. In [evanq123/orca-extended](https://github.com/evanq123/orca-extended), open a PR from a same-repository `release/<name>` branch into `fork/stable`. Review the entire change, including dependencies, scripts and workflows. Apply the exact `release` label before merging. The repository owner must personally merge the reviewed PR with the label still present. A later label cannot trigger a release. A direct push, an external fork or a different merger does not qualify.
+3. Leave the enrolled Mac awake with the coordinator user logged in and build storage mounted. Its LaunchAgent scans closed PRs and replays label history, including merges missed while offline. It reserves an unpublished draft for the exact merge commit and dispatches the hosted x64 and separate private Apple silicon workflows. Monitor Actions and the Mac coordinator log. Keep the draft, title and assets intact during recovery.
+4. After all four installers pass verification, the Mac publishes once, checks the tag and latest release and downloads all eight public assets again. Confirm completion in its log and on the [release page](https://github.com/evanq123/orca-extended/releases). A failed check leaves work pending for inspection. For a hosted outage, inspect the run and rerun failed jobs only. The coordinator resumes that run.
 
-To make the signed build available to existing Orca updaters, extend the three-installer manifest before uploading the DMG. On a trusted workstation, check out the published tag. Put the original public `fork-release.json`, the signed `orca-macos-arm64.dmg` and its `.sha512` file in a fresh directory. Check all three GitHub digests and confirm the signing run used the same tag and commit. Set `tag` and `assets` to the reviewed tag and directory, then run from the repository root.
+For a hosted build rehearsal, select **Actions → Fork release → Run workflow** on `fork/stable`. Supply the approved PR number, full merge SHA, tag and desktop version from the coordinator dry run. Leave the draft ID empty. This builds without uploading. Only the coordinator supplies a draft ID. The public workflow never publishes or accesses the signing account. Keep automated publication disabled while rehearsing a qualifying PR.
 
-```bash
-test "$(git rev-parse HEAD)" = "$(git rev-parse "$tag^{commit}")" &&
-  ORCA_LOCAL_BUILD_VERSION="${tag#v}" GITHUB_SHA="$(git rev-parse HEAD)" \
-  node config/scripts/release/fork/verify.mjs "$assets" supplement
-```
+### Tags, versions and downloads
 
-Inspect `supplement/fork-release.json` in the assets directory. Only the Apple silicon entry should be new. Keep the original manifest for rollback. Upload the checksum, replace the release manifest with the extended copy and verify its digest, then attach the DMG last. If replacement fails, restore the original manifest before retrying. Verify both uploaded file digests and update the release notes. Leave the x64 `SHA512SUMS` unchanged.
+The UTC reservation date and daily iteration identify a release, for example `v2026.12.27.1.orca.1.4.323`. Month and day are two digits. The positive daily counter has no leading zero and advances across upstream changes. Desktop installers and the Linux update feed use `YYYY.M.monthlyRevision`. The monthly revision starts at 1 and increases through the month, with `2026.12.3` as the exclusive lower bound. The first new December build could therefore be `2026.12.4`. A retry retains both identifiers.
 
-The workflow uses standard public runners and uploads directly to GitHub Releases. Keep inherited workflows in `.github/upstream-workflows/` when merging a tagged upstream release. Check that only `fork-release.yml` is in `.github/workflows/` before pushing. Keep the upstream version in `package.json`. Desktop tags use `vYYYY.M.revision` in UTC.
+`fork-release.json` contains the full `tag`, desktop `version`, stable `upstream`, exact merge `commit`, `daemonProtocolVersion` and four `files` entries with name, byte size and base64 SHA-512. Download `SHA512SUMS` and the installers from the same release. On macOS run `shasum -a 512 -c orca-macos-arm64.dmg.sha512` beside the Apple silicon image and checksum.
 
-Fork builds check the latest stable release at [evanq123/orca](https://github.com/evanq123/orca/releases) and default to notifying before downloading. Turn off checks for local experiments you want to keep. AppImage updates use the Linux updater. Windows x64 installers are unsigned. Intel disk images use ad-hoc signing. Apple silicon builds use a persistent self-signed identity. Neither is Apple notarized. For Apple silicon, download the two supplemental files from the release page and run `shasum -a 512 -c orca-macos-arm64.dmg.sha512` before opening the image. Complete macOS and Windows installations manually. Leave OS security warnings enabled. Only enable native updates after trusted signing and platform testing.
+Fork builds default to notifying before downloading. Turn off checks for local experiments you want to keep. Linux x64 AppImage updates use the Linux updater. Install manually on Windows and macOS. The Windows x64 installer is unsigned. The Intel image uses ad-hoc signing and Apple silicon uses a persistent self-signed identity. Apple has not notarized either Mac build. Keep OS security protections enabled.
 
 ## External Harness & Model Catalog Contract
 
