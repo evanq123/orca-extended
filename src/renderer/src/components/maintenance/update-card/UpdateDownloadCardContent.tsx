@@ -13,6 +13,7 @@ function isAnimatedGif(url: string | undefined): boolean {
 
 export function UpdateDownloadingContent({
   version,
+  releaseUrl,
   percent,
   changelog,
   prefersReducedMotion,
@@ -24,6 +25,7 @@ export function UpdateDownloadingContent({
   showReleaseNotes
 }: {
   version: string
+  releaseUrl?: string
   percent: number
   changelog: ChangelogData | null
   prefersReducedMotion: boolean
@@ -36,7 +38,8 @@ export function UpdateDownloadingContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const release = changelog?.release
-  const releaseNotesUrl = release ? release.releaseNotesUrl : getReleaseNotesUrlForVersion(version)
+  const releaseNotesUrl =
+    releaseUrl ?? release?.releaseNotesUrl ?? getReleaseNotesUrlForVersion(version)
   const showMedia =
     release?.mediaUrl && !mediaFailed && !(prefersReducedMotion && isAnimatedGif(release.mediaUrl))
   return (

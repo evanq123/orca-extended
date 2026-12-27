@@ -27,6 +27,7 @@ export type UpdateCheckOptions = {
 /** A newer release withheld by the user's update delay; ISO timestamps survive IPC/RPC. */
 export type DelayedUpdate = {
   version: string
+  releaseUrl?: string
   releasedAt: string
   availableAt: string
   delayDays: number
@@ -91,8 +92,6 @@ export type UpdateStatus = (
       state: 'available'
       version: string
       activeNudgeId?: string
-      // Kept for Settings release-link fallback; the current update-available handler does not populate it.
-      releaseUrl?: string
       // Main always sets this: null means fetch failure/missing version, object enables rich mode. Avoid an undefined third state.
       changelog: ChangelogData | null
       /** Linux only: a package manager owns this install, so Orca cannot apply the update itself.
@@ -111,7 +110,6 @@ export type UpdateStatus = (
   | {
       state: 'downloaded'
       version: string
-      releaseUrl?: string
       activeNudgeId?: string
       /** Install preparation is in progress; older clients can still render downloaded. */
       installing?: boolean
@@ -139,6 +137,8 @@ export type UpdateStatus = (
       installBlock?: UpdateInstallBlock
     }
 ) & {
+  /** The monthly app version alone cannot identify a dated fork release. */
+  releaseUrl?: string
   source?: UpdateSource
   automaticDownload?: boolean
   requiredByTeam?: boolean

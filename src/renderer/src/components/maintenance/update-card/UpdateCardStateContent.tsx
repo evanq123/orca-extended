@@ -113,7 +113,8 @@ export function UpdateCardStateContent({
         releaseUrl={
           isLocalBuild
             ? undefined
-            : getReleaseNotesUrlForVersion(linuxPackageRecovery.recovery.version)
+            : (status.releaseUrl ??
+              getReleaseNotesUrlForVersion(linuxPackageRecovery.recovery.version))
         }
         onClose={onCollapse}
       />
@@ -145,6 +146,7 @@ export function UpdateCardStateContent({
       return (
         <RequiredUpdateRestartContent
           version={status.version}
+          releaseUrl={status.releaseUrl}
           restart={status.teamRestart}
           requiredByOrca={status.requiredByOrca}
           onRestart={onInstallRetry}
@@ -170,6 +172,7 @@ export function UpdateCardStateContent({
     return (
       <UpdateDownloadingContent
         version={status.version}
+        releaseUrl={status.releaseUrl}
         percent={status.percent}
         changelog={changelog}
         prefersReducedMotion={prefersReducedMotion}

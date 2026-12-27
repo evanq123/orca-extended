@@ -1,6 +1,7 @@
 import type { UpdateStatus } from '../../shared/updater/update-status-types'
 import type { UpdaterCodedMessage } from '../../shared/updater/updater-failure-copy'
 import type { ElectronAutoUpdater } from './electron-updater-loader'
+import type { ForkManifest } from './releases/fork-manifest'
 
 export type UpdaterHandlerContext = {
   autoUpdater: ElectronAutoUpdater
@@ -10,6 +11,7 @@ export type UpdaterHandlerContext = {
   getPublishingWindowLastGoodCheck: () => { lastGoodTag: string } | null
   getMissingManifestPrereleaseFallbackUserInitiated: () => boolean | null
   getCurrentStatus: () => UpdateStatus
+  getForkOffer: () => ForkManifest | null
   getActiveUpdateCheckEventAttemptId: () => number | null
   getKnownReleaseUrl: () => string | undefined
   getPendingInstallVersion: () => string

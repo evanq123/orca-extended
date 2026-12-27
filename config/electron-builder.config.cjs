@@ -1244,7 +1244,7 @@ module.exports = {
   publish: {
     provider: 'github',
     owner: 'evanq123',
-    repo: 'orca',
+    repo: 'orca-extended',
     // Publish only after the fork workflow verifies every platform.
     releaseType: 'draft',
     ...getWindowsUpdateChannelPublishOptions()

@@ -1,4 +1,5 @@
-import { FORK_RELEASES, FORK_VERSION } from '../../../shared/updater/fork-release'
+import { FORK_VERSION } from '../../../shared/updater/fork-release'
+import { getReleaseNotesUrlForVersion } from '../../../shared/updater/release-channel'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import type { ChangelogData } from '../../../shared/updater/update-status-types'
 import { compareVersions } from './updater-fallback'
@@ -27,7 +28,8 @@ function hasRichContent(entry: ChangelogEntry): boolean {
 
 export async function fetchChangelog(
   incomingVersion: string,
-  localVersion: string
+  localVersion: string,
+  forkTag?: string
 ): Promise<ChangelogData | null> {
   if (FORK_VERSION.test(incomingVersion)) {
     return {
@@ -35,7 +37,7 @@ export async function fetchChangelog(
       release: {
         title: `Orca fork ${incomingVersion}`,
         description: 'See the fork release notes for changes.',
-        releaseNotesUrl: `${FORK_RELEASES}/tag/v${incomingVersion}`
+        releaseNotesUrl: getReleaseNotesUrlForVersion(forkTag ?? incomingVersion)
       }
     }
   }
