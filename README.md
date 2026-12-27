@@ -1,3 +1,5 @@
+> **[Orca Extended](https://github.com/evanq123/orca-extended/releases)** is an independent fork of [Orca](https://github.com/stablyai/orca). It adds external agent launchers and model discovery. See [fork builds and setup](LOCAL_BUILD.md) for installation, signing and update details. The upstream project documentation follows below.
+
 <h1 align="center">
   <a href="https://orca.dev"><img src="resources/build/icon.png" alt="Orca" width="64" valign="middle" /></a> Orca
 </h1>

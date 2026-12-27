@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { FORK_RELEASES } from '../../../shared/updater/fork-release'
+import { forkDownloadFeed } from '../../../shared/updater/fork-release'
 import type { ForkManifest } from './fork-manifest'
 
 async function verify(path: string, asset: ForkManifest['asset']): Promise<void> {
@@ -24,7 +24,7 @@ export async function downloadForkInstaller(
   allowed: () => boolean
 ): Promise<void> {
   const { asset, version } = release
-  const url = `${FORK_RELEASES}/download/v${version}/${asset.name}`
+  const url = `${forkDownloadFeed(release.tag)}/${asset.name}`
   const dir = await mkdtemp(join(app.getPath('downloads'), `Orca-${version}-`))
   const path = join(dir, asset.name)
   // Use Chromium's download manager so OS quarantine and origin metadata are preserved.

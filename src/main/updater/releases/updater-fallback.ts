@@ -25,6 +25,7 @@ export const isValidVersion = isValidAppVersion
 export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean {
   if (
     left.source !== right.source ||
+    left.releaseUrl !== right.releaseUrl ||
     left.automaticDownload !== right.automaticDownload ||
     left.installOnQuit !== right.installOnQuit ||
     left.requiredByTeam !== right.requiredByTeam ||
@@ -42,6 +43,7 @@ export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean 
         right.state === 'not-available' &&
         left.userInitiated === right.userInitiated &&
         left.delayedUpdate?.version === right.delayedUpdate?.version &&
+        left.delayedUpdate?.releaseUrl === right.delayedUpdate?.releaseUrl &&
         left.delayedUpdate?.availableAt === right.delayedUpdate?.availableAt &&
         left.delayedUpdate?.releasedAt === right.delayedUpdate?.releasedAt &&
         left.delayedUpdate?.delayDays === right.delayedUpdate?.delayDays &&
@@ -54,7 +56,6 @@ export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean 
         right.state === 'available' &&
         left.version === right.version &&
         left.activeNudgeId === right.activeNudgeId &&
-        left.releaseUrl === right.releaseUrl &&
         // Changelog objects are recreated per check; dedupe by presence rather than reference.
         Boolean(left.changelog) === Boolean(right.changelog)
       )
@@ -70,7 +71,6 @@ export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean 
         right.state === 'downloaded' &&
         left.version === right.version &&
         left.activeNudgeId === right.activeNudgeId &&
-        left.releaseUrl === right.releaseUrl &&
         left.automaticInstallHeld === right.automaticInstallHeld &&
         left.teamRestart?.phase === right.teamRestart?.phase &&
         left.teamRestart?.deadlineAt === right.teamRestart?.deadlineAt &&

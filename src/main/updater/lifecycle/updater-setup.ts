@@ -1,4 +1,4 @@
-import { FORK_RELEASES } from '../../../shared/updater/fork-release'
+import type { ForkManifest } from '../releases/fork-manifest'
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
@@ -42,7 +42,6 @@ import type {
   UpdateInstallMode,
   UpdateInstallTrigger
 } from './updater-state'
-import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export type UpdaterSetupOptions = UpdateNudgeStore & {
   getMainWindow?: () => BrowserWindow | null
@@ -61,6 +60,8 @@ export type UpdaterSetupOptions = UpdateNudgeStore & {
 }
 
 export class UpdaterSetup extends UpdaterDownloadInstall {
+  protected forkOffer: ForkManifest | null = null
+
   private readonly linuxPackageRecovery = new LinuxPackageRecoveryActions({
     getStatus: () => this.currentStatus,
     sendStatus: (status) => this.sendStatus(status)
@@ -229,9 +230,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     }
 
     // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
-    if (this.activeUpdateSource === 'release') {
-      autoUpdater.setFeedURL(getGenericUpdateFeedOptions(`${FORK_RELEASES}/latest/download`))
-    }
+    // Only pin a download feed after the dated release and its manifest agree.
     if (this.autoUpdaterInitialized) {
       return
     }
@@ -267,6 +266,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       getMissingManifestPrereleaseFallbackUserInitiated: () =>
         this.prereleaseFallback.getUserInitiated(),
       getCurrentStatus: () => this.currentStatus,
+      getForkOffer: () => this.forkOffer,
       getActiveUpdateCheckEventAttemptId: () => this.checkAttempts.activeEventId,
       getKnownReleaseUrl: () => this.getKnownReleaseUrl(),
       getPendingInstallVersion: () => this.getPendingInstallVersion(),

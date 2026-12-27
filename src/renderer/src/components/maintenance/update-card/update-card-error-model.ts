@@ -76,7 +76,9 @@ export function buildUpdateCardErrorModel(
             'Could not restart to install the update.'
           ),
           detail: installError,
-          releaseUrl: isLocalBuild ? undefined : getReleaseNotesUrlForVersion(status.version),
+          releaseUrl: isLocalBuild
+            ? undefined
+            : (status.releaseUrl ?? getReleaseNotesUrlForVersion(status.version)),
           primaryAction: {
             label: t('auto.components.UpdateCard.2c2d3e03ca', 'Try Again'),
             onClick: onInstallRetry
@@ -119,7 +121,7 @@ export function buildUpdateCardErrorModel(
       detail: installError ?? message,
       releaseUrl: isLocalBuild
         ? undefined
-        : getReleaseNotesUrlForVersion(status.version ?? cachedVersion),
+        : (status.releaseUrl ?? getReleaseNotesUrlForVersion(status.version ?? cachedVersion)),
       primaryAction: {
         label: t('auto.components.UpdateCard.2c2d3e03ca', 'Try Again'),
         onClick: onInstallRetry
@@ -154,7 +156,7 @@ export function buildUpdateCardErrorModel(
         'This turns on a process-wide Electron networking switch after restart. Use it for corporate VPNs or proxies that reject HTTP/2 update downloads.'
       ),
       detail: compatibilitySetupError ?? message,
-      releaseUrl: getReleaseNotesUrlForVersion(cachedVersion),
+      releaseUrl: status.releaseUrl ?? getReleaseNotesUrlForVersion(cachedVersion),
       primaryAction: {
         label: t('auto.components.UpdateCard.933c6fdf5b', 'Enable & Restart'),
         pendingLabel: t('auto.components.UpdateCard.restarting', 'Restarting...'),
@@ -184,7 +186,7 @@ export function buildUpdateCardErrorModel(
         "The signature check couldn't run — usually because antivirus software blocked it. Retry the download, or get the installer from our official releases."
       ),
       detail: message,
-      releaseUrl: getReleaseNotesUrlForVersion(cachedVersion),
+      releaseUrl: status.releaseUrl ?? getReleaseNotesUrlForVersion(cachedVersion),
       primaryAction: {
         label: t('auto.components.UpdateCard.48565a32bc', 'Retry Download'),
         onClick: onRetryDownload
@@ -215,7 +217,7 @@ export function buildUpdateCardErrorModel(
           ? t('auto.components.UpdateCard.updateIncomplete', 'Could not complete the update.')
           : t('auto.components.UpdateCard.checkFailed', 'Could not check for updates.'),
     detail: message,
-    releaseUrl: getReleaseNotesUrlForVersion(cachedVersion),
+    releaseUrl: status.releaseUrl ?? getReleaseNotesUrlForVersion(cachedVersion),
     primaryAction:
       cachedVersion && status.retryable !== false
         ? {

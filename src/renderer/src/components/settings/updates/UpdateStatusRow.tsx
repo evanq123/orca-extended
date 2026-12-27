@@ -107,7 +107,8 @@ function lineCopy(line: UpdateStatusLine, t: Translate, intlLocale: string): Lin
 }
 
 function releaseNotesUrl(status: UpdateStatus, version: string): string {
-  const url = 'releaseUrl' in status ? status.releaseUrl : undefined
+  const url =
+    status.state === 'not-available' ? status.delayedUpdate?.releaseUrl : status.releaseUrl
   return url ?? getReleaseNotesUrlForVersion(version)
 }
 
