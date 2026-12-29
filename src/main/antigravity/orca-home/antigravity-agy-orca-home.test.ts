@@ -87,13 +87,13 @@ it('fails closed when ~/.gemini/antigravity-cli/settings.json is malformed under
   writeFileSync(join(user, '.gemini', 'antigravity-cli', 'settings.json'), '{not-json')
   await expect(
     antigravityAgyOrcaAccount.prepare!(
-      { GEMINI_HOME: home, HOME: user },
+      { GEMINI_HOME: home, HOME: user, USERPROFILE: user },
       { method: 'oauth-personal' }
     )
   ).rejects.toThrow('could not be read')
   await expect(
     antigravityAgyOrcaAccount.prepare!(
-      { GEMINI_HOME: home, HOME: user },
+      { GEMINI_HOME: home, HOME: user, USERPROFILE: user },
       { method: 'oauth-personal' },
       undefined,
       'listing'
