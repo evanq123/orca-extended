@@ -96,11 +96,23 @@ jobs:
           pnpm exec esbuild config/scripts/release/fork/verify-browser-certificates.mjs --bundle --platform=node --external:electron --outfile="$testdir/check.cjs"
           launch=()
           if [[ "$RUNNER_OS" == Linux ]]; then
-            # Use the hosted image's existing sandbox helper. Never elevate a dependency.
-            helper=/opt/google/chrome/chrome-sandbox
-            [[ -x "$helper" && -u "$helper" && "$(stat -c %u "$helper")" == 0 ]]
-            electron=$(node -p "require('electron')")
-            ln -sfn "$helper" "$(dirname "$electron")/chrome-sandbox"
+            # Ubuntu restricts unprivileged user namespaces. Allow Chromium's
+            # namespace sandbox only for this job's exact Electron executable.
+            restriction=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+            if [[ -r "$restriction" && "$(<"$restriction")" == 1 ]]; then
+              electron=$(realpath "$(node -p "require('electron')")")
+              [[ "$electron" =~ ^/[[:alnum:]@_+./=-]+/electron$ && -x "$electron" ]]
+              profile="$testdir/electron.apparmor"
+              cat > "$profile" <<EOF
+          abi <abi/4.0>,
+          profile orca-certificate-check "$electron" flags=(unconfined) {
+            userns,
+          }
+          EOF
+              sudo apparmor_parser --skip-cache --add "$profile"
+              trap 'sudo apparmor_parser --verbose --skip-cache --remove "$profile"' EXIT
+              echo "Loaded temporary Electron user namespace profile"
+            fi
             launch=(xvfb-run -a)
           fi
           "${launch[@]}" pnpm exec electron --user-data-dir="$testdir/profile" "$testdir/check.cjs"

@@ -1,6 +1,7 @@
 // Bundle with esbuild and run in Electron with a disposable user data directory.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:https'
 import { setTimeout as delay } from 'node:timers/promises'
 import { app, BrowserWindow } from 'electron'
@@ -8,6 +9,7 @@ import { BrowserCertificateTrustController } from '../../../../src/main/browser/
 import { createSelfSignedCertForHost } from '../../../../src/main/network/node-env-proxy-fetch.test-fixture'
 
 const host = 'service.example.test'
+app.enableSandbox()
 app.disableHardwareAcceleration()
 app.commandLine.appendSwitch('host-resolver-rules', `MAP ${host} 127.0.0.1`)
 app.commandLine.appendSwitch('no-proxy-server')
@@ -71,6 +73,12 @@ async function verify() {
   }
   await blocked('/first')
   await approve('once')
+  if (process.platform === 'linux') {
+    const status = await readFile(`/proc/${guest.getOSProcessId()}/status`, 'utf8')
+    assert.match(status, /^NoNewPrivs:\s+1$/m, 'Renderer must prohibit privilege escalation')
+    assert.match(status, /^Seccomp:\s+2$/m, 'Renderer must have a seccomp filter')
+    console.log('Linux renderer verified with NoNewPrivs and seccomp filtering')
+  }
   assert.equal(trust.list().length, 0)
   // The fence denies requests until Chromium has drained the socket pool.
   for (let i = 0; ; i++) {
