@@ -5,8 +5,8 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type {
   CodexBillingRequest,
   CodexBillingStatus
-} from '../../../../../../shared/agent-accounts/managed-account-types'
-import { formatBilledUsd } from '../../../../../../shared/agent-usage/display/api-spend-format'
+} from '#shared/agent-accounts/managed-account-types'
+import { formatBilledUsd } from '#shared/agent-usage/display/api-spend-format'
 import { openAiBillingDetails } from '../../../status-bar/usage/usage-chip-title'
 import { Button } from '../../../ui/button'
 import { Checkbox } from '../../../ui/checkbox'
@@ -243,7 +243,7 @@ export function CodexBillingForm({
               disabled={busy}
               onCheckedChange={(value) => setRemember(value === true)}
             />
-            <Label htmlFor={rememberId} className="text-xs">
+            <Label htmlFor={rememberId}>
               {t('accounts.codex.remember', 'Remember with OS protection')}
             </Label>
           </div>

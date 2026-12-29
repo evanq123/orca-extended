@@ -1,21 +1,16 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { presentBudget } from './view'
 import { chooseCredentials, protectedStore } from './credentials'
-import { app, utilityProcess, BrowserWindow } from 'electron'
+import { app, utilityProcess } from 'electron'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type {
-  BudgetView,
-  BudgetAction,
-  BudgetConnection
-} from '../../shared/agent-usage/gemini-budget'
-import { isFullTrustUIRenderer } from '../ipc/ui'
+import type { BudgetView, BudgetAction, BudgetConnection } from '#shared/agent-usage/gemini-budget'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
-import { onActivitySourceChange, setActivityObserver } from './local-activity'
+import { onActivitySourceChange, setActivityObserver } from '../acp/turns/gemini-local-activity'
 import { applyDelivery, connectionSchema, emptyLedger } from './notification'
 import { credentialSchema, type WorkerMessage, type SubscriberConfig } from './subscriber'
 import { readBytes, save, readLedger, updateLedger, saveActivity, digest, directory } from './store'
@@ -34,13 +29,7 @@ const cache = (c: BudgetConnection) =>
     directory(),
     `${digest(JSON.stringify([c.project, c.subscription, c.billingAccount, c.budgetId]))}.json`
   )
-const changed = () => {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed() && isFullTrustUIRenderer(win.webContents)) {
-      win.webContents.send('rateLimits:geminiChanged')
-    }
-  }
-}
+let changed: () => void = () => {}
 let settings: Settings | undefined
 let ledger = emptyLedger()
 let error: string | undefined
@@ -198,7 +187,7 @@ async function restore() {
   try {
     settings = settingsSchema.parse(JSON.parse((await readBytes(file(), 160000)).toString()))
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if ((e instanceof Error && 'code' in e ? e.code : undefined) !== 'ENOENT') {
       error = 'Cannot read saved connection. Reconnect billing.'
     }
     return
@@ -215,7 +204,10 @@ async function restore() {
   }
 }
 let initialized: Promise<void> | undefined
-export function initializeBudget() {
+export function initializeBudget(notify?: () => void) {
+  if (notify) {
+    changed = notify
+  }
   if (!initialized) {
     app.once('before-quit', () => {
       ending = true

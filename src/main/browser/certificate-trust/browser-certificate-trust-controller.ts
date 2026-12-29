@@ -7,7 +7,7 @@ import type {
 import {
   isEligibleLocalCertificateHost,
   toSecureCertificateEndpoint
-} from '../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import type { PendingCertificateChallenge } from './browser-certificate-challenge'
 import {
   inspectCertificate,

@@ -105,6 +105,8 @@ jobs:
           src/main/antigravity/antigravity-google-listing-auth.test.ts
           src/main/antigravity/antigravity-host-override-prepare.test.ts
           src/main/antigravity/chat/antigravity-chat-route.test.ts
+          src/main/antigravity/acp/antigravity-discovery-home.test.ts
+          src/main/antigravity/credentials/agy-launch-credential-authority.test.ts
           src/main/antigravity/orca-home/antigravity-cli-settings.test.ts
           src/main/antigravity/orca-home/antigravity-agy-orca-home-launch-env.test.ts
           --maxWorkers=2

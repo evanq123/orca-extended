@@ -1,11 +1,11 @@
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { getConnectionStatus } from './gemini-budget-connection'
 import { ProviderIcon } from './provider-usage-labels'
 import { useEffect, useState, type ReactNode } from 'react'
-import type { BudgetView, BudgetReport } from '../../../../../shared/agent-usage/gemini-budget'
+import type { BudgetView, BudgetReport } from '#shared/agent-usage/gemini-budget'
 import { cn } from '@/lib/class-names'
 
 export function useGeminiBudget(enabled: boolean, revision?: number) {
@@ -58,7 +58,7 @@ function Age({ at, now }: { at: number; now: number }) {
 
   const delta = Math.max(0, Math.floor((now - at) / 60000))
   const time = new Date(at)
-  const exact = time.toLocaleString(getIntlLocale(), { dateStyle: 'medium', timeStyle: 'long' })
+  const exact = time.toLocaleString(useIntlLocale(), { dateStyle: 'medium', timeStyle: 'long' })
   return (
     <time dateTime={time.toISOString()} title={exact} aria-label={exact}>
       {delta < 1
@@ -180,7 +180,7 @@ export function GeminiBudgetStatus({
   const { report, quota, status, connection } = view
   const { label, icon: StatusIcon } = getConnectionStatus(t)[status]
   const estimate = view.estimatedUsd ?? 0
-  const money = new Intl.NumberFormat(getIntlLocale(), { style: 'currency', currency: 'USD' })
+  const money = new Intl.NumberFormat(useIntlLocale(), { style: 'currency', currency: 'USD' })
   const extra = estimate < 0.01 ? `<${money.format(0.01)}` : money.format(estimate)
   const confirmed = report ? (100 * report.cost) / report.target : 0
   const pct = report ? (100 * (report.cost + estimate)) / report.target : 0

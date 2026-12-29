@@ -26,8 +26,8 @@ import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
 import { openingMessageOptions } from '../../../../../../native-chat/agent-session-wire/options/structured-agent-session-execution-options'
-import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import { narrowStructuredLaunchSeedOptions } from '../../../../../../../shared/native-chat/input/session-options/structured-launch-seed-options'
+import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { narrowStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
 import { resolveWorkerLaunchPreferences } from './launch/worker-launch-preferences'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from './worker-chat-permission'
 

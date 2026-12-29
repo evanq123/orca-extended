@@ -6,7 +6,7 @@
 import { agyCredentialPresence } from './login/agy-credential-presence'
 import { savedChatAuthIsPersonal } from './chat/antigravity-chat-auth-method'
 import { antigravityUserHome } from './chat/antigravity-chat-user-skills'
-import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 
 const PRESENCE_TTL_MS = 10_000
 

@@ -14,7 +14,7 @@ import {
 } from '../credentials/native-credential-slot'
 import { prepareHostAntigravityRunner } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
 import { scrubAgyOrcaHomeEnvironment } from '../orca-home/antigravity-agy-orca-home-environment'
-import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 
 export type AgyCredentialPresence = 'present' | 'absent' | 'locked' | 'keyring-tool-missing'
 
@@ -128,7 +128,7 @@ export async function agyCredentialPresence(
   }
   try {
     const env = { ...(options.env ?? process.env) }
-    scrubAgyOrcaHomeEnvironment(env as Record<string, string>, {})
+    scrubAgyOrcaHomeEnvironment(env, {})
     const runner = await prepareHostAntigravityRunner('agy', {
       resolveEnvironment: async () => env,
       signal: options.signal

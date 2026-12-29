@@ -1,9 +1,9 @@
 import { stat } from 'node:fs/promises'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type {
   AntigravityChatApiKeyStatus,
   AntigravityChatAuthDetection
-} from '../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+} from '#shared/rpc-contract/accounts/antigravity-accounts-params'
 import {
   agentPlatformCredentialsFile,
   resolveAgentPlatformProject

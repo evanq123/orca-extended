@@ -1,4 +1,4 @@
-import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   savedChatAuthIsPersonal,
   savedChatAuthOverridesAgyHost

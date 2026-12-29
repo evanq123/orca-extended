@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { BrowserCertificateFailure } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCertificateFailure } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   certificateChallengeIdentityMatches,
   CERTIFICATE_CHALLENGE_TTL_MS,

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { forkDownloadFeed } from '../../../shared/updater/fork-release'
+import { forkDownloadFeed } from '#shared/updater/fork-release'
 import type { ForkManifest } from './fork-manifest'
 
 async function verify(path: string, asset: ForkManifest['asset']): Promise<void> {

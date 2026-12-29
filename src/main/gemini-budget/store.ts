@@ -39,7 +39,7 @@ export async function readLedger(path: string): Promise<Ledger> {
   try {
     return ledgerSchema.parse(JSON.parse((await readBytes(path, 2 * 1048576)).toString()))
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+    if ((e instanceof Error && 'code' in e ? e.code : undefined) === 'ENOENT') {
       return emptyLedger()
     }
     throw new Error('Unreadable budget cache')

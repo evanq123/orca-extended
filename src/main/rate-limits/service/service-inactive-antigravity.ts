@@ -3,7 +3,7 @@ import type {
   InactiveAntigravityReadStatus,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import type { fetchInactiveAntigravityAccountUsage } from '../providers/antigravity/antigravity-inactive-account-usage'
 import type { prepareInactiveRunner } from './service-inactive-antigravity-runner'

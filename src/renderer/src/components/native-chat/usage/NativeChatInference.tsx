@@ -1,9 +1,9 @@
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
-import type { TurnInference } from '../../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+import type { TurnInference } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isAgentSessionContextClear } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
 
 export function latestInference(rows: readonly AgentJournalRenderItem[]) {
   for (let i = rows.length - 1; i >= 0; i--) {

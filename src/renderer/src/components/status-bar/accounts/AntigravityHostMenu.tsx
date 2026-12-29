@@ -13,8 +13,8 @@ import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { GeminiBudgetStatus, monthlyBudgetLabel } from '../usage/GeminiBudgetStatus'
 import { formatTimeAgo } from '../usage/provider-usage-labels'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BudgetView, GoogleQuota } from '../../../../../shared/agent-usage/gemini-budget'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { BudgetView, GoogleQuota } from '#shared/agent-usage/gemini-budget'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 const local = { kind: 'local' } as const
 function cachedLimits(quota: GoogleQuota, now: number): ProviderRateLimits {

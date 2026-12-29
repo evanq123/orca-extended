@@ -19,7 +19,6 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   utilityProcess: { fork }
 }))
-vi.mock('../ipc/ui', () => ({ isFullTrustUIRenderer: () => false }))
 vi.mock('../worker-threads/worker-thread-entry-path', () => ({
   resolveWorkerThreadEntryPath: () => '/worker',
   currentWorkerEntryLayout: () => ({})
@@ -37,6 +36,7 @@ vi.mock('./credentials', () => ({
   })
 }))
 it('reconnects on a clean start and does not accept late deliveries after disabling', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-01-18T12:00:00Z') })
   profile = await mkdtemp(join(tmpdir(), 'orca-gemini-service-'))
   const dir = join(profile, 'gemini-budget')
   try {
@@ -48,11 +48,12 @@ it('reconnects on a clean start and does not accept late deliveries after disabl
     expect(JSON.stringify(view)).not.toContain('sealed')
     expect(await readFile(join(dir, 'subscription.json'), 'utf8')).not.toContain('PRIVATE KEY')
     const args: unknown[] = fork.mock.calls[0]
-    expect((args[2] as { env: object }).env).not.toHaveProperty('GOOGLE_APPLICATION_CREDENTIALS')
+    expect(args[2]).toHaveProperty('env')
+    expect(args[2]).not.toHaveProperty('env.GOOGLE_APPLICATION_CREDENTIALS')
     const child = fork.mock.results[0].value
     child.emit('message', { kind: 'ready' })
     expect(main.budgetView().status).toBe('waiting')
-    const now = Date.now()
+    const now = Date.parse('2026-01-18T12:00:00Z')
     const date = new Date(now)
     const month = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' })
       .format(date)
@@ -93,7 +94,7 @@ it('reconnects on a clean start and does not accept late deliveries after disabl
     const cache = (await readdir(dir)).find((p) => p !== 'subscription.json')!
     expect(JSON.parse(await readFile(join(dir, cache), 'utf8')).report.cost).toBe(3.42)
     await main.manageBudget('setActivity', { ...connection, trackActivity: true })
-    const { observeApiChat } = await import('./local-activity')
+    const { observeApiChat } = await import('../acp/turns/gemini-local-activity')
     const record = observeApiChat('chat', () => 'gemini-4-neon-high')
     const usage = {
       totalTokens: 11000,
@@ -121,6 +122,7 @@ it('reconnects on a clean start and does not accept late deliveries after disabl
     await restarted.manageBudget('disconnect', undefined)
     expect(await readdir(dir)).toEqual([])
   } finally {
+    vi.useRealTimers()
     await rm(profile, { recursive: true, force: true })
   }
 })

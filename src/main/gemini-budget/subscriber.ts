@@ -1,6 +1,6 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
-import type { BudgetConnection } from '../../shared/agent-usage/gemini-budget'
+import type { BudgetConnection } from '#shared/agent-usage/gemini-budget'
 import type { Delivery } from './notification'
 const secret = lazyZodSchema(() => z.string().min(1).max(16384))
 export const credentialSchema = lazyZodSchema(() =>

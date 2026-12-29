@@ -1,5 +1,5 @@
 import { monthlyBudgetLabel } from './GeminiBudgetStatus'
-import type { BudgetView } from '../../../../../shared/agent-usage/gemini-budget'
+import type { BudgetView } from '#shared/agent-usage/gemini-budget'
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'

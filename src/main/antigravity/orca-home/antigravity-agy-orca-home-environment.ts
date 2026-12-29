@@ -1,4 +1,4 @@
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { scrubAntigravityAcpEnvironment } from '../acp/antigravity-acp-environment-sanitizer'
 
 // agy's own sign-in selectors: ADC mode, a saved account, or an LLM gateway with its own key. Any
@@ -16,7 +16,7 @@ export function isAgySignInSelector(
 /** The environment for agy on a home Orca owns: only the saved method's credential, and none of agy's own sign-in selectors. On Windows an alternate-case updater flag, here or
  *  inherited, would shadow the configured uppercase entry. */
 export function scrubAgyOrcaHomeEnvironment(
-  env: Record<string, string>,
+  env: NodeJS.ProcessEnv,
   inherited: NodeJS.ProcessEnv,
   auth?: AntigravityChatAuthConfig,
   platform: NodeJS.Platform = process.platform

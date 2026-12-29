@@ -125,7 +125,7 @@ export function buildAntigravityHostProbeEnv(
   platform: NodeJS.Platform
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv, ...ANTIGRAVITY_PROBE_ENV }
-  scrubAgyOrcaHomeEnvironment(env as Record<string, string>, {}, undefined, platform)
+  scrubAgyOrcaHomeEnvironment(env, {}, undefined, platform)
   inheritWindowsDiscoveryPath(baseEnv, env, platform)
   return env
 }

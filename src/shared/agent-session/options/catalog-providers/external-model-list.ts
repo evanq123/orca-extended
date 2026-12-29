@@ -40,12 +40,16 @@ type RawExternalModel = {
 export function parseExternalCatalogModels(stdout: string): CommitMessageModel[] {
   let parsed: { selected?: unknown; models?: unknown }
   try {
-    parsed = JSON.parse(stdout.trim()) as { selected?: unknown; models?: unknown }
+    const data: unknown = JSON.parse(stdout.trim())
+    if (typeof data !== 'object' || !data || !('models' in data)) {
+      return []
+    }
+    parsed = { models: data.models, selected: 'selected' in data ? data.selected : undefined }
   } catch {
     return []
   }
   const selected = typeof parsed.selected === 'string' ? parsed.selected : ''
-  const rawModels = Array.isArray(parsed.models) ? (parsed.models as RawExternalModel[]) : []
+  const rawModels: RawExternalModel[] = Array.isArray(parsed.models) ? parsed.models : []
   return rawModels.flatMap((item): CommitMessageModel[] => {
     if (
       !item ||

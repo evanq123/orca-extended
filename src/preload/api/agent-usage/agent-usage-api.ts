@@ -1,4 +1,4 @@
-import type { BudgetBridge } from '../../../shared/agent-usage/gemini-budget'
+import type { BudgetBridge } from '#shared/agent-usage/gemini-budget'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {

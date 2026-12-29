@@ -2,18 +2,18 @@
 // settings.json picks the method, so the person's own ~/.gemini login and settings stay untouched.
 
 import { basename, join } from 'node:path'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { resolveAntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { resolveAntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   ANTIGRAVITY_API_KEY_MISSING,
   ANTIGRAVITY_API_KEY_UNREADABLE,
   ANTIGRAVITY_CLOUD_PROJECT_MISSING
-} from '../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+} from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   hostFolderAccountBinding,
   type AcpAccountBinding
@@ -23,8 +23,8 @@ import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '#shared/errors/error-message'
 import { hasAntigravityChatApiKey } from '../chat/antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from '../chat/antigravity-chat-credential'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../chat/antigravity-chat-home'

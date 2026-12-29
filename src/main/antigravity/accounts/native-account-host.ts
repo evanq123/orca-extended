@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { AntigravityAccountTarget } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { AntigravityAccountTarget } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { AntigravityAccountService } from './native-account-service'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 

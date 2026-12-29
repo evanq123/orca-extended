@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { readFetchResponseJsonWithinLimit } from '../../../shared/network/fetch-response-body'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { CodexBillingStatus } from '../../../shared/agent-accounts/managed-account-types'
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { CodexBillingStatus } from '#shared/agent-accounts/managed-account-types'
 import { getMainHttpClient } from '../../network/http-client'
 
 type Issue = NonNullable<CodexBillingStatus['issue']>

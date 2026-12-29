@@ -1,11 +1,14 @@
 import { UNNAMED_LOGIN } from '../login/agy-login-key'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import type { AntigravityTerminalAccountNotice } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import type { AntigravityTerminalAccountNotice } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { errorMessage } from '#shared/errors/error-message'
 import { envSelectsAgyAdcAuth, envValue } from '../chat/antigravity-chat-credential'
 import { AntigravityLaunchRestoreError } from './native-account-login-view'
 import { AGY_HOST_SELECTION, type AgyPreparedLogin } from './agy-account-selection'
-import { AgyForeignCredentialAuthority } from '../credentials/agy-launch-credential-authority'
+import {
+  agyLaunchIsForeign,
+  AgyForeignCredentialAuthority
+} from '../credentials/agy-launch-credential-authority'
 import { noteAgyTerminalAuthority } from '../credentials/agy-terminal-authority'
 
 function deleteEnvKeys(
@@ -128,9 +131,9 @@ export function agyLoginAfterFailure(
 
 // Compatibility with legacy launch callers. The CLI owns the active login.
 export async function restoreSelectedAntigravityAccount(
-  _env: NodeJS.ProcessEnv,
-  _envToDelete?: readonly string[],
-  _options?: {
+  env: NodeJS.ProcessEnv,
+  envToDelete?: readonly string[],
+  options?: {
     envIsComplete?: boolean
     source?: 'chat' | 'terminal'
     skipNotePane?: boolean
@@ -140,6 +143,22 @@ export async function restoreSelectedAntigravityAccount(
     explicitCommand?: boolean
   }
 ): Promise<AgyPreparedLogin | { foreign: true }> {
+  if (!options?.authorityVerified) {
+    const launchEnv = mergeLaunchEnv({ env, envIsComplete: options?.envIsComplete, envToDelete })
+    // Decided first: whether saved accounts name this launch's login at all.
+    // agy with AGY_ADC_AUTH uses gcloud credentials and ignores the host Google login.
+    if (
+      envSelectsAgyAdcAuth(launchEnv) ||
+      (await agyLaunchIsForeign(launchEnv, {
+        envToDelete,
+        command: options?.command,
+        prefixArgs: options?.prefixArgs,
+        explicitCommand: options?.explicitCommand
+      }))
+    ) {
+      return { foreign: true }
+    }
+  }
   return { key: '', target: '' }
 }
 

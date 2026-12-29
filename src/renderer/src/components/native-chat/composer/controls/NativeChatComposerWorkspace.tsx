@@ -16,7 +16,7 @@ import {
   createNativeChatComposerWorkspaceSelector,
   type NativeChatComposerWorkspaceTarget
 } from './native-chat-composer-workspace'
-import type { TurnInference } from '../../../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+import type { TurnInference } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
 import { NativeChatComposerBranchPicker } from './NativeChatComposerBranchPicker'
 import { NativeChatSlackMirrorItem } from '../../slack-mirror/NativeChatSlackMirrorItem'
 import { NativeChatCodexAuthChip } from '../../codex-auth/NativeChatCodexAuthChip'

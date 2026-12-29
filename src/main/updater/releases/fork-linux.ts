@@ -1,4 +1,4 @@
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { realpath, writeFile, rename } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { z } from 'zod'

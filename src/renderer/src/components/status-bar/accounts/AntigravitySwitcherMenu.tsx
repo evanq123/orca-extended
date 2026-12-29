@@ -1,5 +1,5 @@
 import { AntigravityHostMenu } from './AntigravityHostMenu'
-import type { BudgetView } from '../../../../../shared/agent-usage/gemini-budget'
+import type { BudgetView } from '#shared/agent-usage/gemini-budget'
 import React, { useCallback, useState } from 'react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'

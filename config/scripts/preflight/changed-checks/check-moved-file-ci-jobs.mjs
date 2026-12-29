@@ -28,7 +28,13 @@ import {
 const ROUTING = 'config/scripts/workflow/source-routing'
 const NODE_SERVER_WORKFLOW = '.github/workflows/node-server-tests.yml'
 const PR_WORKFLOW = '.github/workflows/pr.yml'
-const RULE_PATHS = ['.github/workflows', ROUTING, 'package.json', '.oxfmtrc.json']
+const RULE_PATHS = [
+  '.github/workflows',
+  '.github/upstream-workflows',
+  ROUTING,
+  'package.json',
+  '.oxfmtrc.json'
+]
 const OVERRIDE_ENV = 'ORCA_ALLOW_LOST_CI_JOBS'
 const OVERRIDE_LABEL = 'allow-lost-ci-jobs'
 
@@ -63,16 +69,21 @@ export async function loadJobSelector(root, routingRoot = root) {
   const load = (file) => import(pathToFileURL(path.join(routingRoot, ROUTING, file)).href)
   const { classifyPrJobs, PR_CHECK_JOBS } = await load('pr-code-change-scope.mjs')
   const { hasWslSourceChange, selectPrE2eSpecs } = await load('pr-e2e-source-routing.mjs')
-  const workflows = globSync('*.{yml,yaml}', { cwd: path.join(root, '.github/workflows') })
+  // The fork keeps the original job definitions inactive. Compare their logical paths on both sides.
+  const directory = existsSync(path.join(root, PR_WORKFLOW))
+    ? '.github/workflows'
+    : '.github/upstream-workflows'
+  const workflows = globSync('*.{yml,yaml}', { cwd: path.join(root, directory) })
     .map((name) => {
       const file = `.github/workflows/${name}`
-      const workflow = parse(readFileSync(path.join(root, file), 'utf8'))
+      const workflow = parse(readFileSync(path.join(root, directory, name), 'utf8'))
       return { file, workflow, trigger: pullRequestTrigger(workflow) }
     })
     .filter(({ trigger }) => trigger)
   const read = readOutputs(workflows.find(({ file }) => file === PR_WORKFLOW).workflow)
   const prJobs = PR_CHECK_JOBS.filter((job) => read.has(job))
-  return (file) => {
+  return (changedPath) => {
+    const file = changedPath.replace('.github/upstream-workflows/', '.github/workflows/')
     const started = new Map()
     const classified = classifyPrJobs([file])
     for (const job of prJobs.filter((name) => classified[name])) {
@@ -87,7 +98,8 @@ export async function loadJobSelector(root, routingRoot = root) {
     }
     for (const { file: workflow, trigger } of workflows) {
       if (!trigger.paths || matchesPathFilter(trigger.paths, file)) {
-        started.set(workflow, workflow)
+        const source = workflow.replace('.github/workflows', directory)
+        started.set(source, source)
       }
     }
     return started

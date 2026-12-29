@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 import { endedProviderTimelineTurn } from '../../native-chat/agent-session-timeline/provider-timeline-settlement'
-import { agentJournalTurnBody } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { AgentJournalItemBodySchema } from '../../../shared/agent-session/journal/agent-session-journal-schemas'
+import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { AgentJournalItemBodySchema } from '#shared/agent-session/journal/agent-session-journal-schemas'
 import { acpPromptTurnId } from './acp-prompt-turns'
 
 it('keeps a workspace turn tally independent from the last model context across journal replay', () => {

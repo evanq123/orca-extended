@@ -1,5 +1,5 @@
-import type { SessionUpdate, Usage } from '../acp/generated/acp-protocol.generated'
-import { GeminiTurnMeter } from './estimate'
+import type { SessionUpdate, Usage } from '../generated/acp-protocol.generated'
+import { GeminiTurnMeter } from './gemini-estimate'
 
 type Observer = (id: string, at: number, estimateUsd?: number) => void
 let observer: Observer | undefined

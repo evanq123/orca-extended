@@ -1,4 +1,4 @@
-import type { observeApiChat } from '../../gemini-budget/local-activity'
+import type { observeApiChat } from './gemini-local-activity'
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'

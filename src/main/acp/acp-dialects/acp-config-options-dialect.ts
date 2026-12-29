@@ -1,4 +1,4 @@
-import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { AgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 
 /** Config-option mappings a dialect exposes on top of standard ACP model and effort selectors. */
 export type AcpConfigOptionsDialect = {

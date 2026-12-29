@@ -123,7 +123,7 @@ export function AccountCard({
           }
           onSelect()
         }}
-        className={cn('relative', iconSwitch ? 'text-muted-foreground' : 'min-w-16')}
+        className={cn('relative', !iconSwitch && 'min-w-16')}
       >
         <span
           className={cn(

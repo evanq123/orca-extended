@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/agent-session/options/agent-session-option-catalog'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { claudeListedModelLabel } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
-import { savedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { readHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'

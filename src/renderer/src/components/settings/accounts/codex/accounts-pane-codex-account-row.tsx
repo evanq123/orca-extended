@@ -1,5 +1,5 @@
 import { EditCodexApiKey } from './CodexApiKeyForm'
-import { formatApiSpend } from '../../../../../../shared/agent-usage/display/api-spend-format'
+import { formatApiSpend } from '#shared/agent-usage/display/api-spend-format'
 import {
   formatApiSpendText,
   openAiBillingDetails

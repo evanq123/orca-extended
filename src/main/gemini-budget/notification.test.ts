@@ -7,7 +7,11 @@ import { readLedger, updateLedger } from './store'
 import { forgetQuota, readQuota, rememberQuota } from './quota'
 import { presentBudget } from './view'
 import { credentialSchema } from './subscriber'
-import { invalidateActivitySource, observeApiChat, setActivityObserver } from './local-activity'
+import {
+  invalidateActivitySource,
+  observeApiChat,
+  setActivityObserver
+} from '../acp/turns/gemini-local-activity'
 
 let root = ''
 vi.mock('../orca-profiles/profile-storage-paths', () => ({ getProfileUserDataPath: () => root }))

@@ -1,5 +1,5 @@
 import { dialog } from 'electron'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 import { readBytes } from './store'
 import { credentialSchema } from './subscriber'
 import { connectionSchema } from './notification'

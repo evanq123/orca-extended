@@ -1,6 +1,6 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
-import type { BudgetConnection, BudgetReport } from '../../shared/agent-usage/gemini-budget'
+import type { BudgetConnection, BudgetReport } from '#shared/agent-usage/gemini-budget'
 
 export const connectionSchema = lazyZodSchema(() =>
   z.object({

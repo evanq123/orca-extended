@@ -1,3 +1,4 @@
+import { notifyBudgetChanged } from './gemini-budget-events'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { CodexAccountService } from '../codex-accounts/service'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
@@ -33,7 +34,9 @@ export function registerLazyRateLimitHandlers(
   codexAccounts: CodexAccountService,
   getSettings: () => GlobalSettings
 ): void {
-  void import('../gemini-budget/service').then((m) => m.initializeBudget()).catch(() => {})
+  void import('../gemini-budget/service')
+    .then((m) => m.initializeBudget(notifyBudgetChanged))
+    .catch(() => {})
   registerLazyIpcHandleGroup(RATE_LIMIT_IPC_CHANNELS, async (ipc) => {
     const { registerRateLimitHandlers } = await import('./rate-limits')
     registerRateLimitHandlers(rateLimits, codexAccounts, getSettings, ipc)

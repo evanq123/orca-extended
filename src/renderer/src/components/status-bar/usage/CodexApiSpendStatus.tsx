@@ -1,5 +1,5 @@
-import type { ProviderApiSpend } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
+import type { ProviderApiSpend } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatApiSpend } from '#shared/agent-usage/display/api-spend-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { UsageBar } from './usage-meter'
 import { formatApiSpendText, openAiBillingDetails } from './usage-chip-title'

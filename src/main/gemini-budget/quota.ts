@@ -1,12 +1,12 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { join } from 'node:path'
 import { rm } from 'node:fs/promises'
 import { z } from 'zod'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import { localAccountRuntimeTargetKey } from '../../shared/agent-accounts/local-account-runtime'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { localAccountRuntimeTargetKey } from '#shared/agent-accounts/local-account-runtime'
 import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
 import { directory, digest, save, readBytes } from './store'
 const schema = lazyZodSchema(() =>

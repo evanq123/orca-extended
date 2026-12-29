@@ -7,7 +7,7 @@ import type {
   CodexBillingRequest,
   CodexManagedAccount,
   CodexRateLimitAccountsState
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type {
   CodexAccountRegistration,
   CodexAccountRegistrationDependencies

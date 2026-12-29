@@ -1,5 +1,5 @@
 import type { Session } from 'electron'
-import { toSecureCertificateEndpoint } from '../../../shared/browser/navigation/browser-url'
+import { toSecureCertificateEndpoint } from '#shared/browser/navigation/browser-url'
 
 export function allowsCertificateRequest(
   session: Session,

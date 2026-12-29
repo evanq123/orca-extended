@@ -1,4 +1,3 @@
-import { agyHomeCanAuthWithoutGoogleLogin } from '../login/agy-non-google-auth'
 import { antigravityAcpAuthMethod } from '../antigravity-acp-auth-method'
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
@@ -52,7 +51,10 @@ import {
   onAgySharedServersRetire
 } from '../login/agy-direct-login-revision'
 import { antigravityBillingAccountId } from '../accounts/agy-usage-limit-accounts'
-import { agyHomeAuthFilePaths } from '../login/agy-non-google-auth'
+import {
+  agyHomeAuthFilePaths,
+  agyHomeCanAuthWithoutGoogleLogin
+} from '../login/agy-non-google-auth'
 import { agySessionModelDiscovery } from './agy-session-model-discovery'
 import { observeAntigravityChildSessions } from '../subagents/antigravity-child-session-observer'
 import { AGY_CONVERSATION_BACKEND } from '../sessions/agy-conversation-backend'

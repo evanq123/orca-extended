@@ -1,4 +1,4 @@
-import type { BudgetView, BudgetConnection } from '../../shared/agent-usage/gemini-budget'
+import type { BudgetView, BudgetConnection } from '#shared/agent-usage/gemini-budget'
 import { thisMonth, type Ledger } from './notification'
 export function presentBudget(
   settings: { connection: BudgetConnection; enabled: boolean } | undefined,

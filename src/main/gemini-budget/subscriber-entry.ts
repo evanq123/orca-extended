@@ -22,7 +22,7 @@ async function listen({ connection, credentials }: SubscriberConfig) {
   // The generated IAM signature requires the protobuf class even for plain request objects.
   const request = { resource: subscription, permissions: [permission] }
   const [access] = await api.testIamPermissions(
-    request as Parameters<typeof api.testIamPermissions>[0],
+    { ...request, toJSON: () => request },
     { timeout: 12000 }
   )
   if (!access.permissions?.includes(permission)) {
@@ -98,7 +98,7 @@ port.on('message', ({ data }) => {
   }
   if (!client && !stopping) {
     void listen(data).catch((error: unknown) => {
-      const code = (error as { code?: number })?.code
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
       if (!stopping) {
         post({
           kind: 'error',

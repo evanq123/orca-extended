@@ -1,5 +1,4 @@
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import {
   FileKey,
   Link2Off,
@@ -11,14 +10,14 @@ import {
   RefreshCw,
   Trash2
 } from 'lucide-react'
-import { SettingsIconButton } from '../settings/form-controls/SettingsIconButton'
+import { SettingsIconButton } from './form-controls/SettingsIconButton'
 import { useState } from 'react'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Checkbox } from '../ui/checkbox'
-import { SettingsGroup } from '../settings/section-layout/SettingsGroup'
+import { SettingsGroup } from './section-layout/SettingsGroup'
 import { GeminiBudgetStatus, useGeminiBudget } from '../status-bar/usage/GeminiBudgetStatus'
-import type { BudgetAction, BudgetConnection } from '../../../../shared/agent-usage/gemini-budget'
+import type { BudgetAction, BudgetConnection } from '#shared/agent-usage/gemini-budget'
 
 const fields = [
   ['project', 'Billed project ID', 'my-gemini-project'],
@@ -32,6 +31,7 @@ const fields = [
 ] as const
 export function GeminiBudgetSettings() {
   const t = useTranslate()
+  const locale = useIntlLocale()
 
   const view = useGeminiBudget(true)
   const [draft, setDraft] = useState<BudgetConnection>()
@@ -241,7 +241,7 @@ export function GeminiBudgetSettings() {
                 {t('fork.GeminiBudgetSettings.cfa20c10d4', 'Last Google quota on this host')}
               </div>
               <div className="text-muted-foreground">
-                {new Date(view.quota.checked).toLocaleString(getIntlLocale())}
+                {new Date(view.quota.checked).toLocaleString(locale)}
               </div>
             </div>
             <SettingsIconButton

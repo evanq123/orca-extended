@@ -1,6 +1,5 @@
-import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
+import { formatApiSpend } from '#shared/agent-usage/display/api-spend-format'
 import { formatApiSpendText } from '../usage/usage-chip-title'
-import { useIntlLocale } from '@/i18n/use-translate'
 import React from 'react'
 import {
   CodexResetActionButton,
@@ -9,7 +8,7 @@ import {
 } from './CodexResetCredits'
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import {
   AccountRuntimeToggle,
   CodexRestartStatusPrompt

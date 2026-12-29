@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { CodexSystemDefaultIdentity } from '../../../../../shared/agent-accounts/managed-account-types'
+import type { CodexSystemDefaultIdentity } from '#shared/agent-accounts/managed-account-types'
 import type { CodexStatusSwitchTarget } from '../../status-bar/accounts/status-bar-runtime-targets'
 
 export function NativeChatCodexAuthMenu({

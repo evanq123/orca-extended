@@ -1,5 +1,5 @@
-import type { SessionUpdate, Usage } from '../acp/generated/acp-protocol.generated'
-import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import type { SessionUpdate, Usage } from '../generated/acp-protocol.generated'
+import { parseAntigravityLevelModelId } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 
 // Standard text USD per million tokens, https://ai.google.dev/gemini-api/docs/pricing (2026-12-23).
 function rates(model: string, input: number): [number, number, number] | undefined {

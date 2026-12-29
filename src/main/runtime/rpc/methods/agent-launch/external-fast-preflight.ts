@@ -1,5 +1,5 @@
-import { isExternalHarnessAgent } from '../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
-import { finishedListingIds } from '../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import { isExternalHarnessAgent } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
+import { finishedListingIds } from '#shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 

@@ -3,10 +3,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient, type MainHttpClient } from '../../network/http-client'
-import {
-  setSecretStore,
-  _resetSecretStoreForTests
-} from '../../../shared/secure-storage/secret-store'
+import { setSecretStore, _resetSecretStoreForTests } from '#shared/secure-storage/secret-store'
 import { manageBilling, codexKeySpend, disconnectBilling } from './codex-billing'
 
 let root: string

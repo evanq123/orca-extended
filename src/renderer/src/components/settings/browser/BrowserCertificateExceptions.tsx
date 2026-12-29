@@ -4,7 +4,7 @@ import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/brow
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BrowserCertificateException } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCertificateException } from '#shared/browser/workspaces/browser-workspace-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
 

@@ -1,4 +1,4 @@
-import type { TurnInference } from '../../../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+import type { TurnInference } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
 import { useMemo } from 'react'
 import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'

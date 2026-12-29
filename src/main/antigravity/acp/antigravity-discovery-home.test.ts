@@ -51,22 +51,23 @@ function fakeHost() {
 }
 
 function connect(launch: ProviderProcessLaunch) {
+  expect(launch.args).toContain('--process-per-session')
   const flag = (name: string) => {
     const i = launch.args.indexOf(name)
     return i === -1 ? undefined : launch.args[i + 1]
   }
   const home = flag('--gemini-dir') ?? join(launch.env!.HOME, '.gemini')
   const data = join(home, flag('--app-data-dir') ?? 'antigravity-cli')
-  // agy's startup recovers a pending step anywhere in the selected conversation store (#51767).
+  // Without process isolation agy's startup recovers a pending step anywhere in the selected conversation store (#51767).
   const pending = join(data, 'conversations', 'pending')
-  if (existsSync(pending)) {
+  if (!launch.args.includes('--process-per-session') && existsSync(pending)) {
     writeFileSync(pending, 'CANCELED')
   }
   const child = new CommandDiscoveryChild(launch, {})
   child.agent.on('initialize', (frame) =>
     child.agent.reply(frame, {
       protocolVersion: 1,
-      agentInfo: { name: 'Antigravity ACP Server', version: '1.5.17' },
+      agentInfo: { name: 'Antigravity ACP Server', version: '1.6.2' },
       agentCapabilities: {
         loadSession: true,
         sessionCapabilities: { list: {}, resume: {} },

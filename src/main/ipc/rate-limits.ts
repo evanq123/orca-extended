@@ -1,3 +1,4 @@
+import { notifyBudgetChanged } from './gemini-budget-events'
 import { isFullTrustUIRendererMainFrame } from './ui'
 import { budgetView, initializeBudget, manageBudget } from '../gemini-budget/service'
 import { readQuota, forgetQuota } from '../gemini-budget/quota'
@@ -42,7 +43,7 @@ export function registerRateLimitHandlers(
     if (!isFullTrustUIRendererMainFrame(event)) {
       return { status: 'off' }
     }
-    await initializeBudget()
+    await initializeBudget(notifyBudgetChanged)
     const target = rateLimits.googleQuotaTarget()
     return { ...budgetView(), quota: target ? await readQuota(target) : undefined }
   })

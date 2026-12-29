@@ -10,7 +10,7 @@ import {
   EXTERNAL_MODEL_LIST_ARGS,
   type ExternalHarnessAgent,
   externalAcpModels
-} from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
+} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
 
 function userBinDirectories(homePath: string): string[] {
   return process.platform === 'win32'
