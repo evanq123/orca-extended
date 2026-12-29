@@ -95,7 +95,14 @@ jobs:
           testdir="$RUNNER_TEMP/certificate-check"
           pnpm exec esbuild config/scripts/release/fork/verify-browser-certificates.mjs --bundle --platform=node --external:electron --outfile="$testdir/check.cjs"
           launch=()
-          if [[ "$RUNNER_OS" == Linux ]]; then launch=(xvfb-run -a); fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Use the hosted image's existing sandbox helper. Never elevate a dependency.
+            helper=/opt/google/chrome/chrome-sandbox
+            [[ -x "$helper" && -u "$helper" && "$(stat -c %u "$helper")" == 0 ]]
+            electron=$(node -p "require('electron')")
+            ln -sfn "$helper" "$(dirname "$electron")/chrome-sandbox"
+            launch=(xvfb-run -a)
+          fi
           "${launch[@]}" pnpm exec electron --user-data-dir="$testdir/profile" "$testdir/check.cjs"
 
   prepare:
