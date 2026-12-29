@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { GEMINI_ACP_DIALECT } from '../acp/acp-dialects/gemini-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
@@ -71,6 +72,9 @@ export const GEMINI_LAUNCH_SPEC: AcpLaunchSpec = {
     supportsVersion: (version) => hasReachedAppVersion(version, GEMINI_MINIMUM_VERSION),
     listingNamesConfiguredModel: false
   },
+  modelConfigFiles: ({ env, homePath }) => [
+    join(env.GEMINI_CLI_HOME || homePath, '.gemini', 'settings.json')
+  ],
   instructions: deliverGeminiInstructions,
   instructionsInWorkspace: true,
   transcriptImport: null,

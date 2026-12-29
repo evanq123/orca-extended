@@ -6,6 +6,7 @@ import {
   findCatalogOption,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
+import { isExternalHarnessAgent } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-external'
 import { isCursorCliVariant } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import {
@@ -41,7 +42,7 @@ export function structuredOnlyModelLaunchRefusal(agent: TuiAgent): string {
   return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
 }
 
-export function checkAgentLaunchModelPreferences(args: {
+type LaunchRequest = {
   agent: TuiAgent
   /** OpenCode model choices need a fresh terminal on a supported execution host. */
   openCodeModelLaunchSupported?: boolean
@@ -51,18 +52,62 @@ export function checkAgentLaunchModelPreferences(args: {
   effort?: string
   serviceTier?: 'fast'
   thinking?: true
-}): AgentLaunchModelPreferenceCheck {
+}
+
+export function checkAgentLaunchModelPreferences(
+  args: LaunchRequest
+): AgentLaunchModelPreferenceCheck {
   if (!args.model && !args.effort && !args.serviceTier && !args.thinking) {
     return { preferences: undefined }
   }
+  const restriction = checkLaunchTarget(args)
+  if (restriction) {
+    return restriction
+  }
+  const catalog = getAgentSessionOptionLaunchCatalog(args.agent)
+  if (!catalog?.supportsWorkerLaunchPreferences) {
+    return refuse(
+      'invalid_argument',
+      `Agent ${args.agent} does not support launch-time model selection. Omit --model to run the model from its own config.`
+    )
+  }
+  const structuredOnly = !catalog.modelApply.launchArgs
+  if (structuredOnly && args.surface === 'terminal') {
+    return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
+  }
+
+  const piRefusal =
+    args.agent === 'pi' && args.model ? piModelOptionIdRefusal(args.model) : undefined
+  if (piRefusal) {
+    return refuse('invalid_argument', piRefusal)
+  }
+
+  const selection = catalogPreferences(args, catalog)
+  if ('refusal' in selection || structuredOnly || !selection.preferences) {
+    return selection
+  }
+  const requested = selection.preferences
+  const resolved = resolveAgentSessionOptionLaunch(args.agent, requested, [], false)
+  // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
+  if (
+    Object.entries(requested).some(
+      ([id, value]) =>
+        !(args.agent === 'opencode' && id === 'effort') && resolved.appliedValues[id] !== value
+    )
+  ) {
+    return refuse(
+      'invalid_argument',
+      `Agent ${args.agent} cannot apply the requested launch preferences.`
+    )
+  }
+  return { preferences: requested }
+}
+
+function checkLaunchTarget(args: LaunchRequest) {
   if (args.effort === 'fast') {
     return refuse('invalid_argument', 'Use --fast for speed. --effort controls reasoning.')
   }
-  if (
-    (args.agent === 'openclaude' || args.agent === 'opencodex') &&
-    args.serviceTier &&
-    !args.model
-  ) {
+  if (isExternalHarnessAgent(args.agent) && args.serviceTier && !args.model) {
     return refuse(
       'invalid_argument',
       'Select a listed Fast-capable --model with --fast for this launcher.'
@@ -84,24 +129,13 @@ export function checkAgentLaunchModelPreferences(args: {
     )
   }
 
-  const catalog = getAgentSessionOptionLaunchCatalog(args.agent)
-  if (!catalog?.supportsWorkerLaunchPreferences) {
-    return refuse(
-      'invalid_argument',
-      `Agent ${args.agent} does not support launch-time model selection. Omit --model to run the model from its own config.`
-    )
-  }
-  const structuredOnly = !catalog.modelApply.launchArgs
-  if (structuredOnly && args.surface === 'terminal') {
-    return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
-  }
+  return undefined
+}
 
-  const piRefusal =
-    args.agent === 'pi' && args.model ? piModelOptionIdRefusal(args.model) : undefined
-  if (piRefusal) {
-    return refuse('invalid_argument', piRefusal)
-  }
-
+function catalogPreferences(
+  args: LaunchRequest,
+  catalog: NonNullable<ReturnType<typeof getAgentSessionOptionLaunchCatalog>>
+): AgentLaunchModelPreferenceCheck {
   const model = args.model ? findCatalogModel(catalog, args.model) : undefined
   const options = model?.options ?? catalog.unknownModelOptions ?? []
   const hasOption = (id: string) => options.some((option) => option.id === id)
@@ -151,22 +185,6 @@ export function checkAgentLaunchModelPreferences(args: {
     ...(args.serviceTier && tier ? { serviceTier: args.serviceTier } : {}),
     ...(args.serviceTier && !tier ? { fastMode: true } : {}),
     ...(args.thinking ? { thinking: true } : {})
-  }
-  if (structuredOnly) {
-    return { preferences: requested }
-  }
-  const resolved = resolveAgentSessionOptionLaunch(args.agent, requested, [], false)
-  // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
-  if (
-    Object.entries(requested).some(
-      ([id, value]) =>
-        !(args.agent === 'opencode' && id === 'effort') && resolved.appliedValues[id] !== value
-    )
-  ) {
-    return refuse(
-      'invalid_argument',
-      `Agent ${args.agent} cannot apply the requested launch preferences.`
-    )
   }
   return { preferences: requested }
 }

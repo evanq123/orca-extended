@@ -191,6 +191,12 @@ export function externalLaunchCatalog(agent: ExternalAcpAgent): AgentSessionOpti
     [{ kind: 'value', names: [effortFlag], lift: 'separate-and-long-equals' }],
     effortFlag
   )
+  // OpenCode's default is the absence of a variant, including on the separate 2.x launcher.
+  const launchEffort = effortApply.launchArgs
+  if (agent === 'opencode2' && launchEffort) {
+    effortApply.launchArgs = (value, trailing) =>
+      value === 'default' ? [] : launchEffort(value, trailing)
+  }
   return {
     supportsWorkerLaunchPreferences: true,
     discoveredModelsAreAuthoritative: true,
@@ -210,13 +216,7 @@ export function externalLaunchCatalog(agent: ExternalAcpAgent): AgentSessionOpti
           choices: efforts.map((value) => ({ value, label: formatEffortLabel(value) })),
           defaultValue: ''
         },
-        apply:
-          agent === 'opencode2'
-            ? {
-                ...effortApply,
-                launchArgs: (value) => (value === 'default' ? [] : effortApply.launchArgs!(value))
-              }
-            : effortApply
+        apply: effortApply
       }
     ]
   }
