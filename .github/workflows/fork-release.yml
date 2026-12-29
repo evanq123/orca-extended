@@ -45,7 +45,7 @@ env:
 
 jobs:
   verify:
-    name: Certificate trust on ${{ matrix.runner }}
+    name: Desktop verification on ${{ matrix.runner }}
     if: >-
       inputs.verify_only && inputs.draft_id == '' &&
       github.repository == 'evanq123/orca-extended' &&
@@ -88,6 +88,12 @@ jobs:
           pnpm run verify:rpc-params-catalog
           pnpm run verify:bundled-skill-guides
           pnpm test src/main/updater/releases/fork-manifest.test.ts --maxWorkers=2
+      - name: Check worker launch preferences and CLI recovery
+        run: >-
+          pnpm test
+          src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.test.ts
+          src/cli/orchestration/workers/worker-start-timeout.test.ts
+          --maxWorkers=2
       - name: Check certificate policy and request isolation
         run: pnpm test src/main/browser/certificate-trust src/main/browser/sessions/requests/browser-session-request-gate.test.ts src/shared/browser/navigation/browser-url-internal-hosts.test.ts --maxWorkers=2
       - name: Exercise Chromium with a temporary HTTPS server
