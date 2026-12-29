@@ -232,7 +232,7 @@ export class UpdaterSetup {
     configureMacShipItScheduling()
     // Start automatic downloads after Orca publishes the offer and finishes release checks.
     autoUpdater.autoDownload = false
-    if (!feed.fork && feed.source === 'release') {
+    if (feed.source === 'release') {
       autoUpdater.allowDowngrade = false
       autoUpdater.disableDifferentialDownload = false
     }
