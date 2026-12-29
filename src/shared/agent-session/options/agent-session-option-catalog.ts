@@ -111,5 +111,8 @@ const LAUNCH_CATALOGS: AgentSessionOptionCatalogMap = {
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
+  if (agent === 'minimax-code' || agent === 'zcode') {
+    return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
   return LAUNCH_CATALOGS[agent] ?? getAgentSessionOptionCatalog(agent)
 }

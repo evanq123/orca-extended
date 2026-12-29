@@ -87,7 +87,8 @@ jobs:
           pnpm run typecheck
           pnpm run verify:rpc-params-catalog
           pnpm run verify:bundled-skill-guides
-          pnpm test src/main/updater/releases/fork-manifest.test.ts --maxWorkers=2
+      - name: Check dated release manifests and installer selection
+        run: pnpm test src/main/updater/releases/fork-manifest.test.ts --maxWorkers=2
       - name: Check worker launch preferences and CLI recovery
         run: >-
           pnpm test
@@ -101,9 +102,11 @@ jobs:
           pnpm test
           src/main/antigravity/antigravity-oauth-presence.test.ts
           src/main/antigravity/antigravity-acp-auth-method.test.ts
-          src/main/antigravity/antigravity-chat-route.test.ts
-          src/main/antigravity/antigravity-cli-settings.test.ts
-          src/main/antigravity/antigravity-agy-orca-home-launch-env.test.ts
+          src/main/antigravity/antigravity-google-listing-auth.test.ts
+          src/main/antigravity/antigravity-host-override-prepare.test.ts
+          src/main/antigravity/chat/antigravity-chat-route.test.ts
+          src/main/antigravity/orca-home/antigravity-cli-settings.test.ts
+          src/main/antigravity/orca-home/antigravity-agy-orca-home-launch-env.test.ts
           --maxWorkers=2
       - name: Check certificate policy and request isolation
         run: pnpm test src/main/browser/certificate-trust src/main/browser/sessions/requests/browser-session-request-gate.test.ts src/shared/browser/navigation/browser-url-internal-hosts.test.ts --maxWorkers=2

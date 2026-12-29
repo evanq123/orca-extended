@@ -1,7 +1,7 @@
 import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
 
-import { normalizeCertificateError } from '../../../shared/browser/certificate-trust/browser-certificate-errors'
+import { normalizeCertificateError } from '#shared/browser/certificate-trust/browser-certificate-errors'
 
 export const SUPPORTED_CERTIFICATE_ERROR = 'ERR_CERT_AUTHORITY_INVALID'
 export const SUPPORTED_CERTIFICATE_ERROR_CODE = -202

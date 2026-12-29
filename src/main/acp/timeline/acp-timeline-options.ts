@@ -6,6 +6,7 @@ export type AcpTimelineTranslatorOptions = {
   dialect?: AcpDialect
   agentName?: string
   agent?: string
+  workingContextWindow?: (reported: number) => number
   onTextDropped?: (drop: AcpTextDrop) => void
   /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
    *  replay rewrites the rows it saved. */

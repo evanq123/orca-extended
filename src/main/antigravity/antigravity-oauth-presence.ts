@@ -3,9 +3,9 @@
 // reports a signed-in Google account. The answer is cached briefly so model-picker probes do not
 // spawn agy on every open.
 
-import { agyCredentialPresence } from './agy-credential-presence'
-import { savedChatAuthIsPersonal } from './antigravity-chat-auth-method'
-import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { agyCredentialPresence } from './login/agy-credential-presence'
+import { savedChatAuthIsPersonal } from './chat/antigravity-chat-auth-method'
+import { antigravityUserHome } from './chat/antigravity-chat-user-skills'
 import type { AntigravityChatAuthConfig } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 
 const PRESENCE_TTL_MS = 10_000

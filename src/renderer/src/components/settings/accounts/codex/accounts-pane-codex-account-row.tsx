@@ -84,6 +84,7 @@ export function renderCodexAccountRow(
   })
   const { reading } = login
   const signedOut = !api && login.signedOut
+  const signedOutLabel = signedOut ? t('accounts.codex.usageSignInLabel', 'Signed out') : undefined
   const needsSignIn = !api && login.needsSignIn
   const canSelect = api || login.canSelect
   const plan = api
@@ -170,13 +171,12 @@ export function renderCodexAccountRow(
           {accountRuntimeView.runtime === 'wsl' ? (
             <AccountCardTag tone="runtime">{copy.runtimeLabel}</AccountCardTag>
           ) : null}
-          {signedOut ? (
-            <AccountCardTag tone="attention">
-              {t('accounts.codex.usageSignInLabel', 'Signed out')}
-            </AccountCardTag>
+          {signedOutLabel ? (
+            <AccountCardTag tone="attention">{signedOutLabel}</AccountCardTag>
           ) : null}
         </>
       }
+      stateLabel={signedOutLabel}
       active={isActive}
       paused={isPaused}
       editing={isEditing}

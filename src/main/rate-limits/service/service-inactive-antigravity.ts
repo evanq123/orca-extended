@@ -6,9 +6,7 @@ import type {
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import type { fetchInactiveAntigravityAccountUsage } from '../providers/antigravity/antigravity-inactive-account-usage'
-import { isWithinReadFloor, prepareInactiveRunner } from './service-inactive-antigravity-runner'
-
-export { isWithinReadFloor, prepareInactiveRunner }
+import type { prepareInactiveRunner } from './service-inactive-antigravity-runner'
 
 export const INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS = 1_500
 export type InactiveAntigravityProbeOutcome = {

@@ -5,10 +5,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_CLOUD_PROJECT_MISSING } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { AcpListingRefused } from '../acp/discovery/acp-listing-account'
 import { acpLaunchSpecForAccount } from '../acp/launch/acp-launch-command'
-import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
-import { antigravityHostAccountHome } from './antigravity-host-acp'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './acp/antigravity-acp-launch-spec'
+import { antigravityHostAccountHome } from './acp/antigravity-host-acp'
 
-vi.mock('./antigravity-chat-api-key-store', () => ({
+vi.mock('./chat/antigravity-chat-api-key-store', () => ({
   hasAntigravityChatApiKey: async () => false,
   readAntigravityChatApiKey: async () => null
 }))

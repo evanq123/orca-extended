@@ -77,9 +77,8 @@ describe('resolveStructuredAgentCommandAsync', () => {
 it.each(['qwen-code', 'dsh'] as const)(
   'keeps %s chat on its literal executable even with a terminal CLI on PATH',
   async (agent) => {
-    const { resolveAcpLaunchCommand, resolveAcpLaunchCommandAsync } =
-      await import('../../acp/launch/acp-launch-command')
-    const { acpLaunchSpecFor } = await import('../../acp/launch/acp-launch-registry')
+    const { resolveAcpLaunchCommand } = await import('../../acp/launch/acp-launch-command')
+    const { acpLaunchSpecFor } = await import('../../agent-acp/acp-launch-registry')
     const spec = acpLaunchSpecFor(agent)!
     const dir = createTempDir()
     const stock = writeExecutable(dir, agent === 'dsh' ? 'dsh' : 'qwen')
@@ -91,16 +90,14 @@ it.each(['qwen-code', 'dsh'] as const)(
       agentChatCmdOverrides: { [agent]: chat }
     }
     const options = { dataDirectory: null, commandSettings }
-    expect((await resolveAcpLaunchCommandAsync(spec, env, options)).command).toBe(chat)
-    expect(resolveAcpLaunchCommand(spec, env, options)).toMatchObject({
+    expect(await resolveAcpLaunchCommand(spec, env, options)).toMatchObject({
       command: chat,
       prefixArgs: []
     })
     rmSync(chat)
-    expect(() => resolveAcpLaunchCommand(spec, env, options)).toThrow()
-    await expect(resolveAcpLaunchCommandAsync(spec, env, options)).rejects.toThrow()
+    await expect(resolveAcpLaunchCommand(spec, env, options)).rejects.toThrow()
     commandSettings.agentChatCmdOverrides = {}
-    expect(resolveAcpLaunchCommand(spec, env, options).command).toBe(
+    expect((await resolveAcpLaunchCommand(spec, env, options)).command).toBe(
       agent === 'dsh' ? stock : terminal
     )
   }

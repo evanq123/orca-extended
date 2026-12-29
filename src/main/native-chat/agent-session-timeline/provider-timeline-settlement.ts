@@ -32,6 +32,7 @@ export type ProviderTimelineTurnEnd =
       completedAt?: number
       outcome?: AgentJournalTurnLifecycle['outcome']
       steered?: true
+      endInferred?: true
       durationMs?: number
       inference?: AgentJournalTurnLifecycle['inference']
     }
@@ -56,6 +57,7 @@ export function endedProviderTimelineTurn(
     state: end.state,
     ...(end.outcome !== undefined ? { outcome: end.outcome } : {}),
     ...(end.steered ? { steered: true as const } : {}),
+    ...(end.endInferred ? { endInferred: true as const } : {}),
     ...opened,
     ...(end.completedAt !== undefined ? { completedAt: end.completedAt } : {}),
     ...(end.inference ? { inference: end.inference } : {}),

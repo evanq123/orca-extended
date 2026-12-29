@@ -3,7 +3,7 @@ import type {
   BrowserCertificateScope,
   BrowserCertificateException,
   BrowserCertificateProceedResult
-} from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   isEligibleLocalCertificateHost,
   toSecureCertificateEndpoint
@@ -14,7 +14,7 @@ import {
   SUPPORTED_CERTIFICATE_ERROR,
   SUPPORTED_CERTIFICATE_ERROR_CODE
 } from './browser-certificate-identity'
-import { normalizeCertificateError } from '../../../shared/browser/certificate-trust/browser-certificate-errors'
+import { normalizeCertificateError } from '#shared/browser/certificate-trust/browser-certificate-errors'
 import { BrowserSessionCertificateDecisions } from './browser-session-certificate-decisions'
 import { guardCertificateEndpoint } from './browser-certificate-request-guard'
 import {

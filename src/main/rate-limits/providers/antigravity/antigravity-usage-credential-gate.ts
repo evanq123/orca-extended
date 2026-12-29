@@ -2,11 +2,11 @@ import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { AgyCredentialPresence } from '../../../antigravity/agy-credential-presence'
+import type { AgyCredentialPresence } from '../../../antigravity/login/agy-credential-presence'
 import type {
   AntigravityCredentialSlot,
   AntigravitySlotLocation
-} from '../../../antigravity/native-credential-slot'
+} from '../../../antigravity/credentials/native-credential-slot'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
 import { antigravityUsageVersionGateError } from './antigravity-usage-command'
 

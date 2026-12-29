@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { translate } from '@/i18n/i18n'
+import { getIntlLocale, translate } from '@/i18n/i18n'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getConnectionStatus } from './gemini-budget-connection'
@@ -50,7 +50,7 @@ export function useGeminiBudget(enabled: boolean, revision?: number) {
   return enabled ? value : undefined
 }
 export function budgetAmount(r: BudgetReport) {
-  const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: r.currency })
+  const money = new Intl.NumberFormat(getIntlLocale(), { style: 'currency', currency: r.currency })
   return [money.format(r.cost), money.format(r.target)].join(' / ')
 }
 function Age({ at, now }: { at: number; now: number }) {
@@ -58,7 +58,7 @@ function Age({ at, now }: { at: number; now: number }) {
 
   const delta = Math.max(0, Math.floor((now - at) / 60000))
   const time = new Date(at)
-  const exact = time.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' })
+  const exact = time.toLocaleString(getIntlLocale(), { dateStyle: 'medium', timeStyle: 'long' })
   return (
     <time dateTime={time.toISOString()} title={exact} aria-label={exact}>
       {delta < 1
@@ -180,7 +180,7 @@ export function GeminiBudgetStatus({
   const { report, quota, status, connection } = view
   const { label, icon: StatusIcon } = getConnectionStatus(t)[status]
   const estimate = view.estimatedUsd ?? 0
-  const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' })
+  const money = new Intl.NumberFormat(getIntlLocale(), { style: 'currency', currency: 'USD' })
   const extra = estimate < 0.01 ? `<${money.format(0.01)}` : money.format(estimate)
   const confirmed = report ? (100 * report.cost) / report.target : 0
   const pct = report ? (100 * (report.cost + estimate)) / report.target : 0
@@ -195,8 +195,8 @@ export function GeminiBudgetStatus({
             {t('fork.GeminiBudgetStatus.fa154505c3', 'Cached · Checked')}{' '}
             <Age now={now} at={quota.checked} />
           </div>
-          {quota.windows.map((w, i) => (
-            <div key={i} className="flex items-center justify-between gap-2">
+          {quota.windows.map((w) => (
+            <div key={w.name} className="flex items-center justify-between gap-2">
               <span className="truncate">{w.name}</span>
               <span className="shrink-0 tabular-nums">
                 {w.reset && w.reset <= now

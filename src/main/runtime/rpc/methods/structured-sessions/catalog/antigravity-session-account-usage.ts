@@ -5,15 +5,15 @@ import {
 } from '../../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { AGY_HOST_SELECTION } from '../../../../../antigravity/agy-account-selection'
-import { agySignsInWithPersonalGoogle } from '../../../../../antigravity/antigravity-host-acp'
+import { AGY_HOST_SELECTION } from '../../../../../antigravity/accounts/agy-account-selection'
+import { agySignsInWithPersonalGoogle } from '../../../../../antigravity/acp/antigravity-host-acp'
 import { hostShellEnvironment } from '../../../../agent-session/environment/structured-agent-shell-environment'
 import { antigravityCommandName } from '../../../../../rate-limits/providers/antigravity/antigravity-usage-command'
 import {
   buildAntigravityHostProbeEnv,
   resolveAntigravityHostProgram
 } from '../../../../../rate-limits/providers/antigravity/antigravity-usage-host-program'
-import { getAntigravityAccountService } from '../../../../../antigravity/native-account-host'
+import { getAntigravityAccountService } from '../../../../../antigravity/accounts/native-account-host'
 import { isWslHostOrcadProcessAsync } from '../../../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { SessionAccountUsageReader } from './structured-agent-session-account-usage'
 

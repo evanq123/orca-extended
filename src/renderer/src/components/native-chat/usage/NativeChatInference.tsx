@@ -19,9 +19,6 @@ export function latestInference(rows: readonly AgentJournalRenderItem[]) {
   return undefined
 }
 
-const decimalRate = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
-const wholeRate = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
-const formatRate = (value: number) => (value >= 100 ? wholeRate : decimalRate).format(value)
 const INLINE_TEXT = 'whitespace-nowrap [text-box:trim-both_cap_alphabetic]'
 
 export function NativeChatInference({
@@ -34,6 +31,8 @@ export function NativeChatInference({
   className?: string
 }) {
   const locale = useIntlLocale()
+  const formatRate = (value: number) =>
+    value.toLocaleString(locale, { maximumFractionDigits: value >= 100 ? 0 : 1 })
 
   const t = useTranslate()
 

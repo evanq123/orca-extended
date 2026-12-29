@@ -1,3 +1,4 @@
+import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   FileKey,
@@ -240,7 +241,7 @@ export function GeminiBudgetSettings() {
                 {t('fork.GeminiBudgetSettings.cfa20c10d4', 'Last Google quota on this host')}
               </div>
               <div className="text-muted-foreground">
-                {new Date(view.quota.checked).toLocaleString()}
+                {new Date(view.quota.checked).toLocaleString(getIntlLocale())}
               </div>
             </div>
             <SettingsIconButton

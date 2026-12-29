@@ -33,7 +33,7 @@ import { useAntigravityChatAuth } from '../../../provider-accounts/use-antigravi
 import { useAntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { ChatUnavailableOnWindowsNote } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { structuredChatUnavailableOnPlatform } from '../../../../../../shared/agent-session/capabilities/structured-chat-platform-support'
-import { useOnLaterChange } from './use-on-later-change'
+import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
 import { useAntigravityAccountRun } from './use-antigravity-account-run'
 import {
   announceAntigravityAccountSwitch,
@@ -299,7 +299,9 @@ export function AntigravityAccountsSection({
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
           onSignIn={() => {
             directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
-            signIn.startForAccount(local ? host.signedIn : Boolean(state?.currentAccount))
+            signIn.startForAccount({
+              changeAccount: local ? host.signedIn : Boolean(state?.currentAccount)
+            })
           }}
           onPick={(method) => {
             directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
@@ -325,7 +327,9 @@ export function AntigravityAccountsSection({
       action={
         showSetup && (
           <AntigravityHostActions
-            signIn={google ? () => signIn.startForAccount(host.signedIn) : undefined}
+            signIn={
+              google ? () => signIn.startForAccount({ changeAccount: host.signedIn }) : undefined
+            }
             local={ownerKind === 'local' && chatsHere}
             busy={busy || signIn.pending || chatAuth.pending}
             signingIn={signIn.signingIn}

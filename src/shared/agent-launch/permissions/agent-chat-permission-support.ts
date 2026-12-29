@@ -52,6 +52,7 @@ export const NATIVE_CHAT_AGENTS = [
   'aug',
   'kilo',
   'mimo-code',
+  'minimax-code',
   'gemini',
   'droid',
   'qwen-code',
@@ -61,7 +62,8 @@ export const NATIVE_CHAT_AGENTS = [
   'muse',
   'dsh',
   'qoder-cn',
-  'mistral-vibe'
+  'mistral-vibe',
+  'zcode'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -94,6 +96,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   aug: null,
   kilo: ACP_CHAT_PERMISSION_MODES,
   'mimo-code': ACP_CHAT_PERMISSION_MODES,
+  'minimax-code': ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   gemini: ACP_CHAT_PERMISSION_MODES,
   // Qwen's own modes: Auto Edit approves edits, and Auto has a model approve what is safe.
   'qwen-code': CLAUDE_CHAT_PERMISSION_MODES,
@@ -102,10 +105,13 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   devin: CLAUDE_CHAT_PERMISSION_MODES,
   // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
-  muse: ACP_CHAT_PERMISSION_MODES,
+  // Muse MSP supports Ask (onRequest, judge off), Auto (promptUnmatched, judge on), and Full access (allowAll).
+  muse: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
   'qoder-cn': ACP_CHAT_PERMISSION_MODES,
-  'mistral-vibe': CLAUDE_CHAT_PERMISSION_MODES
+  'mistral-vibe': CLAUDE_CHAT_PERMISSION_MODES,
+  // ZCode native modes: build (ask), edit (accept-edits), yolo (full-access); auto is reserved/unimplemented.
+  zcode: EDIT_ACCEPTING_CHAT_PERMISSION_MODES
 }
 
 // Built once so a caller comparing supports by identity sees one per agent, as with the full table.

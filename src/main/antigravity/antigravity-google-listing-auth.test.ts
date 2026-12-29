@@ -5,7 +5,7 @@ import {
   type AcpModelCatalogSessionConnection
 } from '../acp/discovery/acp-listing-session-models'
 import type { AcpSessionStartOptions } from '../acp/protocol/acp-session-setup'
-import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './acp/antigravity-acp-launch-spec'
 
 const INITIALIZED: InitializeResponse = {
   protocolVersion: 1,

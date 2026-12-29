@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
 const presence = vi.hoisted(() => vi.fn())
-vi.mock('./agy-credential-presence', () => ({ agyCredentialPresence: presence }))
+vi.mock('./login/agy-credential-presence', () => ({ agyCredentialPresence: presence }))
 
 const {
   antigravityLaunchOauthPresent,

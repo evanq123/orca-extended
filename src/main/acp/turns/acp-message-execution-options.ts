@@ -1,3 +1,4 @@
+import { needsAcpInteractionMode, withReportedAcpMode } from '../options/acp-session-option-write'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -16,7 +17,7 @@ import {
   ompHasUnknownBackgroundWork
 } from '../session/acp-child-relay-open-work'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import { withListedModel, offeredEffort } from './acp-listed-model-options'
+import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
   assertAcpConfirmedModel,
@@ -52,13 +53,16 @@ export function mailModelCommand(
     : command
 }
 
+// Validate model and effort before arming a mode that the next prompt will consume.
+const controls = ['model', 'thinking', 'effort', 'fastMode'] as const
+const modeFirst = ['interactionMode', ...controls] as const
+const modeLast = [...controls, 'interactionMode'] as const
+type SetMessageOption = (key: (typeof modeFirst)[number], value: string) => Promise<unknown>
+
 export async function applyAcpMessageOptions(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
-  setOption: (
-    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
-    value: string
-  ) => Promise<unknown>,
+  setOption: SetMessageOption,
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
@@ -82,10 +86,7 @@ export async function applyAcpMessageOptions(
 export async function prepareAcpMessageOptions(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
-  setOption: (
-    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
-    value: string
-  ) => Promise<unknown>,
+  setOption: SetMessageOption,
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
@@ -99,13 +100,20 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   requested = withRequiredAcpModel(session, requested)
+  if (session.options.modes && !session.turns?.running) {
+    requested = withReportedAcpMode(session.options, requested)
+  }
   if (!requested) {
     return { applied: true }
   }
   const options = withListedModel(session, requested)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
-  for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
-    const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
+  for (const key of session.options.modes ? modeLast : modeFirst) {
+    const variant = key === 'effort' ? currentVariant(session, options.model) : undefined
+    const value =
+      key === 'effort'
+        ? offeredEffort(session, options.effort, variant, leavesOutRefusedEffort)
+        : options[key]
     if (
       session.spec.agent === 'cursor' &&
       (key === 'thinking' || key === 'fastMode') &&
@@ -128,21 +136,17 @@ export async function prepareAcpMessageOptions(
       if (leavesOutRefusedEffort) {
         continue
       }
-      const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
-      throw withProviderDiagnostic(
-        new AgentSessionOptionRejectedError(detail),
-        providerDiagnostic(detail, 'person')
-      )
+      throw unavailableEffort(value)
     }
     if (
       value === undefined ||
       (key === 'interactionMode'
-        ? !session.options.needsInteractionMode(value)
+        ? !needsAcpInteractionMode(session.options, value)
         : session.options.appliedInput.get(key) === value ||
           (key === 'fastMode' || key === 'thinking'
             ? !session.options.write(key, value)
             : session.options.matchesNativeRestoredOption(key, value) ||
-              (key === 'effort' && !session.options.offersEffort(value))))
+              (key === 'effort' && !variant && !session.options.offersEffort(value))))
     ) {
       continue
     }
@@ -212,10 +216,12 @@ export async function prepareAcpMessageOptions(
         const detail = acpPromptErrorDetail(session.spec.dialect, error)
         const rejection = acpAuthenticationRequired(session.spec.dialect, error)
           ? acpSignInRequiredFailure(session.spec.dialect, error)
-          : undefined
+          : key === 'model' && session.spec.dialect.unknownModelOption?.(error)
+            ? agentSessionFailureFact('modelUnavailable')
+            : undefined
         throw withProviderDiagnostic(
           new AgentSessionOptionRejectedError(error, 'optionRejected', rejection),
-          providerDiagnostic(detail, 'person')
+          providerDiagnostic(detail, rejection?.kind === 'modelUnavailable' ? 'log' : 'person')
         )
       }
       throw new AgentSessionOptionRejectedError(error)
@@ -226,9 +232,33 @@ export async function prepareAcpMessageOptions(
           Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
       }
     }
+    if (variant) {
+      const running = currentVariant(session, variant.selected)
+      if (running?.base !== variant.base || running.current !== value) {
+        session.options.invalidateInput('model')
+        throw modelConfirmationRejected(
+          'the selected model and effort could not be confirmed. Try again'
+        )
+      }
+      // An effort write invalidates the model even when the same model still runs.
+      session.options.adoptOwnWrite('model', variant.selected, variant.base)
+    }
   }
   assertAcpConfirmedModel(session, options.model)
   return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+}
+
+function currentVariant(session: AcpStructuredSession, selected: string | undefined) {
+  if (!session.spec.dialect.chatModelSplitsVariant || !selected?.includes('#')) {
+    return undefined
+  }
+  const base = session.options.currentModel()
+  const menu = acpEffortOption(session.options.configOptions)
+  if (!base || !menu || !selected.startsWith(`${base}#`)) {
+    return undefined
+  }
+  const effort = selected.slice(base.length + 1)
+  return effort ? { base, selected, effort, current: menu.currentValue } : undefined
 }
 
 /** Only a model Orca's fresh catalog lists may be missing from this process's own list. */
@@ -260,6 +290,69 @@ function sessionIdleForModelRecycle(session: AcpStructuredSession, ownHolds = 0)
     (translator?.subagents.openIds.length ?? 0) === 0 &&
     !translator?.agentTurnCalls()?.running
   )
+}
+
+/** An unlisted CLI model id becomes the listed model it names; explicit effort and Fast still
+ *  win. An id naming none is sent as is, so the agent refuses it. */
+function withListedModel(
+  session: AcpStructuredSession,
+  options: AgentSessionExecutionOptions
+): AgentSessionExecutionOptions & Partial<Pick<AcpListedChatModel, 'thinking'>> {
+  const { model, ...rest } = options
+  const { chatModelIds, unlistedChatModel } = session.spec.dialect
+  if (!unlistedChatModel || !model || session.options.appliedInput.get('model') === model) {
+    return options
+  }
+  const { models } = session.options.read()
+  const listed = models.map((entry) => entry.id)
+  if (listed.includes(chatModelIds?.get(model) ?? model)) {
+    return options
+  }
+  const named = unlistedChatModel?.(model, models)
+  if (named) {
+    return {
+      ...rest,
+      model: named.model,
+      thinking: rest.thinking ?? named.thinking,
+      effort: rest.effort ?? named.effort,
+      fastMode: rest.fastMode ?? named.fastMode
+    }
+  }
+  return options
+}
+
+function unavailableEffort(value: string) {
+  return modelConfirmationRejected(
+    `the selected model has no ${value} reasoning effort. Choose another effort and send again`
+  )
+}
+
+// An override can leave a different effort on an already applied selector.
+function offeredEffort(
+  session: AcpStructuredSession,
+  effort: string | undefined,
+  variant: ReturnType<typeof currentVariant>,
+  leavesOutRefusedEffort: boolean
+) {
+  if (variant) {
+    if (effort && (effort === variant.current || session.options.offersEffort(effort))) {
+      return effort
+    }
+    if (variant.current === variant.effort) {
+      return undefined
+    }
+    if (!session.options.offersEffort(variant.effort)) {
+      if (leavesOutRefusedEffort) {
+        return undefined
+      }
+      throw unavailableEffort(variant.effort)
+    }
+    return variant.effort
+  }
+  const alias = effort && session.spec.dialect.chatEffortIds?.get(effort)
+  return alias && !session.options.offersEffort(effort) && session.options.offersEffort(alias)
+    ? alias
+    : effort
 }
 
 /** Orca's own words name the agent and the next step; the agent's reply stays a diagnostic. */

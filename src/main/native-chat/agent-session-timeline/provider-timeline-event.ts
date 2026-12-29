@@ -76,6 +76,8 @@ export type ProviderTimelineEvent =
       outcome?: AgentJournalTurnOutcome
       /** A cancellation Orca made only to take a newer message (AgentJournalTurnLifecycle). */
       steered?: true
+      /** Silence ended it, not the agent (AgentJournalTurnLifecycle). */
+      endInferred?: true
       durationMs?: number
       inference?: TurnInference
     }

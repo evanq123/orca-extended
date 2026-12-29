@@ -9,7 +9,7 @@ export type AcpConfigOptionsDialect = {
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
-  interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
+  interactionModes?: Readonly<Record<AgentSessionInteractionMode, string> & { useSetMode?: true }>
   /** Plan is a value of the permission mode option: Build restores the permission mode Plan
    *  replaced, and Plan keeps reporting that permission mode without auto-approving requests. */
   planSharesPermissionMode?: true

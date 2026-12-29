@@ -35,7 +35,8 @@ export function catalogModelsFromModelDiscovery(
   if (
     !result.success ||
     result.models.length === 0 ||
-    // Static fallback lists cannot stand in for the host's authoritative inventory.
+    // Static fallback lists cannot stand in for a host's listing.
+    result.catalogOrigin === 'spec' ||
     ((isClaude ||
       isExternalHarness ||
       getAgentSessionOptionCatalog(agent)?.discoveredModelsAreAuthoritative) &&

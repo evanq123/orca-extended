@@ -10,14 +10,14 @@ import {
   type AntigravityUsageLoginToken,
   type AntigravityUsageRecordResult,
   type AntigravityUsageSnapshot
-} from '../../../antigravity/native-account-usage-reading'
+} from '../../../antigravity/accounts/native-account-usage-reading'
 import {
   readInactiveAntigravityAccounts,
   recordInactiveAntigravityUsageReadings,
   type InactiveAntigravityCandidatesSnapshot,
   type InactiveAntigravityUsageRecordInput
-} from '../../../antigravity/native-account-inactive-usage'
-import type { AntigravityAccountService } from '../../../antigravity/native-account-service'
+} from '../../../antigravity/accounts/native-account-inactive-usage'
+import type { AntigravityAccountService } from '../../../antigravity/accounts/native-account-service'
 
 export type AntigravityRecorderSnapshot = AntigravityUsageSnapshot & {
   readDirect?: (usageTarget?: RateLimitRuntimeTarget) => Promise<{

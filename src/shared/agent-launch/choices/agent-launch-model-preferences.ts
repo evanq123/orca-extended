@@ -9,10 +9,9 @@ import {
 import { isExternalHarnessAgent } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-external'
 import { isCursorCliVariant } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
-import {
-  launchAcceptsChoice,
-  resolveAgentSessionOptionLaunch
-} from '../../agent-session/options/launch/agent-session-option-launch'
+import { requiresLiveEffortOption } from '../../agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { launchAcceptsChoice } from '../../agent-session/options/launch/agent-session-option-launch-values'
+import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
 import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -30,7 +29,7 @@ export type AgentLaunchModelPreferenceRefusal = {
 }
 
 export type AgentLaunchModelPreferenceCheck =
-  | { preferences: AgentLaunchPreferences | undefined }
+  | { preferences: Omit<AgentLaunchPreferences, 'listedEfforts'> | undefined }
   | { refusal: AgentLaunchModelPreferenceRefusal }
 
 export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolean {
@@ -51,6 +50,7 @@ type LaunchRequest = {
   model?: string
   effort?: string
   serviceTier?: 'fast'
+  listedEfforts?: readonly string[]
   thinking?: true
 }
 
@@ -87,7 +87,16 @@ export function checkAgentLaunchModelPreferences(
     return selection
   }
   const requested = selection.preferences
-  const resolved = resolveAgentSessionOptionLaunch(args.agent, requested, [], false)
+  const resolved = resolveAgentSessionOptionLaunch(
+    args.agent,
+    requested,
+    [],
+    false,
+    [],
+    undefined,
+    undefined,
+    args.listedEfforts
+  )
   // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
   if (
     Object.entries(requested).some(
@@ -156,8 +165,11 @@ function catalogPreferences(
       'Cursor requires a base --model to compose effort, Fast or Thinking.'
     )
   }
-  if (args.effort) {
-    if (args.agent === 'opencode' && args.model?.includes('#')) {
+  if (args.effort && !requiresLiveEffortOption(args.agent)) {
+    const supported = args.listedEfforts
+      ? ` Supported efforts: ${args.listedEfforts.join(', ')}.`
+      : ''
+    if ((args.agent === 'opencode' || args.agent === 'opencode2') && args.model?.includes('#')) {
       return refuse(
         'invalid_argument',
         'Cannot combine --effort with an OpenCode model that already includes a #variant.'
@@ -169,12 +181,12 @@ function catalogPreferences(
         ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
         : undefined)
     const accepted = option
-      ? launchAcceptsChoice(catalog, model, option, args.effort)
+      ? launchAcceptsChoice(catalog, model, option, args.effort, args.listedEfforts)
       : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
     if (!accepted) {
       return refuse(
         'invalid_argument',
-        `Agent ${args.agent} model ${args.model ?? '(configured)'} does not support effort ${args.effort}.`
+        `Agent ${args.agent} model ${args.model ?? '(configured)'} does not support effort ${args.effort}.${supported}`
       )
     }
   }

@@ -138,6 +138,7 @@ export async function prepareLocalWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
+  listedEfforts?: readonly string[]
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
@@ -166,6 +167,7 @@ export async function prepareLocalWorkerStart(args: {
     effort: params.effort,
     serviceTier: params.serviceTier,
     thinking: params.thinking,
+    listedEfforts: args.listedEfforts,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
@@ -224,13 +226,14 @@ async function resolveWorkerStartAgent(args: {
   effort?: string
   serviceTier?: 'fast'
   thinking?: true
+  listedEfforts?: readonly string[]
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const agent = args.agent
     ? isTuiAgent(args.agent)
       ? args.agent
-      : args.runtime.resolveOrchestrationAgentLauncher?.(args.agent)
+      : args.runtime.parts.workers.resolveOrchestrationAgentLauncher(args.agent)
     : undefined
   if (!args.terminal && !agent) {
     const { disabledTuiAgents } = args.runtime.getClientSettings()
@@ -256,21 +259,25 @@ async function resolveWorkerStartAgent(args: {
     )
   }
   if (agent) {
-    args.runtime.validateOrchestrationAgentLauncher(agent)
-    return {
+    args.runtime.parts.workers.validateOrchestrationAgentLauncher(agent)
+    const launch = resolveWorkerLaunchPreferences({
       agent,
-      launch: resolveWorkerLaunchPreferences({
-        agent,
-        openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
-        createsWorktree: args.createsWorktree,
-        ...(args.surface ? { surface: args.surface } : {}),
-        model: args.model,
-        effort: args.effort,
-        serviceTier: args.serviceTier,
-        thinking: args.thinking,
-        inheritedLaunchPreferences: args.inheritedLaunchPreferences
-      })
-    }
+      openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
+      createsWorktree: args.createsWorktree,
+      ...(args.surface ? { surface: args.surface } : {}),
+      model: args.model,
+      effort: args.effort,
+      serviceTier: args.serviceTier,
+      thinking: args.thinking,
+      listedEfforts: args.listedEfforts,
+      inheritedLaunchPreferences: args.inheritedLaunchPreferences
+    })
+    // The command builder needs the listing that admitted this effort, or it drops the flag.
+    const preferences =
+      launch.preferences?.effort && args.listedEfforts
+        ? { ...launch.preferences, listedEfforts: args.listedEfforts }
+        : launch.preferences
+    return { agent, launch: { ...launch, preferences } }
   }
   return {
     agent: undefined,

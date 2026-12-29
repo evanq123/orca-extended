@@ -5,7 +5,7 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 
 /** External launchers opt in per model. Never infer speed support from their native counterparts. */
 export async function assertExternalFastMode(
-  runtime: Pick<OrcaRuntimeService, 'modelCatalogWorkspaceFolder' | 'structuredAgentModelCatalog'>,
+  runtime: Pick<OrcaRuntimeService, 'parts' | 'structuredAgentModelCatalog'>,
   agent: string | undefined,
   options: Readonly<Record<string, unknown>> | undefined,
   workspace?: string
@@ -18,7 +18,7 @@ export async function assertExternalFastMode(
     return
   }
   const workspacePath = workspace
-    ? await runtime.modelCatalogWorkspaceFolder.resolve(workspace)
+    ? await runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(workspace)
     : undefined
   if (workspacePath === null) {
     throw new OrchestrationError(
