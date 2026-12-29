@@ -56,6 +56,8 @@ import type {
 } from '../../../shared/browser/import/browser-data-import-types'
 import type {
   BrowserCertificateFailure,
+  BrowserCertificateScope,
+  BrowserCertificateException,
   BrowserCertificateProceedResult,
   BrowserCookieImportResult,
   BrowserClientHostCookieImportArgs,
@@ -161,7 +163,10 @@ export type BrowserApi = {
   onCertificateFailureChanged: (
     callback: (event: { browserPageId: string; failure: BrowserCertificateFailure | null }) => void
   ) => () => void
+  listCertificateExceptions: () => Promise<BrowserCertificateException[]>
+  revokeCertificateException: (id: string) => Promise<boolean>
   proceedCertificate: (args: {
+    scope?: BrowserCertificateScope
     browserPageId: string
     challengeId: string
   }) => Promise<BrowserCertificateProceedResult>

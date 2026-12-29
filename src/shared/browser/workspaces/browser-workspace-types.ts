@@ -17,7 +17,19 @@ export type BrowserLoadError = {
   validatedUrl: string
 }
 
+export type BrowserCertificateScope = 'once' | 'session' | 'persistent'
+
+export type BrowserCertificateException = {
+  id: string
+  secureEndpoint: string
+  leafCertificateSha256: string
+  scope: Exclude<BrowserCertificateScope, 'once'>
+  profile: string
+}
+
 export type BrowserCertificateFailure = {
+  leafCertificateSha256?: string
+  canPersist?: boolean
   challengeId: string
   browserPageId: string
   errorCode: number | null

@@ -26,6 +26,7 @@ import { BrowserClientHostedRemoteSetting } from './routing/BrowserClientHostedR
 import { BrowserSshWorkspaceRoutingSetting } from './routing/BrowserSshWorkspaceRoutingSetting'
 import { BrowserProfileScopeSetting } from './profiles/BrowserProfileScopeSetting'
 import { BrowserUserAgentSetting } from './BrowserUserAgentSetting'
+import { BrowserCertificateExceptions } from './BrowserCertificateExceptions'
 import { BrowserSitePermissionsSetting } from './BrowserSitePermissionsSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { BrowserSessionCookiesSection } from './profiles/BrowserSessionCookiesSection'
@@ -129,6 +130,8 @@ export function BrowserPane({
   const showClientHostedRemote = matchesSettingsSearch(searchQuery, [browserSearchEntries[8]])
   const showSshWorkspaceRouting = matchesSettingsSearch(searchQuery, [browserSearchEntries[9]])
   const showUserAgent = matchesSettingsSearch(searchQuery, [browserSearchEntries[10]])
+  const showCertificates =
+    !isWebClientLocation() && matchesSettingsSearch(searchQuery, [browserSearchEntries[15]])
   const showSitePermissions = matchesSettingsSearch(searchQuery, [browserSearchEntries[11]])
   const showProfileScope = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
   const showLinkRoutingBackground = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
@@ -268,6 +271,7 @@ export function BrowserPane({
       showDefaultZoom ||
       showMemorySaver ||
       showUserAgent ||
+      showCertificates ||
       showSitePermissions ||
       showLinkRouting ||
       showLinkRoutingModifier ||
@@ -308,6 +312,9 @@ export function BrowserPane({
           {showUserAgent ? <BrowserUserAgentSetting /> : null}
 
           {showSitePermissions ? <BrowserSitePermissionsSetting /> : null}
+          {showCertificates ? (
+            <BrowserCertificateExceptions entry={browserSearchEntries[15]} />
+          ) : null}
 
           <BrowserLinkRoutingGroup
             settings={settings}

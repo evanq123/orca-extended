@@ -42,6 +42,8 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onSignInImportOfferChanged: () => noopUnsubscribe,
     listSignInImportOffers: () => Promise.resolve([]),
     respondSignInImportOffer: () => Promise.resolve(false),
+    listCertificateExceptions: async () => [],
+    revokeCertificateException: async () => false,
     proceedCertificate: () => Promise.resolve({ ok: false, reason: 'missing' }),
     onPermissionDenied: () => noopUnsubscribe,
     onPopup: () => noopUnsubscribe,

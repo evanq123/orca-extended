@@ -170,6 +170,8 @@ export const browserGuestRegistrationAndDownloadsApi = {
     ): void => callback(data)
     return subscribeToIpc('browser:audio-muted-changed', listener)
   },
+  listCertificateExceptions: () => ipcRenderer.invoke('browser:listCertificateExceptions'),
+  revokeCertificateException: (id) => ipcRenderer.invoke('browser:revokeCertificateException', id),
   proceedCertificate: (args) => ipcRenderer.invoke('browser:proceedCertificate', args),
   onPermissionDenied: (
     callback: (event: { browserPageId: string; permission: string; origin: string }) => void

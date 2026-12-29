@@ -29,6 +29,8 @@ export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:listPasskeyRequests',
   'browser:respondPagePrompt',
   'browser:openStreamedExternalAppLink',
+  'browser:listCertificateExceptions',
+  'browser:revokeCertificateException',
   'browser:proceedCertificate',
   'browser:activeTabChanged',
   'browser:getPageSiteDisplay',

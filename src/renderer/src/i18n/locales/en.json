@@ -1090,6 +1090,14 @@
         "sourceMissingDescription": "Choose where to refresh from.",
         "chooseSource": "Choose source…"
       }
+    },
+    "certificate": {
+      "verify": "Verify this SHA-256 fingerprint with the site administrator before continuing. A false certificate could expose your passwords.",
+      "scope": "Once allows this page load only. Longer approvals apply to every tab in this browser profile on this device. Remove them in Settings → Browser.",
+      "connections": "Finishing a one-time load or revoking trust may interrupt other connections in this profile.",
+      "once": "Proceed once",
+      "session": "Trust for this session",
+      "save": "Always trust this certificate"
     }
   },
   "editor": {
@@ -1716,6 +1724,16 @@
         "streaming": "streaming",
         "egress": "egress",
         "traffic": "traffic"
+      },
+      "certificate": {
+        "failed": "Could not update certificate exceptions. Reopen Settings and try again.",
+        "empty": "No certificate exceptions.",
+        "revokeWarning": "Revoking trust closes network connections in the affected browser profile. Reload open pages to check their certificates again.",
+        "session": "This session",
+        "saved": "Saved on this device",
+        "revoke": "Revoke",
+        "title": "Certificate exceptions",
+        "description": "Manage certificates trusted in this Orca profile on this device."
       }
     },
     "agents": {

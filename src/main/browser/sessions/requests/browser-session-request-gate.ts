@@ -1,4 +1,5 @@
 import type { Session } from 'electron'
+import { allowsCertificateRequest } from '../../certificate-trust/browser-certificate-request-guard'
 
 import {
   getProxySessionApplicationReadiness,
@@ -162,9 +163,9 @@ function listen(session: Session): () => void {
     // Rechecked after every wait: a newer policy can start applying before the held request leaves.
     const proceed = (): void => {
       const readiness = getProxySessionApplicationReadiness(session)
-      if (readiness === true) {
+      if (readiness === true && allowsCertificateRequest(session, details)) {
         answerBrowserSessionBeforeRequest(session, details, callback)
-      } else if (readiness === false) {
+      } else if (typeof readiness === 'boolean') {
         callback({ cancel: true })
       } else {
         void readiness.then((ready) => (ready ? proceed() : callback({ cancel: true })))

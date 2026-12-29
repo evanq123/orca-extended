@@ -208,8 +208,9 @@ function BrowserPageLoadFailure({
       route={sshRouted ? ssh.route : { routed: false }}
       autoRetry={{ ...autoRetry, loading: browserTab.loading }}
       expectedBrowserPageId={browserTab.id}
-      onProceedCertificate={(challengeId) =>
-        window.api.browser.proceedCertificate({ browserPageId: browserTab.id, challengeId })
+      allowCertificateScopes
+      onProceedCertificate={(challengeId, scope) =>
+        window.api.browser.proceedCertificate({ browserPageId: browserTab.id, challengeId, scope })
       }
     />
   )

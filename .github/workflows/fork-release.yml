@@ -111,6 +111,8 @@ jobs:
           pnpm run verify:rpc-params-catalog
           pnpm run verify:bundled-skill-guides
           pnpm test src/main/updater/releases/fork-manifest.test.ts --maxWorkers=2
+      - name: Verify desktop certificate exceptions on this OS
+        run: pnpm test src/main/browser/certificate-trust --maxWorkers=2
       - name: Build desktop
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then pnpm run build:native; fi

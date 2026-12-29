@@ -1,3 +1,4 @@
+import { getCertificateSearchEntry } from './browser-certificate-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { isMacUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { translate } from '@/i18n/i18n'
@@ -251,6 +252,7 @@ export function getBrowserPaneSearchEntries(
     getBrowserSitePermissionsSearchEntry(),
     getBrowserProfileScopeSearchEntry(),
     getLinkRoutingBackgroundSearchEntry(t),
-    getLinkPlacementSearchEntry(t)
+    getLinkPlacementSearchEntry(t),
+    getCertificateSearchEntry(t)
   ]
 }

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import { browserSessionRegistry } from './profiles/browser-session-registry'
 import type { BrowserSessionRegistryProfileOptions } from './profiles/browser-session-registry'
 import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
@@ -19,7 +19,10 @@ import { configureBrowserSessionCookieSnapshots } from '../cookies/session-resto
 import { configureBrowserSignInImportMemory } from '../cookies/sign-in-import/browser-sign-in-import-memory'
 import { listenForBrowserPasskeyRequests } from '../webauthn/browser-passkey-requests'
 import { cancelBrowserWebAuthnAccountRequests } from '../webauthn/browser-webauthn-account-picker'
-import { browserManager } from '../guest-lifecycle/manager/browser-manager'
+import {
+  browserManager,
+  browserCertificateTrustController
+} from '../guest-lifecycle/manager/browser-manager'
 import { listenForBrowserSystemDialogs } from '../guest-lifecycle/prompts/browser-system-dialogs'
 import { listenForBrowserPinchZoom } from '../guest-lifecycle/input/browser-pinch-zoom'
 import { listenForBrowserGuestPageVisibility } from '../guest-lifecycle/visibility/browser-guest-page-visibility'
@@ -50,6 +53,9 @@ export async function initializeBrowserSessionsForApp(
     listenersInstalled = true
   }
   ensureLocalBrowserWebRtcGuard()
+  browserCertificateTrustController.configure(
+    activeProfile?.profileDirectory ?? app.getPath('userData')
+  )
 
   if (activeProfile) {
     browserSessionRegistry.configureForOrcaProfile(activeProfile)

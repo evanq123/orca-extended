@@ -33,10 +33,12 @@ export function ClientHostedBrowserLoadFailure({
       certificateFailure={certificateFailure}
       expectedBrowserPageId={browserTab.id}
       // This desktop owns the guest session, so certificate decisions use the same local IPC as local browser panes.
-      onProceedCertificate={(challengeId) =>
+      allowCertificateScopes
+      onProceedCertificate={(challengeId, scope) =>
         window.api.browser.proceedCertificate({
           browserPageId: browserTab.id,
-          challengeId
+          challengeId,
+          scope
         })
       }
     />
