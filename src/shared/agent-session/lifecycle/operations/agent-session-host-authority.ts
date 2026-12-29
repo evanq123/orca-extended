@@ -8,6 +8,7 @@ import type { RuntimeTerminalCreate } from '../../../terminal/runtime/runtime-te
 import type { RuntimeTerminalPresentation } from '../../../terminal/runtime/runtime-terminal-contracts'
 import { isTerminalLeafId } from '../../../workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../workspace-layout/terminal-surfaces/terminal-tab-id'
+import type { TerminalWrapperApproval } from '../../../agent-launch/choices/terminal-wrapper-launch'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type { SpawnIntent } from '../../../terminal/pty/admission/spawn-admission-contract'
 import type { TerminalOscColorQueryReplyColors } from '../../../terminal/protocol/queries/terminal-osc-color-reply'
@@ -88,7 +89,7 @@ export type AgentSessionClaimedSpawnResult = {
   owner: AgentSessionOwnerBinding
 }
 
-export type AgentLaunchPreferences = {
+export type AgentLaunchPreferences = TerminalWrapperApproval & {
   serviceTier?: 'fast'
   fastMode?: true
   thinking?: true

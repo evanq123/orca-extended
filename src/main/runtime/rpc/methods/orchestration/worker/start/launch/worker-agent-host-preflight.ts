@@ -1,3 +1,4 @@
+import { admitTerminalWrapper } from '../../../../../../../agent-launch/terminal-wrapper-preflight'
 import { assertExternalFastMode } from '../../../../agent-launch/external-fast-preflight'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -56,6 +57,17 @@ export async function preflightWorkerLaunchMode(
     }),
     args.chat
   )
+  const launch = args.resolvedLaunch.launch
+  if (
+    mode.mode === 'terminal' &&
+    !args.reopensTerminal &&
+    !args.params.inheritedLaunchPreferences
+  ) {
+    launch.preferences = await admitTerminalWrapper(args.runtime, args.agent, launch.preferences, {
+      repo: args.creationTarget?.repoSelector,
+      worktree: args.resolvedWorktree ? `id:${args.resolvedWorktree.id}` : undefined
+    })
+  }
   const settled = settleWorkerLaunchPreferencesForMode(
     args.agent,
     args.reopensTerminal ? 'terminal' : mode.mode,

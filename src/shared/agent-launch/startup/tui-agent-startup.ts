@@ -1,3 +1,4 @@
+import type { TerminalWrapperLaunch } from '../choices/terminal-wrapper-launch'
 import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
 import { withOmpDraftCleanup } from './omp-draft-launch'
@@ -41,6 +42,7 @@ export type AgentStartupPlan = {
 type AgentStartupPlanArgs = AgentLaunchOptionInputs & {
   agent: TuiAgent
   prompt: string
+  terminalWrapper?: TerminalWrapperLaunch
   cmdOverrides: Partial<Record<TuiAgent, string>>
   platform: NodeJS.Platform
   shell?: AgentStartupShell
@@ -78,6 +80,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     shell,
     sessionOptions: args.sessionOptions,
     listedEfforts: args.listedEfforts,
+    terminalWrapper: args.terminalWrapper,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
     isRemote: args.isRemote
   }
@@ -241,6 +244,7 @@ export type AgentDraftLaunchPlan = {
 export function buildAgentDraftLaunchPlan(requested: {
   agent: TuiAgent
   draft: string
+  terminalWrapper?: TerminalWrapperLaunch
   cmdOverrides: Partial<Record<TuiAgent, string>>
   platform: NodeJS.Platform
   shell?: AgentStartupShell
@@ -265,6 +269,7 @@ export function buildAgentDraftLaunchPlan(requested: {
     platform,
     shell,
     agentArgs: args.agentArgs,
+    terminalWrapper: args.terminalWrapper,
     sessionOptions: args.sessionOptions,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
     isRemote: args.isRemote

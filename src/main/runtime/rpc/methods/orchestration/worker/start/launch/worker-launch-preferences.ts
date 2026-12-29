@@ -1,3 +1,4 @@
+import { terminalWrapperFor } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   checkAgentLaunchModelPreferences,
@@ -137,6 +138,7 @@ export function settleWorkerLaunchPreferencesForMode(
     !agent ||
     mode === 'structured' ||
     !isStructuredOnlyWorkerLaunchPreferences(agent) ||
+    terminalWrapperFor(launch.preferences)?.agent === agent ||
     (!launch.preferences?.model && !launch.preferences?.effort)
   ) {
     return { launch, warning }
@@ -256,6 +258,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   ) {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
+      deferTerminalWrapperCheck: true,
       createsWorktree,
       ...(args.surface ? { surface: args.surface } : {}),
       model,

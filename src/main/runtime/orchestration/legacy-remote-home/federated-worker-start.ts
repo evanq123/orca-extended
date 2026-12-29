@@ -1,3 +1,5 @@
+import { AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import {
   workerFederationProtocol,
   type FederatedWorkerStartRequest
@@ -94,6 +96,11 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     throw new OrchestrationError(
       'capability_unsupported',
       `Connected server ${server.name} does not support orchestration federation.`
+    )
+  }
+  if (needsTerminalWrapperCheck(params.agent, params)) {
+    assertWorkerOptionsSupported(
+      status.capabilities.includes(AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY)
     )
   }
   if (params.serviceTier || params.thinking || (params.effort && !params.model)) {

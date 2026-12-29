@@ -1,3 +1,4 @@
+import type { TerminalWrapperLaunch } from '../choices/terminal-wrapper-launch'
 import { uniqueSourceArgValue } from '../choices/agent-choice-args'
 import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
@@ -19,7 +20,10 @@ import {
 import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-defaults'
 import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
-import { insertBeforeAgentArgTerminator } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import {
+  insertBeforeAgentArgTerminator,
+  removeAgentArgOption
+} from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import {
   quoteStartupArg,
@@ -95,14 +99,31 @@ export function resolveAgentLaunchCommand(
     suppressAntigravityAgentView?: boolean
     /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
     agentHostPlatform?: NodeJS.Platform | null
+    terminalWrapper?: TerminalWrapperLaunch
   }
 ): ResolvedAgentLaunchCommand {
   const override = args.cmdOverrides[args.agent]
-  const command =
+  const configured =
     override ||
     getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[args.agent], args.platform, {
       isRemote: args.isRemote
     })
+  const wrapper = args.terminalWrapper
+  if (
+    wrapper &&
+    (wrapper.agent !== args.agent ||
+      wrapper.command !== configured ||
+      args.isRemote ||
+      (wrapper.model && wrapper.model !== args.sessionOptions?.model) ||
+      (wrapper.effort && wrapper.effort !== args.sessionOptions?.effort))
+  ) {
+    return { ok: false, error: 'Terminal wrapper or selection changed after verification.' }
+  }
+  const command = wrapper
+    ? [wrapper.executable, ...wrapper.prefix]
+        .map((token) => quoteStartupArg(token, args.shell))
+        .join(' ')
+    : configured
   const suppressionArgs = args.suppressStartupUpdatePrompt
     ? (STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS[args.agent] ?? [])
     : []
@@ -167,9 +188,21 @@ export function resolveAgentLaunchCommand(
     }
   }
   const rawTokens = trailingTokens.tokens
-  const keptTokens = args.sessionOptionsOverrideAgentArgs
+  let keptTokens = args.sessionOptionsOverrideAgentArgs
     ? removeOverriddenAgentSessionArgs(args.agent, resolvedOptions.appliedValues, rawTokens)
     : rawTokens
+  if (wrapper?.model) {
+    keptTokens = removeAgentArgOption(args.agent, keptTokens, ['--model', '-m'])
+    resolvedOptions.args.push('--model', wrapper.model)
+    resolvedOptions.appliedValues.model = wrapper.model
+  }
+  if (wrapper?.effort) {
+    keptTokens = removeAgentArgOption(args.agent, keptTokens, ['--effort'])
+    if (args.agent !== 'opencode2' || wrapper.effort !== 'default') {
+      resolvedOptions.args.push('--effort', wrapper.effort)
+    }
+    resolvedOptions.appliedValues.effort = wrapper.effort
+  }
   const render = (tokens: readonly string[]): string =>
     tokens.map((token) => quoteStartupArg(token, args.shell)).join(' ')
   const withArgs = (suffix: string, head = command): string => (suffix ? `${head} ${suffix}` : head)
@@ -200,7 +233,7 @@ export function resolveAgentLaunchCommand(
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
     resumeLaunch: {
-      agentCommand: withArgs(resumeArgs),
+      agentCommand: withArgs(resumeArgs, configured),
       ...(keptTokens.length !== rawTokens.length ||
       keptTokens.some((token, index) => token !== rawTokens[index]) ||
       resolvedOptions.permissionArgs ||

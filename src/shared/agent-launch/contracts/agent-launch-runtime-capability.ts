@@ -67,13 +67,17 @@ export const AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY = 'agent.launch.surface.v1'
 // on its default.
 export const AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY = 'agent.launch.pi-model.v1' as const
 
-// Host-advertised: supports DSH --model/--effort in Chat mode and refuses terminal launches.
+// The execution host checks the actual DSH/OpenCode 2 terminal command before applying overrides.
+export const AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY =
+  'agent.launch.terminal-wrapper.v1' as const
+
+// Host-advertised: supports DSH --model/--effort in Chat mode.
 export const AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY = 'agent.launch.dsh-model.v1' as const
 
 // Older hosts may silently ignore Fast, Thinking or an effort without a model.
 export const AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY =
   'agent.launch.model-options.v1' as const
-// Host-advertised: supports OpenCode 2 --model/--effort in Chat mode and refuses terminal launches.
+// Host-advertised: supports OpenCode 2 --model/--effort in Chat mode.
 export const AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY =
   'agent.launch.opencode2-model.v1' as const
 
@@ -116,6 +120,7 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY,

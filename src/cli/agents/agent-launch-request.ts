@@ -9,6 +9,7 @@ import {
   AGENT_LAUNCH_SURFACES,
   type AgentLaunchSurface
 } from '#shared/agent-launch/contracts/agent-launch-surface'
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
@@ -17,6 +18,7 @@ import {
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
@@ -104,6 +106,7 @@ export function readCliAgentLaunch(
     createsWorktree: target.createsWorktree,
     // The execution host verifies an OpenCode model itself before it starts one.
     openCodeModelLaunchSupported: true,
+    deferTerminalWrapperCheck: true,
     // It also checks an Antigravity effort against its own listing.
     listedEfforts: agent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
   })
@@ -134,11 +137,17 @@ function modelOptionsCheck(
     options?.fastMode ||
     options?.thinking ||
     (options?.effort && !options.model)
-  if (!needsSupport) {
+  const needsWrapper = launch.surface !== 'chat' && needsTerminalWrapperCheck(launch.agent, options)
+  if (!needsSupport && !needsWrapper) {
     return undefined
   }
   function check(host: readonly string[] | null): void {
-    if (host?.includes(AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY)) {
+    const missingWrapper =
+      needsWrapper && !host?.includes(AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY)
+    if (
+      !missingWrapper &&
+      (!needsSupport || host?.includes(AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY))
+    ) {
       return
     }
     if (launch.operationId) {
@@ -150,11 +159,15 @@ function modelOptionsCheck(
     }
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'This host cannot apply --fast, --thinking or a standalone --effort. Update Orca on the execution host.',
+      missingWrapper
+        ? 'This host cannot verify terminal wrapper flags. Update Orca on the execution host or pass --surface chat.'
+        : 'This host cannot apply --fast, --thinking or a standalone --effort. Update Orca on the execution host.',
       {
         requestSent: false,
         effectsApplied: false,
-        requires: AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY
+        requires: missingWrapper
+          ? AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY
+          : AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY
       }
     )
   }

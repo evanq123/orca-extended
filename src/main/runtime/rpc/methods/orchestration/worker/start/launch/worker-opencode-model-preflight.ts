@@ -1,3 +1,4 @@
+import { admitTerminalWrapper } from '../../../../../../../agent-launch/terminal-wrapper-preflight'
 import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
@@ -114,6 +115,12 @@ export async function prepareFederationWorkerLaunchOnHost(
     params,
     openCodeModelLaunchSupported
   })
+  prepared.launch.preferences = await admitTerminalWrapper(
+    args.runtime,
+    prepared.agent,
+    prepared.launch.preferences,
+    args.createsWorktree ? { repo: params.repo } : { worktree: params.worktree }
+  )
   await assertExternalFastMode(
     args.runtime,
     prepared.agent,

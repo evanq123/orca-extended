@@ -14,6 +14,7 @@ import {
 } from '../../agent-session/options/launch/agent-session-option-launch'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
+import { terminalWrapperFor, verifiedTerminalWrapper } from './terminal-wrapper-launch'
 import { isChatOnlyEffort } from './chat-only-effort'
 
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
@@ -34,7 +35,9 @@ export function toAgentLaunchPreferences(
       ? sessionOptions.effort.trim()
       : undefined
   const mode = readLaunchPermissionChoice(sessionOptions)
+  const wrapper = terminalWrapperFor(sessionOptions)
   const preferences: AgentLaunchPreferences = {
+    ...(wrapper ? { [verifiedTerminalWrapper]: wrapper } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(effort && listedEfforts ? { listedEfforts } : {}),

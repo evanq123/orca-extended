@@ -1,3 +1,5 @@
+import { AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import { readStatusCapabilities } from '../../workspaces/worktree-create-capabilities'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
@@ -39,11 +41,13 @@ import { readWorkerStartWakeNote } from './worker-start-wake-note'
 
 function assertWorkerCapabilities(
   capabilities: readonly string[] | undefined | null,
-  needsOptions: boolean
+  needsOptions: boolean,
+  needsWrapper: boolean
 ) {
   if (
     !capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY) ||
-    (needsOptions && !capabilities.includes(ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY))
+    (needsOptions && !capabilities.includes(ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY)) ||
+    (needsWrapper && !capabilities.includes(AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY))
   ) {
     throw new RuntimeClientError(
       'incompatible_runtime',
@@ -71,10 +75,12 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         '--fast and --thinking require a new worker and cannot reuse --terminal.'
       )
     }
-    const needsOptions = fast || thinking || (effort && !model)
+    const agent = getOptionalStringFlag(flags, 'agent')
+    const needsWrapper = needsTerminalWrapperCheck(agent, { model, effort })
+    const needsOptions = !!(fast || thinking || (effort && !model))
     if (model || effort || needsOptions) {
       const status = await client.call<RuntimeStatus>('status.get')
-      assertWorkerCapabilities(status.result.capabilities, !!needsOptions)
+      assertWorkerCapabilities(status.result.capabilities, needsOptions, needsWrapper)
     }
     const task = getPresentNonBlankStringFlag(flags, 'task')
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
@@ -110,7 +116,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
-      agent: getOptionalStringFlag(flags, 'agent'),
+      agent,
       model,
       effort,
       ...(fast ? { serviceTier: 'fast' } : {}),
@@ -128,11 +134,11 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       flags,
       'orchestration.workerStart',
       params,
-      needsOptions
+      needsOptions || needsWrapper
         ? {
             requestSelection: {
               paramsForStatus(raw) {
-                assertWorkerCapabilities(readStatusCapabilities(raw), true)
+                assertWorkerCapabilities(readStatusCapabilities(raw), needsOptions, needsWrapper)
                 return params
               }
             }

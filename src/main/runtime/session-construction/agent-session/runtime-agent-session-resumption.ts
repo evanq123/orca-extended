@@ -1,3 +1,4 @@
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -122,6 +123,12 @@ export class RuntimeAgentSessionResumption {
     if (request.kind === 'automatic') {
       // Legacy renderer sleep records are migration evidence, not host authority.
       throw new Error('agent_session_resume_not_authorized')
+    }
+    if (needsTerminalWrapperCheck(request.agent, request.launchPreferences)) {
+      throw new OrchestrationError(
+        'capability_unsupported',
+        'A terminal resume cannot apply model or effort overrides. Start a new terminal or use Chat.'
+      )
     }
     if (
       request.agent === 'opencode' &&

@@ -60,6 +60,23 @@ Orca supports custom isolated harness wrappers without hardcoding any specific g
 - **Optional external catalog override for ACP harnesses** (`opencode`, `opencode2`, `qwen-code`, `hermes`, `dsh`, `mistral-vibe`):
   - Set `ORCA_MODEL_CATALOG_FILE=/path/to/catalog.json` (and optionally `ORCA_EXTERNAL_CATALOG_AGENTS=opencode,dsh,...` to scope to specific agents) to probe those wrappers with `--orca-models-json` and watch the catalog file for refreshes.
 
+### Terminal overrides for DeepSeek Harness and OpenCode 2
+
+Stock `dsh` and `opencode2` support model selection in Chat. DSH accepts the native `default` and `none` effort choices. Supply the exact model ID from the picker, including any JSON tuple. OpenCode 2 requires `--model` with `--effort`. The separate `opencode` agent keeps its native CLI and configuration overlay behavior.
+
+To use `--model` or `--effort` in a fresh terminal, set **Command** on the execution host to a compatible wrapper, for example `harness-dsh tui .` or `opencode2 --standalone`. Enable external catalogs for the intended wrappers, for example with `ORCA_EXTERNAL_CATALOG_AGENTS=dsh,opencode2`. Use a PATH name or a quoted absolute executable path. Leave shell pipelines and extra routing logic in a dedicated script that forwards the listing and launch arguments.
+
+Orca checks the terminal executable with `--orca-models-json` when an override is requested. The optional top-level capability uses two booleans. Each requested flag must be explicitly enabled.
+
+```json
+{
+  "capabilities": { "terminal_launch": { "model": true, "effort": true } },
+  "models": [{ "id": "[\"llm\",\"example\"]", "name": "Example" }]
+}
+```
+
+A separate **Chat executable** can supply the picker without enabling terminal flags. Missing, malformed or unsupported capabilities leave ordinary Chat and Terminal launches available. For remote launches, use an updated Orca server running on the execution host. A local probe cannot authorize flags in an SSH or WSL terminal running elsewhere.
+
 ### Separate Qwen and DeepSeek Chat from terminal commands
 
 In **Settings → Agents**, select the execution host and expand each agent. Leave **Command** at its terminal default. Set **Chat executable** to a dedicated program name on that host's PATH or its full unquoted path, including spaces if needed. Use a stable installation directory outside versioned releases. For example, install the harness binaries under distinct names:

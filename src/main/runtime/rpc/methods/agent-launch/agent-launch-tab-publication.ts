@@ -1,3 +1,4 @@
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 /** Publish a stable-id tab before cold admission/spawn for replay-safe launches; its pane waits for the launch.
  * Best-effort only: unresolved workspace, chat default, absent layout owner or occupied pane falls back to publication at spawn.
  * After restart the pane behaves as an ordinary pane. */
@@ -105,7 +106,10 @@ export function publishEarlyTab(
   params: AgentLaunchParams,
   context: RpcContext
 ): Promise<EarlyAgentLaunchTab | null> {
-  if (isRecordedOperation(params, context)) {
+  if (
+    needsTerminalWrapperCheck(params.agent, params.sessionOptions ?? params.chatOptions) ||
+    isRecordedOperation(params, context)
+  ) {
     return Promise.resolve(null)
   }
   return publishAgentLaunchTabEarly(params, context).catch((error: unknown) => {

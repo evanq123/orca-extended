@@ -1,3 +1,7 @@
+import {
+  terminalWrapperFor,
+  isTerminalWrapperAgent
+} from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 /**
  * The factories `executeAgentLaunch` is handed: how a surface and a workspace are BUILT once the
@@ -163,10 +167,25 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  const requested = isTerminalWrapperAgent(intent.agent)
+    ? terminalLaunchOptions(intent)
+    : intent.sessionOptions
+  if (
+    intent.agent === 'opencode2' &&
+    typeof requested?.effort === 'string' &&
+    requested.effort.trim() &&
+    (typeof requested.model !== 'string' || !requested.model.trim())
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'OpenCode requires --model to select a variant.'
+    )
+  }
   if (
     mode === 'terminal' &&
     isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&
-    hasExplicitModelOrEffortOption(intent.sessionOptions)
+    hasExplicitModelOrEffortOption(requested) &&
+    (intent.reuseTerminal || terminalWrapperFor(requested)?.agent !== intent.agent)
   ) {
     throw new OrchestrationError(
       'capability_unsupported',

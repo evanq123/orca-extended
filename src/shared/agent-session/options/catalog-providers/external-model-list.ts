@@ -1,3 +1,4 @@
+import { asPlainRecord } from '../../../validation/plain-record'
 import { parseDshModelTuple } from '../model-catalog/dsh-model-id'
 import type { CommitMessageModel } from '../../../source-control/ai/generation/commit-message-agent-spec'
 
@@ -35,6 +36,25 @@ type RawExternalModel = {
   available?: unknown
   kind?: unknown
   reasoning?: { default?: unknown; options?: Record<string, unknown> }
+}
+
+export function parseTerminalLaunchCapabilities(
+  stdout: string
+): { model: boolean; effort: boolean } | null {
+  try {
+    const data = asPlainRecord(JSON.parse(stdout))
+    const launch = asPlainRecord(asPlainRecord(data?.capabilities)?.terminal_launch)
+    if (
+      !Array.isArray(data?.models) ||
+      typeof launch?.model !== 'boolean' ||
+      typeof launch.effort !== 'boolean'
+    ) {
+      return null
+    }
+    return { model: launch.model, effort: launch.effort }
+  } catch {
+    return null
+  }
 }
 
 export function parseExternalCatalogModels(stdout: string): CommitMessageModel[] {

@@ -262,6 +262,7 @@ async function resolveWorkerStartAgent(args: {
     args.runtime.parts.workers.validateOrchestrationAgentLauncher(agent)
     const launch = resolveWorkerLaunchPreferences({
       agent,
+      deferTerminalWrapperCheck: true,
       openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
       createsWorktree: args.createsWorktree,
       ...(args.surface ? { surface: args.surface } : {}),

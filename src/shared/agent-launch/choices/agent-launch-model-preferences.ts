@@ -12,6 +12,7 @@ import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-prov
 import { requiresLiveEffortOption } from '../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { launchAcceptsChoice } from '../../agent-session/options/launch/agent-session-option-launch-values'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
+import { isTerminalWrapperAgent } from './terminal-wrapper-launch'
 import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -38,6 +39,9 @@ export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolea
 }
 
 export function structuredOnlyModelLaunchRefusal(agent: TuiAgent): string {
+  if (isTerminalWrapperAgent(agent)) {
+    return `Agent ${agent} only supports --model and --effort in Chat mode unless its terminal wrapper advertises the requested flags on this host. Use Chat, configure the terminal wrapper, or omit the overrides.`
+  }
   return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
 }
 
@@ -47,6 +51,8 @@ type LaunchRequest = {
   openCodeModelLaunchSupported?: boolean
   createsWorktree?: boolean
   surface?: AgentLaunchSurface
+  /** The execution host will check the terminal executable after it settles the surface. */
+  deferTerminalWrapperCheck?: boolean
   model?: string
   effort?: string
   serviceTier?: 'fast'
@@ -72,7 +78,11 @@ export function checkAgentLaunchModelPreferences(
     )
   }
   const structuredOnly = !catalog.modelApply.launchArgs
-  if (structuredOnly && args.surface === 'terminal') {
+  if (
+    structuredOnly &&
+    args.surface === 'terminal' &&
+    !(args.deferTerminalWrapperCheck && isTerminalWrapperAgent(args.agent))
+  ) {
     return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
   }
 
@@ -122,7 +132,7 @@ function checkLaunchTarget(args: LaunchRequest) {
       'Select a listed Fast-capable --model with --fast for this launcher.'
     )
   }
-  if (args.agent === 'opencode' && !args.model) {
+  if ((args.agent === 'opencode' || args.agent === 'opencode2') && !args.model) {
     return refuse('invalid_argument', 'OpenCode requires --model to select a variant.')
   }
   if (args.agent === 'opencode' && args.createsWorktree) {

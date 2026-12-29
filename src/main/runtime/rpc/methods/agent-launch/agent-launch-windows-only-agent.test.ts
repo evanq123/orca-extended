@@ -1,4 +1,14 @@
-import { expect, it } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { AgentLaunch } from '#shared/rpc-contract/agent-launch/agent-launch-params'
+import { toAgentLaunchPreferences } from '#shared/agent-launch/choices/agent-launch-preferences'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { toAgentSessionOptions } from '../../../session-construction/agent-session/agent-session-launch-options'
+import { buildWorktreeStartupForAgent } from '../../../workspaces/startup/runtime-worktree-agent-startup'
+import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
+import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
 import {
   trackTerminalSpawnDispatch,
   trackWorktreeCreateRefusal
@@ -127,3 +137,74 @@ it('records a hook failure bounded and without terminal controls', () => {
   expect(message).toMatch(/^hook failed\nrun lintx+$/)
   expect(message?.length).toBeLessThanOrEqual(4224)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'authorizes a worktree override only with its own terminal executable on the running host',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-wrapper-'))
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+      rmSync(root, { recursive: true, force: true })
+    })
+    vi.stubEnv('ORCA_EXTERNAL_CATALOG_AGENTS', 'dsh,opencode2')
+    const listing = (name: string, flags?: { model: boolean; effort: boolean }) => {
+      const json = JSON.stringify({ models: [], capabilities: { terminal_launch: flags } })
+      const path = join(root, name)
+      writeFileSync(
+        path,
+        `#!/bin/sh\n[ "$*" = "--orca-models-json" ] || exit 2\nprintf '%s\\n' '${json}'\n`,
+        { mode: 0o755 }
+      )
+      return path
+    }
+    const chat = listing('chat', { model: true, effort: true })
+    const command = listing('terminal wrapper')
+    const settings = {
+      agentCmdOverrides: { dsh: `"${command}" tui .` },
+      agentChatCmdOverrides: { dsh: chat },
+      disabledTuiAgents: []
+    }
+    let native = true
+    const { runtime } = contextOf({
+      requireStore: () => ({ getSettings: () => settings }),
+      parts: { workers: { startsOrchestrationAgentOnNativeHost: async () => native } }
+    })
+    const model = '["llm","local/example"]'
+    const request = AgentLaunch.parse({
+      agent: 'dsh',
+      surface: 'terminal',
+      target: { kind: 'create-worktree', create: { repo: 'id:repo', name: 'new' } },
+      sessionOptions: { model, effort: 'none' }
+    })
+    const launch = () => resolveUnlaunchedIntent(request, runtime, null)
+    await expect(launch()).rejects.toMatchObject({ code: 'capability_unsupported' })
+    listing('terminal wrapper', { model: true, effort: false })
+    await expect(launch()).rejects.toMatchObject({ code: 'capability_unsupported' })
+    listing('terminal wrapper', { model: true, effort: true })
+    native = false
+    await expect(launch()).rejects.toMatchObject({ code: 'capability_unsupported' })
+    native = true
+    const { intent } = await launch()
+    expect(() =>
+      assertTerminalLaunchAdmissible(JSON.parse(JSON.stringify(intent)), 'terminal')
+    ).toThrow(/Chat mode/)
+    const { startup } = await buildWorktreeStartupForAgent({
+      agent: 'dsh',
+      settings: runtime.requireStore().getSettings(),
+      repo: { path: root },
+      toSessionOptions: toAgentSessionOptions,
+      launchPreferences: toAgentLaunchPreferences(intent.sessionOptions, 'dsh'),
+      getLaunchRuntime: () => ({
+        platform: process.platform,
+        shell: 'posix',
+        launchRuntime: {
+          platform: process.platform,
+          pty: { shellOverride: undefined, terminalWindowsWslDistro: null }
+        }
+      })
+    })
+    expect(tokenizeStartupCommand(startup.command, 'posix')).toMatchObject({
+      tokens: [command, 'tui', '.', '--model', model, '--effort', 'none']
+    })
+  }
+)

@@ -1,3 +1,6 @@
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
+import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
+import { admitTerminalWrapper } from '../../../../agent-launch/terminal-wrapper-preflight'
 import { assertExternalFastMode } from './external-fast-preflight'
 import { decideAgentLaunchIntentMode } from '../../../../agent-launch/agent-launch-intent-mode'
 /** Resolve selectors and validate terminal reuse without creating a surface. */
@@ -113,7 +116,7 @@ export async function resolveUnlaunchedIntent(
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)
   await validateReusedTerminal(intent, runtime)
   const preflight = decideAgentLaunchIntentMode({ intent, runtime, ...modeOptions })
-  const decidedMode =
+  let decidedMode =
     intent.target.kind === 'existing'
       ? await resolveAgentLaunchModeOnHost(
           runtime,
@@ -129,6 +132,31 @@ export async function resolveUnlaunchedIntent(
           }
         )
       : preflight
+  const options = intent.sessionOptions ?? intent.chatOptions
+  if (needsTerminalWrapperCheck(intent.agent, options)) {
+    const repo =
+      params.target.kind === 'create-worktree'
+        ? worktreeCreateRepoSelector(params.target.create)
+        : undefined
+    if (repo && decidedMode.mode === 'structured') {
+      const selector = typeof repo === 'string' ? repo : `id:${(await runtime.showRepo(repo)).id}`
+      decidedMode = await resolveAgentLaunchModeOnHost(
+        runtime,
+        decidedMode,
+        { repoSelector: selector },
+        intent.agent,
+        undefined,
+        { phase: 'before-effects', agent: intent.agent }
+      )
+    }
+    if (decidedMode.mode === 'terminal' && !intent.reuseTerminal) {
+      intent.sessionOptions = await admitTerminalWrapper(runtime, intent.agent, options, {
+        repo,
+        worktree: intent.target.kind === 'existing' ? `id:${intent.target.worktree}` : undefined,
+        cwd: intent.cwd
+      })
+    }
+  }
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
   await assertExternalFastMode(
     runtime,

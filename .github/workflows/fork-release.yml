@@ -90,11 +90,14 @@ jobs:
           pnpm run check:unused-export-ratchet
       - name: Check dated release manifests and installer selection
         run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
+      - name: Check budget permissions and account isolation
+        run: pnpm test src/main/agent-usage/plugin-budgets.test.ts --maxWorkers=2
       - name: Check worker launch preferences and CLI recovery
         run: >-
           pnpm test
           src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.test.ts
           src/cli/orchestration/workers/worker-start-timeout.test.ts
+          src/main/runtime/rpc/methods/agent-launch/agent-launch-windows-only-agent.test.ts
           src/cli/arguments/args.test.ts
           src/main/pi/rpc/rpc-turns.test.ts
           src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-external.test.ts
@@ -112,7 +115,7 @@ jobs:
           src/main/antigravity/orca-home/antigravity-cli-settings.test.ts
           src/main/antigravity/orca-home/antigravity-agy-orca-home-launch-env.test.ts
           --maxWorkers=2
-      - name: Check CLI-owned credentials and inactive account isolation
+      - name: Check saved account switching and credential isolation
         run: >-
           pnpm test
           src/main/antigravity/credentials/native-windows-launch-restore.test.ts
@@ -122,6 +125,9 @@ jobs:
           src/main/antigravity/login/agy-stranded-login.test.ts
           src/main/antigravity/orca-home/antigravity-agy-orca-home.test.ts
           src/main/rate-limits/service/service-inactive-antigravity-accounts.test.ts
+          src/main/rate-limits/providers/antigravity/antigravity-inactive-account-usage.test.ts
+          src/main/providers/accounts/automatic-antigravity-account-switch.test.ts
+          src/main/antigravity/accounts/native-account-store.test.ts
           --maxWorkers=2
       - name: Check certificate policy and request isolation
         run: pnpm test src/main/browser/certificate-trust src/main/browser/sessions/requests/browser-session-request-gate.test.ts src/shared/browser/navigation/browser-url-internal-hosts.test.ts --maxWorkers=2

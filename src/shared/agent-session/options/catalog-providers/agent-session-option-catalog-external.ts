@@ -1,8 +1,9 @@
 import { EFFORT_LABELS, formatEffortLabel, parseExternalCatalogModels } from './external-model-list'
+import { DSH_LAUNCH_OPTION_CATALOG } from './agent-session-option-catalog-dsh'
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
 import {
-  OPENCODE_LAUNCH_EFFORTS,
+  OPENCODE2_LAUNCH_OPTION_CATALOG,
   OPENCODE_LAUNCH_OPTION_CATALOG
 } from './agent-session-option-catalog-opencode'
 import type {
@@ -169,12 +170,10 @@ export function isExternalAcpAgent(agent: string): agent is ExternalAcpAgent {
 }
 
 const EXTERNAL_ACP_UNKNOWN_EFFORTS: Record<
-  Exclude<ExternalAcpAgent, 'opencode'>,
+  Exclude<ExternalAcpAgent, 'opencode' | 'opencode2' | 'dsh'>,
   readonly string[]
 > = {
-  dsh: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
   'qwen-code': ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
-  opencode2: OPENCODE_LAUNCH_EFFORTS,
   hermes: ALL_EXTERNAL_EFFORTS,
   'mistral-vibe': ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 }
@@ -184,6 +183,12 @@ export function externalLaunchCatalog(agent: ExternalAcpAgent): AgentSessionOpti
   if (agent === 'opencode') {
     return OPENCODE_LAUNCH_OPTION_CATALOG
   }
+  if (agent === 'dsh') {
+    return DSH_LAUNCH_OPTION_CATALOG
+  }
+  if (agent === 'opencode2') {
+    return OPENCODE2_LAUNCH_OPTION_CATALOG
+  }
   const efforts = EXTERNAL_ACP_UNKNOWN_EFFORTS[agent]
   const effortFlag = agent === 'mistral-vibe' ? '--thinking' : '--effort'
   const effortApply = agentChoiceCliApply(
@@ -191,12 +196,6 @@ export function externalLaunchCatalog(agent: ExternalAcpAgent): AgentSessionOpti
     [{ kind: 'value', names: [effortFlag], lift: 'separate-and-long-equals' }],
     effortFlag
   )
-  // OpenCode's default is the absence of a variant, including on the separate 2.x launcher.
-  const launchEffort = effortApply.launchArgs
-  if (agent === 'opencode2' && launchEffort) {
-    effortApply.launchArgs = (value, trailing) =>
-      value === 'default' ? [] : launchEffort(value, trailing)
-  }
   return {
     supportsWorkerLaunchPreferences: true,
     discoveredModelsAreAuthoritative: true,

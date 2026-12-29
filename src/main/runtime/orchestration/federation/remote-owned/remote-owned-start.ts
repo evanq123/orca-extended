@@ -1,3 +1,5 @@
+import { AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import { assertWorkerOptionsSupported } from '../../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
@@ -125,6 +127,11 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  if (needsTerminalWrapperCheck(params.agent, params)) {
+    assertWorkerOptionsSupported(
+      await serverSupports(runtime, server, AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY)
+    )
+  }
   if (params.serviceTier || params.thinking || (params.effort && !params.model)) {
     assertWorkerOptionsSupported(
       await serverSupports(runtime, server, ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY)
