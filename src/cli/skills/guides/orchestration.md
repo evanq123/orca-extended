@@ -58,6 +58,9 @@ running as when the worker shares your execution host. Otherwise, such as a
 different SSH/WSL host or `--on`, ask the user. `worker-start` does not check
 that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 
+- When the user requests Fast mode for a new Codex worker, add `--fast` to
+  `worker-start --agent codex`. It is independent of model and effort. Repeat it
+  on a fresh retry. Availability depends on the model and account.
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
   another, so start each group from one shell command: load

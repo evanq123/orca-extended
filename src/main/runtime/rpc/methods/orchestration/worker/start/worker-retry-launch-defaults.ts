@@ -10,11 +10,10 @@ import {
   createPendingWorkerLaunchReceipt,
   formatDroppedInheritedLaunchWarning,
   joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import { parseRecordedLaunch, type RecordedLaunch } from './launch/recorded-worker-launch-options'
 import {
   retryRemoteHostMismatchError,
   retryWorkspaceGoneError,
@@ -81,7 +80,7 @@ export async function withRetryWorkerLaunchDefaults<
     }
     return params
   }
-  const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
+  const prior = parseRecordedLaunch(priorWorker.start_options)
   const federatedPrior = db.getFederatedDispatch(params.retryOf)
   let inherited: { worktree?: string; inheritedWorktree?: true } = {}
   if (params.worktree === undefined) {
@@ -243,7 +242,7 @@ function matchesRetriedAgent(
   runtime: RetryLaunchRuntime,
   remoteServer: boolean,
   effectiveAgent: string | undefined,
-  prior: RecordedWorkerLaunchOptions
+  prior: RecordedLaunch
 ): boolean {
   if (!effectiveAgent || !prior.agent) {
     return false

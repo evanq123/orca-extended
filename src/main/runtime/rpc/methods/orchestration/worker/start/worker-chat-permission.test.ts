@@ -53,7 +53,7 @@ type Case = {
   switchAfterStart?: boolean
   followUp?: boolean
   actsFor?: BotRequestAsker[]
-  selection?: { model: string; effort: string }
+  selection?: { model?: string; effort?: string; serviceTier?: 'fast' }
 }
 
 it.each<Case>([
@@ -64,8 +64,16 @@ it.each<Case>([
     global: 'full-access',
     expected: mode,
     actsFor: mode === 'ask' ? [TEAMMATE] : [{ kind: 'owner' }],
-    selection: { model: 'gpt-6.2-sol', effort: 'medium' }
+    selection: { model: 'gpt-6.2-sol', effort: 'medium', serviceTier: 'fast' }
   })),
+  {
+    name: 'Codex Fast without overriding the configured model or permissions',
+    worker: 'codex',
+    global: 'ask',
+    saved: 'ask',
+    expected: 'ask',
+    selection: { serviceTier: 'fast' }
+  },
   { name: 'Full access', saved: 'full-access', global: 'ask', expected: 'full-access' },
   { name: 'Ask under global Full access', saved: 'ask', global: 'full-access', expected: 'ask' },
   {

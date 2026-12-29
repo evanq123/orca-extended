@@ -53,7 +53,10 @@ export function normalizeCodexMessageOptions(
   const tier = options.serviceTier
   if (tier && model?.serviceTiers) {
     options.serviceTier = effectiveServiceTier({
-      tier,
+      tier:
+        tier === 'fast' && !model.serviceTiers.includes('fast')
+          ? (model.fastServiceTier ?? (model.serviceTiers.includes('priority') ? 'priority' : tier))
+          : tier,
       modelTiers: model.serviceTiers,
       listedTiers: input.listedServiceTiers,
       reported: tier === input.reportedServiceTier

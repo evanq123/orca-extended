@@ -6,11 +6,13 @@ import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-gr
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
+  ORCHESTRATION_CODEX_WORKER_FAST_RUNTIME_CAPABILITY as FAST_WORKER,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../orchestration-error'
 import {
+  assertWorkerFastSupported,
   assertWorkerLaunchPreferencesCreateTerminal,
   joinWorkerStartWarnings,
   resolveFederatedWorkerLaunchPreferences,
@@ -92,6 +94,9 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       'capability_unsupported',
       `Connected server ${server.name} does not support orchestration federation.`
     )
+  }
+  if (params.serviceTier) {
+    assertWorkerFastSupported(status.capabilities.includes(FAST_WORKER))
   }
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
@@ -203,6 +208,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             agent: params.agent,
             model,
             effort,
+            ...(params.serviceTier ? { serviceTier: params.serviceTier } : {}),
             timeoutMs: budgets.readinessTimeoutMs,
             devMode: params.devMode
           },

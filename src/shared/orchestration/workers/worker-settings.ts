@@ -1,6 +1,6 @@
 import { isPlainRecord } from '../../validation/plain-record'
 
-export type WorkerSelection = { model?: string; effort?: string }
+export type WorkerSelection = { model?: string; effort?: string; serviceTier?: 'fast' | 'priority' }
 export type WorkerRuntime = WorkerSelection & { source: 'admitted' }
 export type WorkerSettings = {
   requested?: WorkerSelection
@@ -31,7 +31,13 @@ export function workerSelection(
   ) {
     selection.effort = effort
   }
-  return selection.model || selection.effort ? selection : undefined
+  if (
+    (value.serviceTier === 'fast' || value.serviceTier === 'priority') &&
+    value.serviceTier !== omit?.serviceTier
+  ) {
+    selection.serviceTier = value.serviceTier
+  }
+  return selection.model || selection.effort || selection.serviceTier ? selection : undefined
 }
 
 export function workerSettings(startOptions: unknown): WorkerSettings | undefined {
