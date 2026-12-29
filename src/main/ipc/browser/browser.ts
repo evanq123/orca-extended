@@ -253,10 +253,10 @@ export function registerBrowserHandlers(
   )
   registrar.handle(
     'browser:proceedCertificate',
-    (
+    async (
       event,
       args: { browserPageId?: unknown; challengeId?: unknown; scope?: unknown }
-    ): BrowserCertificateProceedResult => {
+    ): Promise<BrowserCertificateProceedResult> => {
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         typeof args?.browserPageId !== 'string' ||

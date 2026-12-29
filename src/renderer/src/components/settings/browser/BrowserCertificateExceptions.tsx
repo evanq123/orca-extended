@@ -48,9 +48,8 @@ export function BrowserCertificateExceptions({
       setRows(await window.api.browser.listCertificateExceptions())
     } catch {
       setFailed(true)
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   return (
     <SearchableSetting

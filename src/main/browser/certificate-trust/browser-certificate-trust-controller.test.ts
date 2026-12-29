@@ -80,19 +80,19 @@ it('never offers a grant for invalid names, dates, error classes, malformed cert
   expect(check()).toBe(false)
   expect(controller.getFailure('tab')).toBeNull()
 })
-it('requires a current desktop challenge, refuses stale navigation and never remembers an ephemeral partition', () => {
+it('requires a current desktop challenge, refuses stale navigation and never remembers an ephemeral partition', async () => {
   const { controller, clock, check } = fixture()
   expect(check()).toBe(false)
   const failure = controller.getFailure('tab')!
   expect(failure.canPersist).toBe(false)
-  expect(controller.proceed('tab', failure.challengeId).ok).toBe(false)
-  expect(controller.proceed('tab', failure.challengeId, 'persistent').ok).toBe(false)
+  expect((await controller.proceed('tab', failure.challengeId)).ok).toBe(false)
+  expect((await controller.proceed('tab', failure.challengeId, 'persistent')).ok).toBe(false)
   controller.onMainFrameNavigationStarted(3)
-  expect(controller.proceed('tab', failure.challengeId, 'session').ok).toBe(false)
+  expect((await controller.proceed('tab', failure.challengeId, 'session')).ok).toBe(false)
   check()
   const next = controller.getFailure('tab')!
   clock.time += 300001
-  expect(controller.proceed('tab', next.challengeId, 'session')).toEqual({
+  expect(await controller.proceed('tab', next.challengeId, 'session')).toEqual({
     ok: false,
     reason: 'expired'
   })
@@ -101,7 +101,7 @@ it('limits one load to the requesting tab and navigation, then drains reusable c
   const { controller, check, load, request, closeAllConnections } = fixture()
   expect(check()).toBe(false)
   const id = controller.getFailure('tab')!.challengeId
-  expect(controller.proceed('tab', id, 'once').ok).toBe(true)
+  expect((await controller.proceed('tab', id, 'once')).ok).toBe(true)
   expect(request(1, 4)).toBe(false)
   expect(request(1, 3)).toBe(true)
   expect(request(1, 3)).toBe(true)

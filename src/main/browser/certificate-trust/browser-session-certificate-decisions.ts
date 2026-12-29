@@ -1,27 +1,30 @@
 import type { Session } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
+import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { toSecureCertificateEndpoint } from '../../../shared/browser/navigation/browser-url'
 import type { BrowserCertificateException } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { MAX_CERTIFICATE_GRANTS, type CertificateTrustGrant } from './browser-certificate-challenge'
 import { SUPPORTED_CERTIFICATE_ERROR } from './browser-certificate-identity'
 
-const digest = z.string().regex(/^[a-f0-9]{64}$/)
-const savedSchema = z
-  .array(
-    z.object({
-      id: z.string().uuid(),
-      partition: digest,
-      profile: z.string().max(256),
-      secureEndpoint: z.string().refine((value) => toSecureCertificateEndpoint(value) === value),
-      leafCertificateSha256: digest,
-      error: z.literal(SUPPORTED_CERTIFICATE_ERROR)
-    })
-  )
-  .max(MAX_CERTIFICATE_GRANTS)
+const savedSchema = lazyZodSchema(() => {
+  const digest = z.string().regex(/^[a-f0-9]{64}$/)
+  return z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        partition: digest,
+        profile: z.string().max(256),
+        secureEndpoint: z.string().refine((value) => toSecureCertificateEndpoint(value) === value),
+        leafCertificateSha256: digest,
+        error: z.literal(SUPPORTED_CERTIFICATE_ERROR)
+      })
+    )
+    .max(MAX_CERTIFICATE_GRANTS)
+})
 type Saved = z.infer<typeof savedSchema>[number]
 type Temporary = CertificateTrustGrant & { id: string; profile: string }
 
@@ -34,12 +37,14 @@ export class BrowserSessionCertificateDecisions {
   private saved: Saved[] = []
   private path?: string
 
-  configure(directory: string): void {
+  private saving = false
+
+  async configure(directory: string): Promise<void> {
     this.path = join(directory, 'browser-certificate-exceptions.json')
     this.saved = []
     this.temporary.clear()
     try {
-      this.saved = savedSchema.parse(JSON.parse(readFileSync(this.path, 'utf8')))
+      this.saved = savedSchema.parse(JSON.parse(await readFile(this.path, 'utf8')))
     } catch (err) {
       if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) {
         this.path = undefined
@@ -48,13 +53,24 @@ export class BrowserSessionCertificateDecisions {
     }
   }
 
-  private commit(next: Saved[]): void {
+  private async commit(next: Saved[]): Promise<void> {
     if (!this.path) {
       throw new Error('Certificate store unavailable')
     }
     const parsed = savedSchema.parse(next)
-    writeFileDurableSync(durableWriteTempPath(this.path), this.path, JSON.stringify(parsed), 0o600)
-    this.saved = parsed
+    // Serialize updates so a stale snapshot cannot undo a concurrent revocation.
+    this.saving = true
+    try {
+      await writeFileDurable(
+        durableWriteTempPath(this.path),
+        this.path,
+        JSON.stringify(parsed),
+        0o600
+      )
+      this.saved = parsed
+    } finally {
+      this.saving = false
+    }
   }
 
   canPersist(session: Session): boolean {
@@ -77,13 +93,13 @@ export class BrowserSessionCertificateDecisions {
     )
   }
 
-  accept(
+  async accept(
     session: Session,
     identity: CertificateTrustGrant,
     persistent = false,
     profile = 'default'
-  ): boolean {
-    if (persistent && identity.error !== SUPPORTED_CERTIFICATE_ERROR) {
+  ): Promise<boolean> {
+    if (this.saving || (persistent && identity.error !== SUPPORTED_CERTIFICATE_ERROR)) {
       return false
     }
     const key = partitionKey(session)
@@ -95,7 +111,7 @@ export class BrowserSessionCertificateDecisions {
       if (!key || !this.path) {
         return false
       }
-      this.commit([...next, { ...row, partition: key, error: SUPPORTED_CERTIFICATE_ERROR }])
+      await this.commit([...next, { ...row, partition: key, error: SUPPORTED_CERTIFICATE_ERROR }])
       this.temporary.get(session)?.delete(identity.secureEndpoint)
     } else {
       const entries = this.temporary.get(session) ?? new Map<string, Temporary>()
@@ -103,7 +119,7 @@ export class BrowserSessionCertificateDecisions {
         return false
       }
       if (next.length !== this.saved.length) {
-        this.commit(next)
+        await this.commit(next)
       }
       entries.set(identity.secureEndpoint, row)
       this.temporary.set(session, entries)
@@ -129,10 +145,13 @@ export class BrowserSessionCertificateDecisions {
     return result
   }
 
-  revoke(id: string, sessions: Set<Session>): Session[] | null {
+  async revoke(id: string, sessions: Set<Session>): Promise<Session[] | null> {
+    if (this.saving) {
+      return null
+    }
     const saved = this.saved.find((row) => row.id === id)
     if (saved) {
-      this.commit(this.saved.filter((row) => row.id !== id))
+      await this.commit(this.saved.filter((row) => row.id !== id))
       return [...sessions].filter((session) => partitionKey(session) === saved.partition)
     }
     for (const [session, entries] of this.temporary) {

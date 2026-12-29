@@ -10,14 +10,14 @@ const identity = (port: number) => ({
   error: 'net::ERR_CERT_AUTHORITY_INVALID'
 })
 
-it('trusts only the exact endpoint, certificate and error, in its own session, until the session ends', () => {
+it('trusts only the exact endpoint, certificate and error, in its own session, until the session ends', async () => {
   const decisions = new BrowserSessionCertificateDecisions()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: decisions key on session identity only.
   const profile = {} as Electron.Session
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: another profile or route partition is another session.
   const otherPartition = {} as Electron.Session
   const approved = identity(3443)
-  expect(decisions.accept(profile, approved)).toBe(true)
+  expect(await decisions.accept(profile, approved)).toBe(true)
   expect(decisions.trusts(profile, approved)).toBe(true)
   expect(decisions.trusts(profile, { ...approved, error: 'net::ERR_CERT_DATE_INVALID' })).toBe(
     false
@@ -49,16 +49,16 @@ it.each([
   '/home/example/Browser Profile',
   '/Users/example/Library/Application Support/Profile',
   String.raw`C:\Users\example\AppData\Roaming\Profile`
-])('pins only the saved partition, endpoint, leaf and authority error at %s', (path) => {
+])('pins only the saved partition, endpoint, leaf and authority error at %s', async (path) => {
   const dir = mkdtempSync(join(tmpdir(), 'browser-trust-'))
   try {
     const decisions = new BrowserSessionCertificateDecisions()
-    decisions.configure(dir)
-    expect(decisions.accept(profileAt(null), pin, true)).toBe(false)
+    await decisions.configure(dir)
+    expect(await decisions.accept(profileAt(null), pin, true)).toBe(false)
     const first = profileAt(path)
-    expect(decisions.accept(first, pin, true)).toBe(true)
+    expect(await decisions.accept(first, pin, true)).toBe(true)
     const restarted = new BrowserSessionCertificateDecisions()
-    restarted.configure(dir)
+    await restarted.configure(dir)
     const profile = profileAt(path)
     expect(restarted.trusts(profile, pin)).toBe(true)
     expect(restarted.trusts(profileAt(`${path}2`), pin)).toBe(false)
@@ -72,12 +72,12 @@ it.each([
     const current = restarted.list()[0]
     const rotated = { ...pin, leafCertificateSha256: 'b'.repeat(64) }
     expect(restarted.trusts(profile, rotated)).toBe(false)
-    expect(restarted.accept(profile, rotated, true)).toBe(true)
+    expect(await restarted.accept(profile, rotated, true)).toBe(true)
     expect(restarted.trusts(profile, pin)).toBe(false)
     const sessions = new Set([profile, profileAt(null)])
-    expect(restarted.revoke(current.id, sessions)).toBeNull()
-    expect(restarted.revoke(restarted.list()[0].id, sessions)).toEqual([profile])
-    decisions.configure(dir)
+    expect(await restarted.revoke(current.id, sessions)).toBeNull()
+    expect(await restarted.revoke(restarted.list()[0].id, sessions)).toEqual([profile])
+    await decisions.configure(dir)
     expect(decisions.list()).toEqual([])
     expect(decisions.trusts(profile, rotated)).toBe(false)
   } finally {
@@ -85,16 +85,16 @@ it.each([
   }
 })
 
-it('retains no saved exception after changing to session-only approval', () => {
+it('retains no saved exception after changing to session-only approval', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'browser-trust-'))
   try {
     const profile = profileAt('profile')
     const decisions = new BrowserSessionCertificateDecisions()
-    decisions.configure(dir)
-    decisions.accept(profile, pin, true)
-    decisions.accept(profile, { ...pin, leafCertificateSha256: 'c'.repeat(64) })
+    await decisions.configure(dir)
+    await decisions.accept(profile, pin, true)
+    await decisions.accept(profile, { ...pin, leafCertificateSha256: 'c'.repeat(64) })
     expect(decisions.list().map((row) => row.scope)).toEqual(['session'])
-    decisions.configure(dir)
+    await decisions.configure(dir)
     expect(decisions.list()).toEqual([])
   } finally {
     rmSync(dir, { recursive: true, force: true })

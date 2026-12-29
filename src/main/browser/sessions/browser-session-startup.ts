@@ -53,7 +53,7 @@ export async function initializeBrowserSessionsForApp(
     listenersInstalled = true
   }
   ensureLocalBrowserWebRtcGuard()
-  browserCertificateTrustController.configure(
+  await browserCertificateTrustController.configure(
     activeProfile?.profileDirectory ?? app.getPath('userData')
   )
 

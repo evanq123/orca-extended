@@ -30,8 +30,8 @@ export class BrowserCertificateTrustController extends BrowserCertificateChallen
 
   private readonly once = new Map<number, PendingCertificateChallenge>()
 
-  configure(directory: string): void {
-    this.decisions.configure(directory)
+  configure(directory: string): Promise<void> {
+    return this.decisions.configure(directory)
   }
 
   list(): BrowserCertificateException[] {
@@ -39,7 +39,7 @@ export class BrowserCertificateTrustController extends BrowserCertificateChallen
   }
 
   async revoke(id: string): Promise<boolean> {
-    const affected = this.decisions.revoke(id, this.sessions)
+    const affected = await this.decisions.revoke(id, this.sessions)
     if (!affected) {
       return false
     }
@@ -180,11 +180,11 @@ export class BrowserCertificateTrustController extends BrowserCertificateChallen
     }
   }
 
-  proceed(
+  async proceed(
     browserPageId: string,
     challengeId: string,
     scope?: BrowserCertificateScope
-  ): BrowserCertificateProceedResult {
+  ): Promise<BrowserCertificateProceedResult> {
     const webContentsId = this.dependencies.resolveWebContentsIdForPage(browserPageId)
     if (webContentsId === null) {
       return { ok: false, reason: 'missing' }
@@ -228,7 +228,7 @@ export class BrowserCertificateTrustController extends BrowserCertificateChallen
       this.loadOnce(guest, pending)
       return { ok: true }
     }
-    const granted = this.decisions.accept(
+    const granted = await this.decisions.accept(
       guest.session,
       {
         secureEndpoint: pending.secureEndpoint,
@@ -240,6 +240,16 @@ export class BrowserCertificateTrustController extends BrowserCertificateChallen
     )
     if (!granted) {
       return { ok: false, reason: 'ineligible' }
+    }
+    // A durable write may outlive the original page. Never navigate a replacement tab.
+    if (
+      this.pendingByGuestId.get(webContentsId) !== pending ||
+      guest.isDestroyed() ||
+      this.dependencies.resolveWebContentsIdForPage(browserPageId) !== webContentsId ||
+      pending.expiresAt <= this.now() ||
+      !this.sessions.has(pending.session)
+    ) {
+      return { ok: false, reason: 'changed' }
     }
     const navigationUrl = pending.navigationUrl
     this.clearPending(webContentsId, true)

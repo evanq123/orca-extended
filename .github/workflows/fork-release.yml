@@ -3,22 +3,26 @@ run-name: Fork ${{ inputs.tag }} ${{ inputs.version }} ${{ inputs.revision }} PR
 on:
   workflow_dispatch:
     inputs:
+      verify_only:
+        description: Test a release branch without packaging, signing or uploading
+        type: boolean
+        default: false
       pr:
         description: Reviewed release PR number
         type: string
         required: true
       revision:
-        description: Full merge commit
+        description: Full commit (PR head for verification, merge commit for release)
         type: string
         required: true
       tag:
         description: UTC release tag including stable upstream version
         type: string
-        required: true
+        required: false
       version:
         description: Desktop version YYYY.M.monthlyRevision
         type: string
-        required: true
+        required: false
       draft_id:
         description: Coordinator draft ID (leave empty to check without uploading)
         type: string
@@ -40,8 +44,63 @@ env:
   DRAFT_ID: ${{ inputs.draft_id }}
 
 jobs:
+  verify:
+    name: Certificate trust on ${{ matrix.runner }}
+    if: >-
+      inputs.verify_only && inputs.draft_id == '' &&
+      github.repository == 'evanq123/orca-extended' &&
+      startsWith(github.ref, 'refs/heads/release/') &&
+      inputs.revision == github.sha &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2022, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      NODE_OPTIONS: --max-old-space-size=5120
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Confirm detached source
+        run: '[[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]'
+      - name: Install locked dependencies
+        run: |
+          npm install --global pnpm@12.18.0
+          pnpm install --frozen-lockfile
+          pnpm -C mobile install --frozen-lockfile
+      - name: Verify source
+        if: runner.os == 'Linux'
+        run: |
+          pnpm run typecheck
+          pnpm run verify:rpc-params-catalog
+          pnpm run verify:bundled-skill-guides
+          pnpm test src/main/updater/releases/fork-manifest.test.ts --maxWorkers=2
+      - name: Check certificate policy and request isolation
+        run: pnpm test src/main/browser/certificate-trust src/main/browser/sessions/requests/browser-session-request-gate.test.ts src/shared/browser/navigation/browser-url-internal-hosts.test.ts --maxWorkers=2
+      - name: Exercise Chromium with a temporary HTTPS server
+        run: |
+          testdir="$RUNNER_TEMP/certificate-check"
+          pnpm exec esbuild config/scripts/release/fork/verify-browser-certificates.mjs --bundle --platform=node --external:electron --outfile="$testdir/check.cjs"
+          launch=()
+          if [[ "$RUNNER_OS" == Linux ]]; then launch=(xvfb-run -a); fi
+          "${launch[@]}" pnpm exec electron --user-data-dir="$testdir/profile" "$testdir/check.cjs"
+
   prepare:
     if: >-
+      !inputs.verify_only && inputs.tag != '' && inputs.version != '' &&
       github.repository == 'evanq123/orca-extended' &&
       github.ref == 'refs/heads/fork/stable' &&
       github.event.repository.private == false &&
