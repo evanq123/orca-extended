@@ -4,7 +4,7 @@ import { parseDshModelTuple } from '../../../agent-session/options/model-catalog
 const labelKey = (label: string): string => label.trim().toLowerCase()
 
 /** A model id as a person reads it: DSH's JSON route tuple becomes `provider/model`. */
-const readableModelId = (id: string): string => parseDshModelTuple(id)?.join('/') ?? id
+export const readableModelId = (id: string): string => parseDshModelTuple(id)?.join('/') ?? id
 
 function duplicatedLabelKeys(labels: readonly string[]): Set<string> {
   const seen = new Set<string>()
