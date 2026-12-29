@@ -93,6 +93,8 @@ jobs:
           pnpm test
           src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.test.ts
           src/cli/orchestration/workers/worker-start-timeout.test.ts
+          src/cli/arguments/args.test.ts
+          src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-external.test.ts
           --maxWorkers=2
       - name: Check certificate policy and request isolation
         run: pnpm test src/main/browser/certificate-trust src/main/browser/sessions/requests/browser-session-request-gate.test.ts src/shared/browser/navigation/browser-url-internal-hosts.test.ts --maxWorkers=2

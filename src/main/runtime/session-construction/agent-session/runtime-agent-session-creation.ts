@@ -68,6 +68,18 @@ export class RuntimeAgentSessionCreation {
     }
     const callerKey = caller.clientId?.trim() || `trusted-local:${caller.clientKind ?? 'runtime'}`
     const operationKey = `${callerKey}\0${request.clientOperationId}`
+    // Keep fingerprints stable for requests made before these launch options existed.
+    const preferences = request.launchPreferences
+    const extraChoices =
+      preferences?.serviceTier || preferences?.fastMode || preferences?.thinking
+        ? [
+            {
+              serviceTier: preferences.serviceTier,
+              fastMode: preferences.fastMode,
+              thinking: preferences.thinking
+            }
+          ]
+        : []
     const requestFingerprint = createHash('sha256')
       .update(
         JSON.stringify([
@@ -90,7 +102,8 @@ export class RuntimeAgentSessionCreation {
           request.placement?.tabId ?? null,
           request.placement?.leafId ?? null,
           request.viewMode ?? null,
-          ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : [])
+          ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : []),
+          ...extraChoices
         ])
       )
       .digest('base64url')
@@ -156,7 +169,8 @@ export class RuntimeAgentSessionCreation {
             request.placement?.tabId ?? null,
             request.placement?.leafId ?? null,
             request.viewMode ?? null,
-            ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : [])
+            ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : []),
+            ...extraChoices
           ])
         )
         .digest('base64url')

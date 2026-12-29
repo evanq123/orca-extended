@@ -193,8 +193,13 @@ async function readModelCatalogResponse(
   return response
 }
 
-function formatModelRow(row: { id: string; label: string; isDefault?: boolean }): string {
-  return `${row.id}\t${row.label}${row.isDefault ? ' (default)' : ''}`
+function formatModelRow(row: {
+  id: string
+  label: string
+  isDefault?: boolean
+  supportsFastMode?: boolean
+}): string {
+  return `${row.id}\t${row.label}${row.isDefault ? ' (default)' : ''}${row.supportsFastMode ? ' (Fast)' : ''}`
 }
 
 function supportsModelListing(agent: TuiAgent): boolean {

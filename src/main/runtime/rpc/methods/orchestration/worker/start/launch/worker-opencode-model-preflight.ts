@@ -2,6 +2,7 @@ import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
+import { assertExternalFastMode } from '../../../../agent-launch/external-fast-preflight'
 import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
 import {
   prepareLocalWorkerStart,
@@ -97,5 +98,16 @@ export async function prepareFederationWorkerLaunchOnHost(
     (await probeWorkerOpenCodeModelLaunchSupport(args.runtime, params, {
       worktree: params.worktree
     }))
-  return prepareFederationConfiguredWorkerStart({ ...args, params, openCodeModelLaunchSupported })
+  const prepared = await prepareFederationConfiguredWorkerStart({
+    ...args,
+    params,
+    openCodeModelLaunchSupported
+  })
+  await assertExternalFastMode(
+    args.runtime,
+    prepared.agent,
+    prepared.launch.preferences,
+    args.createsWorktree ? undefined : params.worktree
+  )
+  return prepared
 }

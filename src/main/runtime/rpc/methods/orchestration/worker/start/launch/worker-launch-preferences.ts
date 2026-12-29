@@ -17,6 +17,8 @@ export type OrchestrationWorkerLaunchSelection = {
   model: string | null
   effort: string | null
   serviceTier?: string
+  fastMode?: boolean
+  thinking?: boolean
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
@@ -25,16 +27,20 @@ export type OrchestrationWorkerLaunchReceipt = {
 }
 
 export function createWorkerLaunchReceipt(args: {
+  fastMode?: true
   agent: TuiAgent | null
   model?: string
   effort?: string
   serviceTier?: 'fast'
+  thinking?: true
 }): OrchestrationWorkerLaunchReceipt {
   const selection = {
     agent: args.agent,
     model: args.model ?? null,
     effort: args.effort ?? null,
-    ...(args.serviceTier ? { serviceTier: args.serviceTier } : {})
+    ...(args.serviceTier ? { serviceTier: args.serviceTier } : {}),
+    ...(args.fastMode ? { fastMode: true } : {}),
+    ...(args.thinking ? { thinking: true } : {})
   }
   return { requested: selection, effective: { ...selection } }
 }
@@ -50,7 +56,9 @@ export function structuredWorkerLaunchReceipt(
       agent: (receipt.effective ?? receipt.requested).agent,
       model: options?.model ?? null,
       effort: options?.effort ?? null,
-      ...(options?.serviceTier ? { serviceTier: options.serviceTier } : {})
+      ...(options?.serviceTier ? { serviceTier: options.serviceTier } : {}),
+      ...(options?.fastMode !== undefined ? { fastMode: options.fastMode === 'true' } : {}),
+      ...(options?.thinking !== undefined ? { thinking: options.thinking === 'true' } : {})
     }
   }
 }
@@ -80,11 +88,11 @@ export function createPendingWorkerLaunchReceipt(
   return { requested: createWorkerLaunchReceipt(args).requested, effective: null }
 }
 
-export function assertWorkerFastSupported(supported: boolean): void {
+export function assertWorkerOptionsSupported(supported: boolean): void {
   if (!supported) {
     throw new OrchestrationError(
       'capability_unsupported',
-      'Update the connected Orca server to use --fast.'
+      'Update the connected Orca server to use these launch options.'
     )
   }
 }
@@ -147,18 +155,21 @@ export function resolveWorkerLaunchPreferences(args: {
   model?: string
   effort?: string
   serviceTier?: 'fast'
+  thinking?: true
   inheritedLaunchPreferences?: boolean
 }): {
   preferences: AgentLaunchPreferences | undefined
   receipt: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
-  if (args.serviceTier && args.agent !== 'codex') {
-    throw new OrchestrationError('invalid_argument', '--fast requires a Codex worker.')
-  }
   const checked = checkAgentLaunchModelPreferences(args)
   if ('refusal' in checked) {
-    if (!args.serviceTier && args.inheritedLaunchPreferences && (args.model || args.effort)) {
+    if (
+      !args.serviceTier &&
+      !args.thinking &&
+      args.inheritedLaunchPreferences &&
+      (args.model || args.effort)
+    ) {
       return {
         preferences: undefined,
         receipt: createWorkerLaunchReceipt({ agent: args.agent }),
@@ -167,9 +178,7 @@ export function resolveWorkerLaunchPreferences(args: {
     }
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
   }
-  const preferences = args.serviceTier
-    ? { ...checked.preferences, serviceTier: args.serviceTier }
-    : checked.preferences
+  const preferences = checked.preferences
   return {
     preferences,
     receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences })
@@ -181,9 +190,13 @@ export function assertWorkerLaunchPreferencesCreateTerminal(args: {
   model?: string
   effort?: string
   serviceTier?: 'fast'
+  thinking?: true
 }): void {
-  if (args.terminal && args.serviceTier) {
-    throw new OrchestrationError('invalid_argument', '--fast cannot reuse --terminal.')
+  if (args.terminal && (args.serviceTier || args.thinking)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--fast and --thinking cannot reuse --terminal.'
+    )
   }
   if (args.terminal && (args.model || args.effort)) {
     throw new OrchestrationError(
@@ -216,6 +229,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     model?: string
     effort?: string
     serviceTier?: 'fast'
+    thinking?: true
     inheritedLaunchPreferences?: boolean
   }
   createsWorktree: boolean
@@ -231,15 +245,24 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   let { model, effort } = params
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
-  if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
+  let requestedOptions: AgentLaunchPreferences | undefined
+  if (
+    (model || effort || params.serviceTier || params.thinking) &&
+    tuiAgent &&
+    (tuiAgent !== 'opencode' || createsWorktree)
+  ) {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
       createsWorktree,
       model,
-      effort
+      effort,
+      serviceTier: params.serviceTier,
+      thinking: params.thinking
     })
-    if ('refusal' in checked) {
-      if (!params.inheritedLaunchPreferences) {
+    if ('preferences' in checked) {
+      requestedOptions = checked.preferences
+    } else {
+      if (params.serviceTier || params.thinking || !params.inheritedLaunchPreferences) {
         throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
       }
       warning = formatDroppedInheritedLaunchWarning({ model, effort }, checked.refusal.message)
@@ -268,7 +291,9 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
       agent: tuiAgent,
       model,
       effort,
-      serviceTier: params.serviceTier
+      serviceTier: requestedOptions?.fastMode ? undefined : params.serviceTier,
+      fastMode: requestedOptions?.fastMode,
+      thinking: params.thinking
     }),
     ...(warning ? { warning } : {})
   }

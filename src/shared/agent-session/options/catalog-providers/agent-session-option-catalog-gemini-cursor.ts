@@ -7,6 +7,8 @@ import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-
 import { parseCursorModels } from '../../../source-control/ai/generation/commit-message-model-parsers'
 
 export const GEMINI_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
+  supportsWorkerLaunchPreferences: true,
+  discoveredModelsAreAuthoritative: true,
   // As `gemini --list-models` lists them (0.72.0); no choice keeps Gemini's own Auto routing.
   models: [
     { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', options: [] },
@@ -59,7 +61,7 @@ export const CURSOR_CHAT_EFFORT_IDS: ReadonlyMap<string, string> = new Map([
 const CURSOR_PREFIXED_CHAT_MODEL_IDS = new Set(['grok-4.5', 'grok-4.6'])
 
 /** Whether an id already names a `cursor-agent models` variant rather than a chat server model. */
-function isCursorCliVariant(modelId: string): boolean {
+export function isCursorCliVariant(modelId: string): boolean {
   return [...modelId].some(
     (char, index) => char === '-' && index > 0 && CURSOR_CLI_MODEL_SUFFIX.test(modelId.slice(index))
   )
@@ -140,7 +142,7 @@ export const CURSOR_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     ),
     midSession: { kind: 'command', build: (value) => `/model ${String(value)}` }
   },
-  unknownModelOptions: [CURSOR_LISTED_EFFORT, CURSOR_FAST],
+  unknownModelOptions: [CURSOR_LISTED_EFFORT, CURSOR_FAST, CURSOR_THINKING],
   composeModelValue: (modelId, values) => {
     // The chat server's `default` is the CLI's `auto`.
     if (modelId === 'auto' || modelId === 'default') {

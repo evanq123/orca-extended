@@ -90,6 +90,8 @@ export type AgentSessionClaimedSpawnResult = {
 
 export type AgentLaunchPreferences = {
   serviceTier?: 'fast'
+  fastMode?: true
+  thinking?: true
   model?: string
   effort?: string
   mode?: string

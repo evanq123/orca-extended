@@ -16,7 +16,7 @@ import {
   ompHasUnknownBackgroundWork
 } from '../session/acp-child-relay-open-work'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
+import { withListedModel, offeredEffort } from './acp-listed-model-options'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
   assertAcpConfirmedModel,
@@ -106,6 +106,19 @@ export async function prepareAcpMessageOptions(
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
+    if (
+      session.spec.agent === 'cursor' &&
+      (key === 'thinking' || key === 'fastMode') &&
+      requested[key] === 'true' &&
+      session.options.appliedInput.get(key) !== 'true' &&
+      !session.options.write(key, 'true')
+    ) {
+      const detail = `Cursor did not offer ${key === 'thinking' ? 'Thinking' : 'Fast mode'} for the selected model.`
+      throw withProviderDiagnostic(
+        new AgentSessionOptionRejectedError(detail),
+        providerDiagnostic(detail, 'person')
+      )
+    }
     if (
       key === 'effort' &&
       value !== undefined &&
@@ -247,44 +260,6 @@ function sessionIdleForModelRecycle(session: AcpStructuredSession, ownHolds = 0)
     (translator?.subagents.openIds.length ?? 0) === 0 &&
     !translator?.agentTurnCalls()?.running
   )
-}
-
-/** An unlisted CLI model id becomes the listed model it names; explicit effort and Fast still
- *  win. An id naming none is sent as is, so the agent refuses it. */
-function withListedModel(
-  session: AcpStructuredSession,
-  options: AgentSessionExecutionOptions
-): AgentSessionExecutionOptions & Partial<Pick<AcpListedChatModel, 'thinking'>> {
-  const { model, ...rest } = options
-  const { chatModelIds, unlistedChatModel } = session.spec.dialect
-  // A model this session already applied is listed.
-  if (!unlistedChatModel || !model || session.options.appliedInput.get('model') === model) {
-    return options
-  }
-  const { models } = session.options.read()
-  const listed = models.map((entry) => entry.id)
-  if (listed.includes(chatModelIds?.get(model) ?? model)) {
-    return options
-  }
-  const named = unlistedChatModel?.(model, models)
-  if (named) {
-    return {
-      ...rest,
-      model: named.model,
-      thinking: named.thinking,
-      effort: rest.effort ?? named.effort,
-      fastMode: rest.fastMode ?? named.fastMode
-    }
-  }
-  return options
-}
-
-/** The running model's own spelling of an effort it lists under another name. */
-function offeredEffort(session: AcpStructuredSession, effort: string | undefined) {
-  const alias = effort && session.spec.dialect.chatEffortIds?.get(effort)
-  return alias && !session.options.offersEffort(effort) && session.options.offersEffort(alias)
-    ? alias
-    : effort
 }
 
 /** Orca's own words name the agent and the next step; the agent's reply stays a diagnostic. */

@@ -17,23 +17,30 @@ import {
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import {
+  type AgentLaunchPreferences,
+  parseAgentSessionOperationTimestamp
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalPromptFlag,
-  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { withMemberSelectionCheck } from '../workspaces/worktree-create-capabilities'
+import {
+  readStatusCapabilities,
+  withMemberSelectionCheck
+} from '../workspaces/worktree-create-capabilities'
 import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
 
 type Flags = Map<string, string | boolean>
@@ -46,7 +53,7 @@ export type CliAgentLaunchTarget =
 export type CliAgentLaunch = {
   agent: TuiAgent
   prompt?: AgentLaunchPrompt
-  sessionOptions?: Record<string, string>
+  sessionOptions?: AgentLaunchPreferences
   operationId?: string
   surface?: AgentLaunchSurface
 }
@@ -79,8 +86,10 @@ export function readCliAgentLaunch(
   const checked = checkAgentLaunchModelPreferences({
     agent,
     surface,
-    model: getOptionalStringFlag(flags, 'model'),
-    effort: getOptionalStringFlag(flags, 'effort'),
+    model: getPresentNonBlankStringFlag(flags, 'model'),
+    effort: getPresentNonBlankStringFlag(flags, 'effort'),
+    serviceTier: flags.get('fast') === true ? 'fast' : undefined,
+    thinking: flags.get('thinking') === true ? true : undefined,
     createsWorktree: target.createsWorktree,
     // The execution host verifies an OpenCode model itself before it starts one.
     openCodeModelLaunchSupported: true
@@ -100,12 +109,55 @@ export function readCliAgentLaunch(
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
-    ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
+    ...(checked.preferences ? { sessionOptions: checked.preferences } : {})
   }
 }
 
-export function hasLaunchModelFlags(flags: Flags): boolean {
-  return flags.has('model') || flags.has('effort')
+function modelOptionsCheck(
+  launch: CliAgentLaunch,
+  capabilities: readonly string[],
+  params: unknown
+): RuntimeCallOptions | undefined {
+  const options = launch.sessionOptions
+  const needsSupport =
+    options?.serviceTier ||
+    options?.fastMode ||
+    options?.thinking ||
+    (options?.effort && !options.model)
+  if (!needsSupport) {
+    return undefined
+  }
+  function check(host: readonly string[] | null): void {
+    if (host?.includes(AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY)) {
+      return
+    }
+    if (launch.operationId) {
+      throw new RuntimeClientError(
+        'agent_session_operation_unknown',
+        'This host cannot replay these launch options. Check the original execution host and keep the same --retry-launch ID.',
+        { requestSent: false, operationId: launch.operationId, launchOutcome: 'unknown' }
+      )
+    }
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This host cannot apply --fast, --thinking or a standalone --effort. Update Orca on the execution host.',
+      {
+        requestSent: false,
+        effectsApplied: false,
+        requires: AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY
+      }
+    )
+  }
+  check(capabilities)
+  // A host can restart between the probe and dispatch.
+  return {
+    requestSelection: {
+      paramsForStatus(raw) {
+        check(readStatusCapabilities(raw))
+        return params
+      }
+    }
+  }
 }
 
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.
@@ -178,13 +230,14 @@ export async function callAgentLaunch(
     ...(operationId ? { operationId } : {}),
     launchSource: 'cli'
   }
+  const options = modelOptionsCheck(launch, capabilities, params)
   const result = await withCliAgentLaunchRecovery(
     client.call<AgentLaunchResult>(
       operationId ? 'agent.launchReplay' : 'agent.launch',
       params,
       request.target.kind === 'create-worktree'
-        ? withMemberSelectionCheck(request.target.create, params)
-        : undefined
+        ? withMemberSelectionCheck(request.target.create, params, options)
+        : options
     ),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )

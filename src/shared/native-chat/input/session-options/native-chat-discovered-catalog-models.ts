@@ -61,7 +61,8 @@ export function catalogModelsFromModelDiscovery(
         ? createExternalHarnessCatalogOptions({
             agent,
             effortLevelIds: model.thinkingLevels?.map(({ id }) => id) ?? [],
-            defaultEffort: model.defaultThinkingLevel
+            defaultEffort: model.defaultThinkingLevel,
+            supportsFastMode: model.supportsFastMode
           })
         : []
   }))

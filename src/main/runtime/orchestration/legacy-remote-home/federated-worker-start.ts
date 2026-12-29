@@ -6,13 +6,13 @@ import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-gr
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
-  ORCHESTRATION_CODEX_WORKER_FAST_RUNTIME_CAPABILITY as FAST_WORKER,
+  ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY as WORKER_OPTIONS,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../orchestration-error'
 import {
-  assertWorkerFastSupported,
+  assertWorkerOptionsSupported,
   assertWorkerLaunchPreferencesCreateTerminal,
   joinWorkerStartWarnings,
   resolveFederatedWorkerLaunchPreferences,
@@ -95,8 +95,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       `Connected server ${server.name} does not support orchestration federation.`
     )
   }
-  if (params.serviceTier) {
-    assertWorkerFastSupported(status.capabilities.includes(FAST_WORKER))
+  if (params.serviceTier || params.thinking || (params.effort && !params.model)) {
+    assertWorkerOptionsSupported(status.capabilities.includes(WORKER_OPTIONS))
   }
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
@@ -209,6 +209,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             model,
             effort,
             ...(params.serviceTier ? { serviceTier: params.serviceTier } : {}),
+            ...(params.thinking ? { thinking: params.thinking } : {}),
             timeoutMs: budgets.readinessTimeoutMs,
             devMode: params.devMode
           },

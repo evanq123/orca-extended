@@ -1,3 +1,4 @@
+import { assertExternalFastMode } from '../../../../agent-launch/external-fast-preflight'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -60,6 +61,12 @@ export async function preflightWorkerLaunchMode(
     args.params.inheritedLaunchPreferences,
     args.resolvedLaunch.launch,
     args.resolvedLaunch.warning
+  )
+  await assertExternalFastMode(
+    args.runtime,
+    args.agent,
+    settled.launch.preferences,
+    args.resolvedWorktree ? `id:${args.resolvedWorktree.id}` : undefined
   )
   return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
 }

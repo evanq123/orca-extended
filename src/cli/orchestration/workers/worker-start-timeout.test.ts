@@ -5,7 +5,11 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { getRuntimeMetadataPath } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_WORKER_LAUNCH_HANDLER } from './worker-launch-handler'
@@ -33,14 +37,21 @@ test('a lost worker-start reply returns the original receipt without another sta
         return
       }
       const request: (typeof calls)[number] = JSON.parse(input)
+      input = ''
       calls.push(request)
       const reply = (result: unknown) => {
         const output = JSON.stringify({ id: request.id, ok: true, result, _meta: { runtimeId } })
-        socket.end(`${output}\n`)
+        socket.write(`${output}\n`)
       }
       switch (request.method) {
         case 'status.get':
-          reply({ capabilities: [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY] })
+          reply({
+            capabilities: [
+              ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+              ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+              ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY
+            ]
+          })
           break
         case 'orchestration.workerStart':
           // The host accepted the start but the client never received its reply.
@@ -79,6 +90,8 @@ test('a lost worker-start reply returns the original receipt without another sta
     const client = new RuntimeClient(profile, 1_000, null, null)
     const flags = new Map<string, string | boolean>([
       ['agent', 'codex'],
+      ['fast', true],
+      ['effort', 'xhigh'],
       ['task', receipt.taskId],
       ['from', 'term_fixture'],
       ['timeout-ms', '1'],
@@ -91,15 +104,20 @@ test('a lost worker-start reply returns the original receipt without another sta
       json: true
     })
 
-    expect(calls.map(({ method }) => method)).toEqual([
-      'status.get',
+    const mutations = calls.filter(({ method }) => method !== 'status.get')
+    expect(mutations.map(({ method }) => method)).toEqual([
       'orchestration.workerStart',
       'orchestration.requestShow'
     ])
-    const requestId = calls[1]?.orchestrationRequestId
+    expect(mutations[0].params).toMatchObject({
+      agent: 'codex',
+      effort: 'xhigh',
+      serviceTier: 'fast'
+    })
+    const requestId = mutations[0]?.orchestrationRequestId
     expect(requestId).toEqual(expect.any(String))
-    expect(calls[2]?.params).toEqual({ request: requestId })
-    expect(calls[2]?.orchestrationRequestId).toBeUndefined()
+    expect(mutations[1]?.params).toEqual({ request: requestId })
+    expect(mutations[1]?.orchestrationRequestId).toBeUndefined()
     expect(JSON.parse(output.mock.calls[0]?.[0])).toMatchObject({ result: receipt })
   } finally {
     vi.useRealTimers()

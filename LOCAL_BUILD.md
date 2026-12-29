@@ -49,8 +49,10 @@ Fork builds default to notifying before downloading. Turn off checks for local e
 Orca supports custom isolated harness wrappers without hardcoding any specific gateway tool:
 
 - **`openclaude` and `opencodex`**:
-  - Model discovery: `<cmd> --orca-models-json` returning `{ selected?: string, models: [{ id, name?, context_window?, available?, kind?, reasoning?: { default?, options? } }] }`.
-  - Native ACP chat: `<cmd> --acp [--model <id>]`.
+  - Model discovery: `<cmd> --orca-models-json` returning `{ selected?: string, models: [{ id, name?, context_window?, available?, kind?, fast_mode?, reasoning?: { default?, options? } }] }`.
+  - Native ACP chat: `<cmd> --acp [--model <id>] [--fast]`.
+  - For Fast mode, advertise `fast_mode: true` only on eligible models. The launcher must support `--fast` for both terminal and ACP starts and recheck the selected model before forwarding. Missing or malformed capabilities leave Fast unavailable. Older launchers still work without this flag.
+  - Run `orca agent models --agent opencodex --json` on the execution host and look for `supportsFastMode: true`. Supply the exact ID with `--model` when requesting `--fast`. Model availability, billing and actual speed depend on the provider. `--effort` selects reasoning independently.
   - Config/home env vars: `OPENCLAUDE_HOME` (default `~/.openclaude`), `OPENCODEX_HOME` (default `~/.opencodex`), `OPENCLAUDE_PLUGINS` (platform path-delimiter-separated local plugin directories), `OPENCODEX_INSTRUCTIONS`.
 - **DeepSeek Harness** uses `dsh acp` for native chat. Local wrappers must forward trailing `--patch` arguments to the ACP profile.
 - **Mistral Vibe**:

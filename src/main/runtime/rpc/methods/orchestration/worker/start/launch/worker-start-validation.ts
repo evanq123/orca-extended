@@ -165,6 +165,7 @@ export async function prepareLocalWorkerStart(args: {
     model: params.model,
     effort: params.effort,
     serviceTier: params.serviceTier,
+    thinking: params.thinking,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
@@ -206,6 +207,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     model: params.model,
     effort: params.effort,
     serviceTier: params.serviceTier,
+    thinking: params.thinking,
     missingAgentMessage:
       'A configured --agent is required when federated worker-start creates a terminal.'
   })
@@ -221,6 +223,7 @@ async function resolveWorkerStartAgent(args: {
   model?: string
   effort?: string
   serviceTier?: 'fast'
+  thinking?: true
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
@@ -264,6 +267,7 @@ async function resolveWorkerStartAgent(args: {
         model: args.model,
         effort: args.effort,
         serviceTier: args.serviceTier,
+        thinking: args.thinking,
         inheritedLaunchPreferences: args.inheritedLaunchPreferences
       })
     }

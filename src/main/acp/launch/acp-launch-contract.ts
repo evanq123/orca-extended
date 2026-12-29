@@ -1,3 +1,4 @@
+import type { AcpLaunchArgsInput } from './acp-session-launch-args'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
@@ -140,12 +141,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   commandSettingArgs?(prefixArgs: readonly string[]): string[]
   /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`
    *  are per-chat directories (such as the visuals scratch folder) granted on per-chat processes. */
-  args(input: {
-    fullAccess: boolean
-    pluginDirs: readonly string[]
-    additionalDirs?: readonly string[]
-    model?: string
-  }): string[]
+  args(input: AcpLaunchArgsInput): string[]
+  launchesWithFastMode?: true
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
   userLaunchArgs?(
     tokens: readonly string[],

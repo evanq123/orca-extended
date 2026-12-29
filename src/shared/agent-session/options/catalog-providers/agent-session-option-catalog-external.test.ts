@@ -102,6 +102,25 @@ describe('external harness option catalogs', () => {
     expect(pickerRows[2].defaultEffort).toBe('thinking')
   })
 
+  it('accepts only an explicit Fast capability on available generation models', () => {
+    const listing = JSON.stringify({
+      models: [
+        { id: 'plain' },
+        { id: 'malformed', fast_mode: 'true' },
+        { id: 'disabled', available: false, fast_mode: true },
+        { id: 'fast', fast_mode: true }
+      ]
+    })
+    const models = externalAcpModels('opencodex', listing)
+    expect(models.filter((row) => row.supportsFastMode).map((row) => row.id)).toEqual(['fast'])
+    const choices = OPENCLAUDE_SESSION_OPTION_CATALOG.listModels!.parse(listing)
+    expect(
+      choices.flatMap((row) =>
+        row.options.map((option) => [row.id, option.id, option.apply.launchArgs?.(true)])
+      )
+    ).toEqual([['fast', 'fastMode', ['--fast']]])
+  })
+
   it('serializes CLI launch args for custom clients', () => {
     expect(OPENCLAUDE_SESSION_OPTION_CATALOG.modelApply.launchArgs?.('remote/muse-1.5')).toEqual([
       '--model',

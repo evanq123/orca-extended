@@ -2,6 +2,7 @@
 
 import { canonicalAgentSessionDigest } from '../../agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { parseAgentSessionOperationTimestamp } from '../../agent-session/lifecycle/operations/agent-session-host-authority'
+import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 
 /** Digest launch behavior, excluding its operation ID and mutable host settings; changed defaults must not conflict with an honest retry. */
 export type AgentLaunchFingerprintInput = {
@@ -11,7 +12,7 @@ export type AgentLaunchFingerprintInput = {
     | { kind: 'create-worktree'; create: Readonly<Record<string, unknown>> }
     | { kind: 'create-folder-workspace'; create: Readonly<Record<string, unknown>> }
   prompt?: { text: string; delivery: string }
-  sessionOptions?: Readonly<Record<string, string>>
+  sessionOptions?: Readonly<Record<string, SessionOptionValue>>
   chatOptions?: Readonly<Record<string, string>>
   reuseTerminal?: { handle: string }
   /** Arguments change operation identity; null explicitly clears defaults and differs from absence. */

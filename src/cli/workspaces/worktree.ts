@@ -38,6 +38,7 @@ import {
 } from '../workspace-selection/workspace-selector'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { parseCliAgent, readCliAgentLaunch } from '../agents/agent-launch-request'
+import { AGENT_LAUNCH_FLAGS } from '../specs/agent-launch'
 import { createWorktreeWithAgent } from './worktree-create-agent-launch'
 import { memberResolutionError } from './worktree-create-capabilities'
 import { printLineageSummary, printSetParentLine } from './worktree-lineage-summary'
@@ -74,9 +75,7 @@ import {
 function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent | undefined {
   const agent = getPresentStringFlag(flags, 'agent')
   if (agent === undefined) {
-    const needsAgent = ['prompt', 'model', 'effort', 'surface', 'retry-launch'].find((name) =>
-      flags.has(name)
-    )
+    const needsAgent = AGENT_LAUNCH_FLAGS.find((name) => flags.has(name))
     if (needsAgent) {
       throw new RuntimeClientError('invalid_argument', `--${needsAgent} requires --agent`)
     }
@@ -125,7 +124,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const explicitParentWorkspace = explicitParent.parentWorkspace
     const startupAgent = getOptionalStartupAgent(flags)
     const retryRequestId = readWorktreeCreateRetryRequestFlag(flags, startupAgent !== undefined)
-    // Read before any request, so a bad prompt, model or effort creates nothing.
+    // Validate the launch before creating anything.
     const agentLaunch = startupAgent
       ? readCliAgentLaunch(flags, startupAgent, { createsWorktree: true })
       : undefined
@@ -202,7 +201,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       cliProvenanceRequest: callerTerminalHandle ? { callerTerminalHandle } : {}
     }
     if (agentLaunch) {
-      await createWorktreeWithAgent({ client, flags, create, launch: agentLaunch, json, rawArgs })
+      await createWorktreeWithAgent({ client, create, launch: agentLaunch, json, rawArgs })
       return
     }
     const result = await createWorktreeIdempotently({

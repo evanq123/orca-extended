@@ -6,11 +6,12 @@ import {
 } from '../../../agent-session/options/selection/structured-agent-session-option-codec'
 
 /** Canonical values seed through the existing durable string record; the codec
- *  is the only boundary that represents the boolean Fast preference as text. */
+ *  is the only boundary that represents the boolean preferences as text. */
 export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
   'model',
   'effort',
   'fastMode',
+  'thinking',
   'serviceTier'
 ] as const
 
@@ -29,7 +30,7 @@ export function narrowStructuredLaunchSeedOptions(
   const seeded: Record<string, string> = {}
   for (const id of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
     const value = values?.[id]
-    if (id !== 'fastMode' && !(typeof value === 'string' && value.trim())) {
+    if (id !== 'fastMode' && id !== 'thinking' && !(typeof value === 'string' && value.trim())) {
       continue
     }
     if (typeof value === 'string' || typeof value === 'boolean') {

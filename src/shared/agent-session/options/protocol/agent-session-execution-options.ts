@@ -7,6 +7,7 @@ export const AgentSessionExecutionOptionsSchema = lazyZodSchema(() =>
     model: z.string().min(1).max(256).optional(),
     effort: z.string().min(1).max(64).optional(),
     personality: z.string().min(1).max(64).optional(),
+    thinking: z.enum(['true', 'false']).optional(),
     fastMode: z.enum(['true', 'false']).optional(),
     serviceTier: z.string().min(1).max(64).optional(),
     interactionMode: z.enum(['default', 'plan']).optional()

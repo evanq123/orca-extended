@@ -39,7 +39,13 @@ export function customHarnessChatSpec(agent: ExternalHarnessAgent): AcpLaunchSpe
   return {
     agent,
     command: agent,
-    args: ({ model }) => ['--acp', ...(model ? ['--model', model] : [])],
+    args: ({ model, fastMode, effort }) => [
+      '--acp',
+      ...(model ? ['--model', model] : []),
+      ...(fastMode ? ['--fast'] : []),
+      ...(fastMode && effort ? ['--effort', effort] : [])
+    ],
+    launchesWithFastMode: true,
     launchesWithModel: true,
     env: {},
     dialect: {

@@ -1,3 +1,4 @@
+import { assertExternalFastMode } from './external-fast-preflight'
 import { decideAgentLaunchIntentMode } from '../../../../agent-launch/agent-launch-intent-mode'
 /** Resolve selectors and validate terminal reuse without creating a surface. */
 
@@ -124,5 +125,11 @@ export async function resolveUnlaunchedIntent(
         )
       : preflight
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
+  await assertExternalFastMode(
+    runtime,
+    intent.agent,
+    intent.sessionOptions,
+    intent.target.kind === 'existing' ? `id:${intent.target.worktree}` : undefined
+  )
   return { intent, decidedMode }
 }

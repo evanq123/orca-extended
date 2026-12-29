@@ -1,4 +1,4 @@
-// Use agent.launch for surface/model/effort; older hosts fall back to the create startup terminal.
+// Older hosts can fall back to the startup terminal only when it honors the requested launch.
 
 import {
   folderSetupUnsupportedWarning,
@@ -16,7 +16,6 @@ import type {
 import {
   callAgentLaunch,
   formatAgentLaunch,
-  hasLaunchModelFlags,
   getAgentLaunchCapabilities,
   type CliAgentLaunch,
   SURFACE_UNSUPPORTED_MESSAGE
@@ -45,13 +44,12 @@ type WorktreeAgentLaunchResult = Pick<
 
 export async function createWorktreeWithAgent(args: {
   client: RuntimeClient
-  flags: Map<string, string | boolean>
   create: Record<string, unknown>
   launch: CliAgentLaunch
   json: boolean
   rawArgs?: readonly string[]
 }): Promise<void> {
-  const { client, flags, create, launch, json, rawArgs } = args
+  const { client, create, launch, json, rawArgs } = args
   const capabilities = await getAgentLaunchCapabilities(client)
   // Report unsupported selection before launch recovery would mark the outcome unknown.
   if (create.selectedGitMemberIds !== undefined) {
@@ -70,10 +68,10 @@ export async function createWorktreeWithAgent(args: {
         'This host cannot replay the earlier launch. Return to the original execution host; do not retry without --retry-launch.'
       )
     }
-    if (hasLaunchModelFlags(flags)) {
+    if (launch.sessionOptions) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Orca host cannot start an agent on a chosen model or effort. Update Orca on the execution host, or omit --model and --effort.'
+        'This Orca host cannot apply the requested launch options. Update Orca on the execution host, or omit --model, --effort, --fast and --thinking.'
       )
     }
     if (launch.surface) {

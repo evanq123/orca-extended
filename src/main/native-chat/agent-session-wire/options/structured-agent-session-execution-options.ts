@@ -53,15 +53,17 @@ export function captureStructuredExecutionOptions(
   return refusal ? { refusal } : { options }
 }
 
-/** The model and effort the chat was created with, which its opening message runs on as a send's
- *  carried ones do. */
+/** Freeze launch choices on the opening message, just as for later sends. */
 export function openingMessageOptions(options: Readonly<Record<string, string>> | undefined): {
   options?: AgentSessionExecutionOptions
 } {
-  const { model, effort, interactionMode } = options ?? {}
+  const { model, effort, thinking, fastMode, serviceTier, interactionMode } = options ?? {}
   const captured = readAgentSessionExecutionOptions({
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(thinking ? { thinking } : {}),
+    ...(fastMode ? { fastMode } : {}),
+    ...(serviceTier ? { serviceTier } : {}),
     ...(interactionMode ? { interactionMode } : {})
   })
   return captured && Object.keys(captured).length > 0 ? { options: captured } : {}

@@ -17,6 +17,7 @@ export const OPENCODE_LAUNCH_EFFORTS = [
 // Why: worker-start needs launch serialization without exposing a new Native Chat option surface.
 export const OPENCODE_LAUNCH_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,
+  discoveredModelsAreAuthoritative: true,
   models: [],
   modelApply: {
     ...agentChoiceCliApply(

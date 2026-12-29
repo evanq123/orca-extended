@@ -1,3 +1,4 @@
+import { readStatusCapabilities } from '../../workspaces/worktree-create-capabilities'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
@@ -10,7 +11,7 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
-  ORCHESTRATION_CODEX_WORKER_FAST_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -36,6 +37,22 @@ import { resolveRecipientReference } from '../../tab-reference/copied-tab-refere
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
 
+function assertWorkerCapabilities(
+  capabilities: readonly string[] | undefined | null,
+  needsOptions: boolean
+) {
+  if (
+    !capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY) ||
+    (needsOptions && !capabilities.includes(ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY))
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Update or restart Orca on the execution host before using these worker options.',
+      { requestSent: false }
+    )
+  }
+}
+
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
     const { flags, client, cwd, json } = ctx
@@ -44,36 +61,20 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
-    const model = getOptionalStringFlag(flags, 'model')
-    const effort = getOptionalStringFlag(flags, 'effort')
+    const model = getPresentNonBlankStringFlag(flags, 'model')
+    const effort = getPresentNonBlankStringFlag(flags, 'effort')
     const fast = flags.get('fast') === true
-    if (fast && terminalFlag) {
+    const thinking = flags.get('thinking') === true
+    if ((fast || thinking) && terminalFlag) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--fast requires a new Codex worker and cannot reuse --terminal.'
+        '--fast and --thinking require a new worker and cannot reuse --terminal.'
       )
     }
-    if (model || effort || fast) {
+    const needsOptions = fast || thinking || (effort && !model)
+    if (model || effort || needsOptions) {
       const status = await client.call<RuntimeStatus>('status.get')
-      if (
-        fast &&
-        !status.result.capabilities?.includes(ORCHESTRATION_CODEX_WORKER_FAST_RUNTIME_CAPABILITY)
-      ) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          'Update or restart Orca to use --fast with Codex workers.'
-        )
-      }
-      if (
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-        )
-      ) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          'The connected Orca runtime does not support worker model or effort overrides. Update or restart Orca and try again.'
-        )
-      }
+      assertWorkerCapabilities(status.result.capabilities, !!needsOptions)
     }
     const task = getPresentNonBlankStringFlag(flags, 'task')
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
@@ -113,6 +114,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       model,
       effort,
       ...(fast ? { serviceTier: 'fast' } : {}),
+      ...(thinking ? { thinking: true } : {}),
       terminal,
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
@@ -125,7 +127,17 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       client,
       flags,
       'orchestration.workerStart',
-      params
+      params,
+      needsOptions
+        ? {
+            requestSelection: {
+              paramsForStatus(raw) {
+                assertWorkerCapabilities(readStatusCapabilities(raw), true)
+                return params
+              }
+            }
+          }
+        : undefined
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {

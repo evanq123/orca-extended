@@ -20,7 +20,7 @@ import {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 // Launch from durable record values for the working directory, pinned account and resume session.
 
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { acpSessionLaunchArgs } from './acp-session-launch-args'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
@@ -240,18 +240,10 @@ export function acpStructuredLaunchPart(
       mcp,
       { cwd, env: launched.env, envToDelete: launched.envToDelete, inherited }
     )
-    const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
-    // A load restores the conversation's own model, and a stale role there would stop the agent
-    // before it opens; resumed chats apply their model through the session instead.
-    const model = spec.launchesWithModel && !head ? record.options?.model : undefined
     const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
-    const { cliDirs: additionalDirs } = visualsPack
-    const args = [
-      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
-      ...userArgs,
-      ...(skill?.args ?? []),
-      ...(instructions?.args ?? [])
-    ]
+    const dirs = { pluginDirs: skill?.pluginDirs ?? [], additionalDirs: visualsPack.cliDirs }
+    const launchInput = { fullAccess, ...dirs }
+    const extraArgs = [userArgs, skill?.args, instructions?.args]
     return {
       launch: {
         spec: effectiveSpec,
@@ -269,7 +261,7 @@ export function acpStructuredLaunchPart(
         ...(invocation.isSettingsCurrent
           ? { isSettingsCurrent: invocation.isSettingsCurrent }
           : {}),
-        args: [...prefixArgs, ...args],
+        ...acpSessionLaunchArgs(spec, record, launchInput, prefixArgs, ...extraArgs),
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...visualsPack.fields,
@@ -282,10 +274,6 @@ export function acpStructuredLaunchPart(
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
-        ...(model ? { launchModel: model } : {}),
-        ...(record.options?.model || record.options?.effort
-          ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
-          : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
         ...(launched.backgroundCompactionApplied !== undefined
           ? { backgroundCompactionApplied: launched.backgroundCompactionApplied }

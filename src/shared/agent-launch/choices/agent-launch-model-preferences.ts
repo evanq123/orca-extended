@@ -6,6 +6,7 @@ import {
   findCatalogOption,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
+import { isCursorCliVariant } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import {
   launchAcceptsChoice,
@@ -48,12 +49,27 @@ export function checkAgentLaunchModelPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
+  serviceTier?: 'fast'
+  thinking?: true
 }): AgentLaunchModelPreferenceCheck {
-  if (args.effort && !args.model) {
-    return refuse('invalid_argument', '--effort requires --model.')
-  }
-  if (!args.model) {
+  if (!args.model && !args.effort && !args.serviceTier && !args.thinking) {
     return { preferences: undefined }
+  }
+  if (args.effort === 'fast') {
+    return refuse('invalid_argument', 'Use --fast for speed. --effort controls reasoning.')
+  }
+  if (
+    (args.agent === 'openclaude' || args.agent === 'opencodex') &&
+    args.serviceTier &&
+    !args.model
+  ) {
+    return refuse(
+      'invalid_argument',
+      'Select a listed Fast-capable --model with --fast for this launcher.'
+    )
+  }
+  if (args.agent === 'opencode' && !args.model) {
+    return refuse('invalid_argument', 'OpenCode requires --model to select a variant.')
   }
   if (args.agent === 'opencode' && args.createsWorktree) {
     return refuse(
@@ -80,19 +96,39 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
   }
 
-  const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
+  const piRefusal =
+    args.agent === 'pi' && args.model ? piModelOptionIdRefusal(args.model) : undefined
   if (piRefusal) {
     return refuse('invalid_argument', piRefusal)
   }
 
+  const model = args.model ? findCatalogModel(catalog, args.model) : undefined
+  const options = model?.options ?? catalog.unknownModelOptions ?? []
+  const hasOption = (id: string) => options.some((option) => option.id === id)
+  const tier = catalog.unknownModelOptions?.some((option) => option.id === 'serviceTier')
+  if (args.serviceTier && !tier && !hasOption('fastMode')) {
+    return refuse('invalid_argument', `Agent ${args.agent} does not support --fast for this model.`)
+  }
+  if (args.thinking && (!hasOption('thinking') || !args.model?.startsWith('claude-'))) {
+    return refuse('invalid_argument', '--thinking requires a Cursor Claude base --model.')
+  }
+  if (
+    args.agent === 'cursor' &&
+    (args.thinking || args.serviceTier || args.effort) &&
+    (!args.model || ['auto', 'default'].includes(args.model) || isCursorCliVariant(args.model))
+  ) {
+    return refuse(
+      'invalid_argument',
+      'Cursor requires a base --model to compose effort, Fast or Thinking.'
+    )
+  }
   if (args.effort) {
-    if (args.agent === 'opencode' && args.model.includes('#')) {
+    if (args.agent === 'opencode' && args.model?.includes('#')) {
       return refuse(
         'invalid_argument',
         'Cannot combine --effort with an OpenCode model that already includes a #variant.'
       )
     }
-    const model = findCatalogModel(catalog, args.model)
     const option =
       findCatalogOption(model, 'effort') ??
       (!model
@@ -104,14 +140,17 @@ export function checkAgentLaunchModelPreferences(args: {
     if (!accepted) {
       return refuse(
         'invalid_argument',
-        `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.`
+        `Agent ${args.agent} model ${args.model ?? '(configured)'} does not support effort ${args.effort}.`
       )
     }
   }
 
   const requested: AgentLaunchPreferences = {
-    model: args.model,
-    ...(args.effort ? { effort: args.effort } : {})
+    ...(args.model ? { model: args.model } : {}),
+    ...(args.effort ? { effort: args.effort } : {}),
+    ...(args.serviceTier && tier ? { serviceTier: args.serviceTier } : {}),
+    ...(args.serviceTier && !tier ? { fastMode: true } : {}),
+    ...(args.thinking ? { thinking: true } : {})
   }
   if (structuredOnly) {
     return { preferences: requested }
@@ -119,8 +158,10 @@ export function checkAgentLaunchModelPreferences(args: {
   const resolved = resolveAgentSessionOptionLaunch(args.agent, requested, [], false)
   // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
   if (
-    resolved.appliedValues.model !== args.model ||
-    (args.agent !== 'opencode' && resolved.appliedValues.effort !== args.effort)
+    Object.entries(requested).some(
+      ([id, value]) =>
+        !(args.agent === 'opencode' && id === 'effort') && resolved.appliedValues[id] !== value
+    )
   ) {
     return refuse(
       'invalid_argument',

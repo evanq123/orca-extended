@@ -12,6 +12,8 @@ type LaunchChoice = {
   model?: string | null
   effort?: string | null
   serviceTier?: string
+  fastMode?: boolean
+  thinking?: boolean
 }
 
 export type WorkerStartAgentReceipt = WorkerStartReceipt & {
@@ -64,6 +66,8 @@ type WorkerStartFields = {
   model?: string
   effort?: string
   serviceTier?: string
+  fastMode?: boolean
+  thinking?: boolean
   mode?: string
   modeDetail?: string
   terminal?: string
@@ -100,7 +104,9 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         // Null unless requested or chosen by a fallback.
         model: effective?.model ?? requested?.model ?? undefined,
         effort: effective?.effort ?? requested?.effort ?? undefined,
-        serviceTier: effective?.serviceTier ?? requested?.serviceTier,
+        serviceTier: (effective ?? requested)?.serviceTier,
+        fastMode: (effective ?? requested)?.fastMode,
+        thinking: (effective ?? requested)?.thinking,
         mode: value.mode?.mode,
         modeDetail: fellBack ? value.mode?.detail : undefined,
         // Derived from effects so older runtimes show the handle a reuse needs.
