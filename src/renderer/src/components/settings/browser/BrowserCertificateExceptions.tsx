@@ -98,7 +98,8 @@ export function BrowserCertificateExceptions({
                   : t('settings.browser.certificate.saved', 'Saved on this device')}
               </div>
               <div className="font-mono text-xs break-all select-text text-muted-foreground">
-                SHA-256 {row.leafCertificateSha256.toUpperCase().match(/../g)?.join(':')}
+                {t('settings.browser.certificate.digest', 'SHA-256')}{' '}
+                {row.leafCertificateSha256.toUpperCase().match(/../g)?.join(':')}
               </div>
             </div>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void revoke(row.id)}>

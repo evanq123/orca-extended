@@ -1733,7 +1733,11 @@
         "saved": "Saved on this device",
         "revoke": "Revoke",
         "title": "Certificate exceptions",
-        "description": "Manage certificates trusted in this Orca profile on this device."
+        "description": "Manage certificates trusted in this Orca profile on this device.",
+        "digest": "SHA-256",
+        "https": "HTTPS",
+        "tls": "TLS",
+        "ssl": "SSL"
       }
     },
     "agents": {
