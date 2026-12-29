@@ -149,7 +149,7 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
         savedSession: { hasProviderTurn: async () => false },
         resolveCommand: () => '/usr/local/bin/agy',
         resolveLaunchArgs: () => launchArgs,
-        probeVersion: async () => ({ status: 'supported', version: '1.5.22' }),
+        probeVersion: async () => ({ status: 'supported', version: '1.6.3' }),
         dataDirectory: stateDir
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acpStructuredLaunchPart reads only accountHome and providerHandleChain on record.
@@ -182,14 +182,20 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
       '/extra'
     ])
     expect(hostOwn.fullAccess).toBe(true)
-    expect(hostOwn.args).toEqual(['acp', '--dangerously-skip-permissions', '--add-dir', '/extra'])
+    expect(hostOwn.args).toEqual([
+      'acp',
+      '--process-per-session',
+      '--dangerously-skip-permissions',
+      '--add-dir',
+      '/extra'
+    ])
 
     // Explicit `ask` must never escalate to --dangerously-skip-permissions from host settings.json.
     const hostAsk = await resolveLaunch(antigravityHostAccountHome(home), ['--add-dir', '/extra'], {
       permissionMode: 'ask'
     })
     expect(hostAsk.fullAccess).toBe(false)
-    expect(hostAsk.args).toEqual(['acp', '--add-dir', '/extra'])
+    expect(hostAsk.args).toEqual(['acp', '--process-per-session', '--add-dir', '/extra'])
 
     // Orca-owned home (API key / Enterprise / Agent Platform) also honors host toolPermission and --add-dir.
     const orcaOwn = await resolveLaunch(
@@ -200,6 +206,7 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
     expect(orcaOwn.fullAccess).toBe(true)
     expect(orcaOwn.args).toEqual([
       'acp',
+      '--process-per-session',
       '--dangerously-skip-permissions',
       '--gemini-dir',
       join(stateDir, ANTIGRAVITY_AGY_CHAT_HOME_FOLDER),
@@ -226,7 +233,14 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
         visuals: async () => visuals
       }
     )
-    expect(hostVisuals.args).toEqual(['acp', '--add-dir', scratchDir, '--add-dir', '/extra'])
+    expect(hostVisuals.args).toEqual([
+      'acp',
+      '--process-per-session',
+      '--add-dir',
+      scratchDir,
+      '--add-dir',
+      '/extra'
+    ])
     expect(hostVisuals.additionalDirectories).toEqual([scratchDir])
 
     const orcaVisuals = await resolveLaunch(antigravityAgyOrcaAccountHome(stateDir), [], {
@@ -236,6 +250,7 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
     })
     expect(orcaVisuals.args).toEqual([
       'acp',
+      '--process-per-session',
       '--add-dir',
       scratchDir,
       '--gemini-dir',
@@ -252,7 +267,7 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
       { permissionMode: 'ask', visuals: async () => visuals },
       { ...ANTIGRAVITY_LAUNCH_SPEC, hostBackend: undefined, sharedServer: true }
     )
-    expect(sharedLaunch.args).toEqual(['acp'])
+    expect(sharedLaunch.args).toEqual(['acp', '--process-per-session'])
     expect(sharedLaunch.additionalDirectories).toEqual([scratchDir])
 
     for (const guarded of [
@@ -264,7 +279,7 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
         ...guarded
       })
       expect(res.fullAccess).toBe(false)
-      expect(res.args).toEqual(['acp'])
+      expect(res.args).toEqual(['acp', '--process-per-session'])
       expect(res.additionalDirectories).toBeUndefined()
     }
   })

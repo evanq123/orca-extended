@@ -39,14 +39,21 @@ export async function antigravityOauthCredentialPresent(
   if (pending) {
     return pending
   }
-  const work = agyCredentialPresence(homePath, { env })
+  const work: Promise<boolean> = agyCredentialPresence(homePath, { env })
     .then((presence) => {
+      // Invalidation cannot cancel an agy process. A stale result must neither authorize
+      // its caller nor replace the new account's status.
+      if (inflight.get(key) !== work) {
+        return false
+      }
       const present = presence === 'present'
       cache.set(key, { present, until: now() + PRESENCE_TTL_MS })
       return present
     })
     .finally(() => {
-      inflight.delete(key)
+      if (inflight.get(key) === work) {
+        inflight.delete(key)
+      }
     })
   inflight.set(key, work)
   return work

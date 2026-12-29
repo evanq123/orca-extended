@@ -48,6 +48,32 @@ it('reuses a recent presence answer instead of spawning agy again', async () => 
   expect(presence).toHaveBeenCalledTimes(2)
 })
 
+it('discards invalidated login probes without clearing or overwriting a replacement', async () => {
+  const probe = () => antigravityOauthCredentialPresent('/home/me', {}, () => 1_000)
+  const first = Promise.withResolvers<string>()
+  const second = Promise.withResolvers<string>()
+  const latest = Promise.withResolvers<string>()
+  presence
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+    .mockReturnValueOnce(latest.promise)
+    .mockResolvedValue('present')
+  const oldest = probe()
+  forgetAntigravityOauthPresence()
+  const middle = probe()
+  forgetAntigravityOauthPresence()
+  const fresh = probe()
+  first.resolve('present')
+  expect(await oldest).toBe(false)
+  const concurrent = probe()
+  latest.resolve('absent')
+  expect(await fresh).toBe(false)
+  expect(await concurrent).toBe(false)
+  second.resolve('present')
+  expect(await middle).toBe(false)
+  expect(await probe()).toBe(false)
+})
+
 it('asks for presence only on personal Google launches', async () => {
   presence.mockResolvedValue('present')
   await expect(

@@ -33,7 +33,7 @@ vi.mock('./agy-credential-presence', () => ({
   }
 }))
 
-// agy 1.5.17 without a Google login: session/list answers only when AGY_LLM_GATEWAY_URL is set.
+// Simulate a supported ACP server and control session/list while the active command changes.
 vi.mock('./antigravity-acp-runtime-probe', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   initializeAntigravityAcp: async (
@@ -46,7 +46,7 @@ vi.mock('./antigravity-acp-runtime-probe', async (importOriginal) => ({
     const env = resolveProviderChildEnv(launch, {})
     const initialized = {
       protocolVersion: 1,
-      agentInfo: { name: 'Antigravity ACP Server', version: '1.5.17' },
+      agentInfo: { name: 'Antigravity ACP Server', version: '1.6.3' },
       agentCapabilities: {
         loadSession: true,
         sessionCapabilities: { list: {}, resume: {} },
@@ -157,8 +157,8 @@ it('does not let a superseded command probe overwrite a newer command auth resul
   expect(await slowOld).toBe('unknown')
   expect(antigravityChatSignIn.get().value.auth).toBe('signedIn')
   expect(lastAntigravityAgySignedOut()).toBe(false)
-  expect(readyAntigravityHostAcpVersion(newCmd)).toBe('1.5.17')
-  expect(readyAntigravityHostAcpVersion()).toBe('1.5.17')
+  expect(readyAntigravityHostAcpVersion(newCmd)).toBe('1.6.3')
+  expect(readyAntigravityHostAcpVersion()).toBe('1.6.3')
 
   // An auth failure from the superseded old command must not clear B's sign-in proof or cached version.
   ANTIGRAVITY_LAUNCH_SPEC.onAuthObserved?.(false, {
@@ -168,11 +168,11 @@ it('does not let a superseded command probe overwrite a newer command auth resul
     env: oldCmd.env,
     envToDelete: []
   })
-  expect(readyAntigravityHostAcpVersion(newCmd)).toBe('1.5.17')
+  expect(readyAntigravityHostAcpVersion(newCmd)).toBe('1.6.3')
   expect(await antigravityAgySignIn(newCmd)).toBe('signedIn')
 
   // Switching to an uncached custom command with startsProgram=false clears the previous auth state and version.
-  expect(readyAntigravityHostAcpVersion(newCmd)).toBe('1.5.17')
+  expect(readyAntigravityHostAcpVersion(newCmd)).toBe('1.6.3')
   credentialPresence = 'absent'
   const uncachedCustom: AcpHostBackendInput = {
     ...gatewayInput({ method: 'oauth-personal' }),

@@ -96,6 +96,15 @@ jobs:
           src/cli/arguments/args.test.ts
           src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-external.test.ts
           --maxWorkers=2
+      - name: Check Antigravity ACP sign-in and launch isolation
+        run: >-
+          pnpm test
+          src/main/antigravity/antigravity-oauth-presence.test.ts
+          src/main/antigravity/antigravity-acp-auth-method.test.ts
+          src/main/antigravity/antigravity-chat-route.test.ts
+          src/main/antigravity/antigravity-cli-settings.test.ts
+          src/main/antigravity/antigravity-agy-orca-home-launch-env.test.ts
+          --maxWorkers=2
       - name: Check certificate policy and request isolation
         run: pnpm test src/main/browser/certificate-trust src/main/browser/sessions/requests/browser-session-request-gate.test.ts src/shared/browser/navigation/browser-url-internal-hosts.test.ts --maxWorkers=2
       - name: Exercise Chromium with a temporary HTTPS server
