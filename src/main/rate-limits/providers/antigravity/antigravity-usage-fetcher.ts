@@ -1,5 +1,4 @@
 import { agyHomeCanAuthWithoutGoogleLogin } from '../../../antigravity/login/agy-non-google-auth'
-import { rememberQuota } from '../../../gemini-budget/quota'
 import { agyLoginRevision } from '../../../antigravity/login/agy-login-change-watch'
 import type { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
@@ -34,6 +33,8 @@ import {
   antigravityUsageTimedOut as timedOut,
   antigravityUsageUnavailable as unavailable,
   checkAntigravityBeforeUsageGate,
+  checkHostAntigravityUsageCredentials,
+  checkWslAntigravityUsageCredentials,
   gateAntigravityUsageVersion,
   wslLoginEnvUnavailable,
   type AntigravityCredentialPresenceCheck,
@@ -64,6 +65,14 @@ import type { AntigravityUsageProxySettings } from './antigravity-usage-proxy-en
 // Unsupported /usage spends quota; latch each runtime for the process lifetime.
 const unsupportedUsageRuntimes = new Set<string>()
 
+export function isAntigravityUsageRuntimeUnsupported(runtimeKey: string): boolean {
+  return unsupportedUsageRuntimes.has(runtimeKey)
+}
+
+export function markAntigravityUsageRuntimeUnsupported(runtimeKey: string): void {
+  unsupportedUsageRuntimes.add(runtimeKey)
+}
+
 export type AntigravityUsageDependencies = {
   /** Injected so tests exercise the classification without spawning agy. */
   runCommand?: typeof runProcess
@@ -77,7 +86,6 @@ export type AntigravityUsageDependencies = {
 }
 
 export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
-  cacheActiveReading?: boolean
   beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<BeforeAntigravityUsageResult>
   signal?: AbortSignal
   /** A WSL target reads the agy installed and signed in inside that distro. */
@@ -113,11 +121,8 @@ export async function fetchAntigravityRateLimits(
       }
     }
     result = await readAntigravityUsage(options, target)
-    if (revision !== agyLoginRevision()) {
-      return cancelled(Date.now())
-    }
-    if (options.cacheActiveReading) {
-      await rememberQuota(target, result, options.signal).catch(() => {})
+    if (target.runtime === 'host' && revision !== agyLoginRevision()) {
+      return cancelled((options.now ?? Date.now)())
     }
   } catch (error) {
     const at = (options.now ?? Date.now)()
@@ -165,8 +170,8 @@ async function readAntigravityUsage(
   let run: AgyRun
   let runWslVersion: AgyRun | null = null
   let verifyVersion: HostAntigravityRunner['verifyVersion'] | null = null
-  const activeSlot: AntigravityCredentialSlot = 'legacy'
-  const hostSlotLocation: HostAntigravitySlotLocation | null = null
+  let activeSlot: AntigravityCredentialSlot = 'legacy'
+  let hostSlotLocation: HostAntigravitySlotLocation | null = null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
     const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
@@ -178,6 +183,19 @@ async function readAntigravityUsage(
     // Background quota polling must not start stopped distros; run only in the distro gated here.
     if (!wslDistro || !(await checkWslDistroRunning(wslDistro))) {
       return distroNotRunning(wslLabel, now())
+    }
+    const wslBlocked = await checkWslAntigravityUsageCredentials({
+      distro: wslDistro,
+      wslLabel,
+      runWsl,
+      onSlot: (slot) => {
+        activeSlot = slot
+      },
+      signal: options.signal,
+      now
+    })
+    if (wslBlocked) {
+      return wslBlocked
     }
     const wslRunner = prepareWslAntigravityRunner({
       command,
@@ -201,15 +219,32 @@ async function readAntigravityUsage(
     if (!hostRunner) {
       return notFound()
     }
-    if (
-      !options.runCommand &&
-      (await agyHomeCanAuthWithoutGoogleLogin(hostRunner.homePath, hostRunner.env))
-    ) {
+    if (await agyHomeCanAuthWithoutGoogleLogin(hostRunner.homePath, hostRunner.env)) {
       return unavailable(
         'Google plan usage is unavailable for this CLI billing method.',
         'usage-unavailable',
         now()
       )
+    }
+    const hostBlocked = await checkHostAntigravityUsageCredentials({
+      homePath: hostRunner.homePath,
+      env: hostRunner.env,
+      platform: hostRunner.platform,
+      checkCredentialPresence: options.checkCredentialPresence,
+      onSlot: (slot, keyringBypassed) => {
+        activeSlot = slot
+        hostSlotLocation = {
+          userHome: hostRunner.homePath,
+          keyringBypassed,
+          env: hostRunner.env,
+          platform: hostRunner.platform
+        }
+      },
+      signal: options.signal,
+      now
+    })
+    if (hostBlocked) {
+      return hostBlocked
     }
     run = hostRunner.run
     verifyVersion = hostRunner.verifyVersion

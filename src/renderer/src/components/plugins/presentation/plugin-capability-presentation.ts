@@ -91,6 +91,10 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.automationWrite',
         PLUGIN_CAPABILITY_DESCRIPTIONS['automation:write']
       )
+    case 'usage:publish':
+      return t('fork.plugins.publishBudget', PLUGIN_CAPABILITY_DESCRIPTIONS['usage:publish'])
+    case 'usage:read':
+      return t('fork.plugins.readActivity', PLUGIN_CAPABILITY_DESCRIPTIONS['usage:read'])
     case 'history:read':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',

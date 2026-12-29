@@ -20,7 +20,7 @@ import {
 import { stripAntigravitySessionSlotDir } from '../sessions/antigravity-session-slot-cleanup'
 import { credential } from '../accounts/native-account-test-fixtures'
 import * as fileCredentials from '../credentials/native-file-credentials'
-import { settledLinuxFallbackPresence } from '../credentials/native-linux-file-fallback'
+import * as linuxCredentials from '../credentials/native-linux-credentials'
 import * as macOSCredentials from '../credentials/native-macos-credentials'
 
 const NOW = Date.UTC(2026, 0, 15, 12)
@@ -180,7 +180,7 @@ describe('antigravity keyring fallback window', () => {
   )
 
   it.skipIf(process.platform === 'win32')(
-    'selects the unified Linux fallback without mutating an interrupted switch',
+    'detects Linux unified token file on null keyring or missing secret-tool, emits one coherent slot, keeps locked keyrings locked, and never mutates stages (#72761)',
     async () => {
       const { userHome, geminiDir, canonical } = await makeRoot('orca-agy-72761-')
       const stageDir = join(canonical, '.orca-credential-switch')
@@ -197,14 +197,67 @@ describe('antigravity keyring fallback window', () => {
       })
 
       vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-      expect(await settledLinuxFallbackPresence(userHome, 'legacy', {})).toEqual({
-        slot: 'unified',
-        status: 'present'
-      })
+      const fileStoreSpy = vi
+        .spyOn(fileCredentials, 'antigravityUsesFileStoreAsync')
+        .mockResolvedValue(false)
+      const linuxSpy = vi
+        .spyOn(linuxCredentials, 'readAntigravityLinuxCredential')
+        .mockResolvedValue(null)
+
+      // 1) D-Bus keyring unavailable (null): finds unified file, emits onSlot ONCE, leaves stage untouched.
+      const slotsNull: string[] = []
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: {},
+          requireConfirmedCredentials: true,
+          onSlot: (s) => slotsNull.push(s)
+        })
+      ).toBe('present')
+      expect(slotsNull).toEqual(['unified'])
       expect(await readFile(heldPath, 'utf8')).toBe(stagedBody)
       await expect(stat(join(geminiDir, 'antigravity-unified-session'))).rejects.toMatchObject({
         code: 'ENOENT'
       })
+
+      // 2) Missing secret-tool with unified file + app marker reports present and emits one slot.
+      linuxSpy.mockRejectedValue(
+        new linuxCredentials.AntigravityKeyringToolMissingError(
+          'secret-tool',
+          'secret-tool missing'
+        )
+      )
+      const slotsMissingTool: string[] = []
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: {},
+          requireConfirmedCredentials: true,
+          onSlot: (s) => slotsMissingTool.push(s)
+        })
+      ).toBe('present')
+      expect(slotsMissingTool).toEqual(['unified'])
+
+      // 3) Locked keyring MUST stay locked even when unified token file + app marker exist.
+      linuxSpy.mockRejectedValue(new Error('Your Linux keyring is locked'))
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('locked')
+
+      // 4) Forced-file host with live legacy token + stale desktop unified marker reports legacy once.
+      fileStoreSpy.mockResolvedValue(true)
+      await rm(join(canonical, 'antigravity-oauth-token-unified-session'))
+      await writeFile(join(geminiDir, 'antigravity-unified-session'), '', { mode: 0o600 })
+      await writeFile(join(canonical, 'antigravity-oauth-token'), credential('legacy-live'), {
+        mode: 0o600
+      })
+      const slotsForced: string[] = []
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+          onSlot: (s) => slotsForced.push(s)
+        })
+      ).toBe('present')
+      expect(slotsForced).toEqual(['legacy'])
+      expect(await readFile(heldPath, 'utf8')).toBe(stagedBody)
     }
   )
 
@@ -222,74 +275,41 @@ describe('antigravity keyring fallback window', () => {
 
       vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
       vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
-      const probe = () => settledLinuxFallbackPresence(userHome, 'legacy', {})
+      vi.spyOn(linuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+
       // 1) Active app unified marker + unified token stays authoritative even if a pre-cleanup legacy file exists.
       await writeFile(legacyPath, credential('staged-legacy'), { mode: 0o600 })
-      expect(await probe()).toEqual({ slot: 'unified', status: 'present' })
+      const slotsUnified: string[] = []
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: {},
+          requireConfirmedCredentials: true,
+          onSlot: (s) => slotsUnified.push(s)
+        })
+      ).toBe('present')
+      expect(slotsUnified).toEqual(['unified'])
 
       // 2) Unreadable unified fallback token (ELOOP) reports locked instead of falling back to legacy.
       await rm(unifiedPath)
       await symlink(unifiedPath, unifiedPath)
-      expect((await probe()).status).toBe('locked')
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('locked')
 
       // 3) Without the unified marker, an unreadable legacy token (ELOOP) reports locked instead of absent.
       await rm(appFlagPath)
       await rm(legacyPath)
       await symlink(legacyPath, legacyPath)
-      expect((await probe()).status).toBe('locked')
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('locked')
 
       // 4) ENOTDIR (non-directory app-data path) still counts as definitive absence.
       await rm(canonical, { recursive: true, force: true })
       await writeFile(canonical, 'not-a-dir', { mode: 0o600 })
-      expect((await probe()).status).toBe('absent')
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('absent')
     }
   )
-})
-
-const cli = vi.hoisted(() => ({
-  version: '1.6.2',
-  run: vi.fn()
-}))
-vi.mock('../../rate-limits/providers/antigravity/antigravity-usage-host-program', () => ({
-  prepareHostAntigravityRunner: async () => ({
-    verifyVersion: async () => ({ version: cli.version }),
-    run: cli.run
-  })
-}))
-
-it('trusts CLI status over stale token files without restoring or exporting a login', async () => {
-  const { userHome, canonical } = await makeRoot('orca-agy-status-')
-  await mkdir(canonical, { recursive: true })
-  const token = join(canonical, 'antigravity-oauth-token')
-  await writeFile(token, 'stale')
-  const identities: string[] = []
-  const probe = () =>
-    agyCredentialPresence(userHome, {
-      env: { HOME: userHome, USERPROFILE: userHome },
-      onGoogleEmail: (email) => identities.push(email)
-    })
-  const signedIn = {
-    code: 0,
-    stdout: 'Signed in as agent@example.invalid (Google OAuth).',
-    stderr: ''
-  }
-  cli.run.mockImplementation(async (args: string[]) => {
-    if (args.join(' ') !== 'login --status') {
-      throw new Error('Unexpected CLI command')
-    }
-    return signedIn
-  })
-  cli.version = '1.6.1'
-  expect(await probe()).toBe('locked')
-  cli.version = '1.6.2'
-  cli.run.mockResolvedValueOnce({ code: 1, stdout: '', stderr: 'Not signed in' })
-  expect(await probe()).toBe('absent')
-  cli.run.mockResolvedValueOnce({ ...signedIn, timedOut: true })
-  expect(await probe()).toBe('locked')
-  expect(identities).toEqual([])
-  expect(await readFile(token, 'utf8')).toBe('stale')
-  await rm(token)
-  expect(await probe()).toBe('present')
-  expect(identities).toEqual(['agent@example.invalid'])
-  await expect(stat(token)).rejects.toMatchObject({ code: 'ENOENT' })
 })

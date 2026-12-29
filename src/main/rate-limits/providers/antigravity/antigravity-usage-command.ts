@@ -56,6 +56,13 @@ export function antigravityCommandName(): string {
   return TUI_AGENT_CONFIG.antigravity.detectCmd
 }
 
+// Windows uses Credential Manager; macOS agy can still read Keychain with no account identity in usage output (#68348).
+export function supportsInactiveAntigravityUsageOnPlatform(
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return platform !== 'win32' && platform !== 'darwin'
+}
+
 export function parseAntigravityVersionOutput(run: {
   code: number | null
   signal?: string | null

@@ -3,7 +3,10 @@
 
 import { join } from 'node:path'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { antigravityAgyOrcaAccountHome } from '../../../../antigravity/orca-home/antigravity-agy-orca-home'
+import {
+  antigravityAgyOrcaAccountHome,
+  ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER
+} from '../../../../antigravity/orca-home/antigravity-agy-orca-home'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../../../../antigravity/chat/antigravity-chat-home'
 import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-fingerprint'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
@@ -25,6 +28,7 @@ function antigravityOrcaHomeCatalogFingerprints(): string[] {
   const data = getProfileUserDataPath()
   return [
     antigravityAgyOrcaAccountHome(data),
+    { variable: 'GEMINI_HOME', path: join(data, ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER) },
     { variable: 'GEMINI_HOME', path: join(data, ANTIGRAVITY_CHAT_HOME_FOLDER) }
   ].map((accountHome) =>
     agentModelCatalogFingerprint({ agent: 'antigravity', accountHome, wslDistro: null })

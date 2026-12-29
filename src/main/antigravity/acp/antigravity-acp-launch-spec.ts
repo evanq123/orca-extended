@@ -1,8 +1,9 @@
-import { antigravityAcpAuthMethod } from '../antigravity-acp-auth-method'
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
 import { join } from 'node:path'
+import { antigravityAcpAuthMethod } from '../antigravity-acp-auth-method'
+import { AcpListingRefused } from '../../acp/discovery/acp-listing-refused'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import {
   antigravityAgyOrcaHomeRevision,
@@ -28,9 +29,8 @@ import {
   agyOrcaHomeArgs,
   antigravityAgyOrcaAccount,
   antigravityAgyOrcaAccountHome,
-  antigravityLegacyOrcaAccount,
+  antigravityChatAccountForFolder,
   antigravityOrcaHomeFolder,
-  ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,
   prepareAntigravityOverrideAuth
 } from '../orca-home/antigravity-agy-orca-home'
 import {
@@ -50,12 +50,16 @@ import {
   agyDirectSharedServerRevision,
   onAgySharedServersRetire
 } from '../login/agy-direct-login-revision'
+import { reconcileAgyDirectLoginFromDisk } from '../login/agy-login-store-snapshot'
 import { antigravityBillingAccountId } from '../accounts/agy-usage-limit-accounts'
+import { restoreSelectedAntigravityAccount } from '../accounts/native-account-launch'
 import {
   agyHomeAuthFilePaths,
   agyHomeCanAuthWithoutGoogleLogin
 } from '../login/agy-non-google-auth'
+import { clearStaleAgyOverrideAuthState } from './agy-acp-auth-state'
 import { agySessionModelDiscovery } from './agy-session-model-discovery'
+import { antigravityChatNamingHome } from '../chat/antigravity-chat-naming-home'
 import { observeAntigravityChildSessions } from '../subagents/antigravity-child-session-observer'
 import { AGY_CONVERSATION_BACKEND } from '../sessions/agy-conversation-backend'
 import {
@@ -89,6 +93,8 @@ const ANTIGRAVITY_SESSION_HISTORY: StructuredAgentSessionHistory = {
     })
 }
 
+// agy on its own home uses its own Google login by default and a saved API key or Agent Platform
+// method via ACP `authenticate`, which agy persists, so a Google chat clears it before launch.
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: 'agy',
@@ -146,23 +152,27 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       }
       return env
     },
-    prepare: async (_env, config, _assertCurrent, purpose = 'chat') => {
+    // An agy still on a previous account may have written its login back over the selected one
+    // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
+    prepare: async (env, config, _assertCurrent, purpose, envToDelete, invocation) => {
       if (savedChatAuthOverridesAgyHost(config)) {
-        return prepareAntigravityOverrideAuth(_env, config, purpose)
+        return prepareAntigravityOverrideAuth(env, config, purpose)
       }
+      // Enterprise needs project settings in an Orca home. A pinned host chat cannot supply them.
       if (config?.method === 'oauth-business') {
-        throw new Error(
-          'Enterprise sign-in requires a verifiable project on the host. Use the official CLI for this account.'
-        )
+        const reason =
+          'Enterprise sign-in requires a verifiable project on the host. Start a new chat.'
+        throw purpose === 'listing' ? new AcpListingRefused(reason) : new Error(reason)
       }
-      if (await agyHomeCanAuthWithoutGoogleLogin(antigravityUserHome(_env), _env)) {
-        throw new Error(
+      if (await agyHomeCanAuthWithoutGoogleLogin(antigravityUserHome(env), env)) {
+        const reason =
           'Your agy configuration selects another billing method. Confirm the Google login in agy before using this chat.'
-        )
+        throw purpose === 'listing' ? new AcpListingRefused(reason) : new Error(reason)
       }
-      if (!savedChatAuthUsesAgyLogin(config)) {
-        throw new Error('Select a valid Antigravity sign-in method.')
+      if (purpose !== 'listing') {
+        await clearStaleAgyOverrideAuthState(env, config, envToDelete)
       }
+      return restoreSelectedAntigravityAccount(env, envToDelete, invocation)
     }
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
@@ -207,8 +217,16 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   resumePreference: 'resume',
   conversationBackend: AGY_CONVERSATION_BACKEND,
   launchGate: ANTIGRAVITY_LAUNCH_GATE,
+  // Saved accounts swap agy's one login, which Orca's homes share too, so the home can't tell them
+  // apart; an Orca home on a key or gcloud runs on no saved account.
   launchAccount: {
-    atLaunch: () => AGY_HOST_SELECTION.atLaunch(),
+    atLaunch: async () => {
+      const selected = await AGY_HOST_SELECTION.atLaunch()
+      if (selected === '') {
+        await reconcileAgyDirectLoginFromDisk()
+      }
+      return selected
+    },
     current: AGY_HOST_SELECTION.current,
     target: AGY_HOST_SELECTION.target,
     spawned: AGY_HOST_SELECTION.spawned,
@@ -222,11 +240,12 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   keepsEverySession: true
 } satisfies AcpLaunchSpec
 
+// agy on a home Orca owns: the saved method's settings.json and credential, apart from agy's own
+// settings. agy's Google login still serves it (shared keyring, or a copy of its login file).
 const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
   ...ANTIGRAVITY_AGY_LAUNCH_SPEC,
   readsAntigravityChatAuth: true,
   dialectForAuth: undefined,
-
   onAuthObserved: (signedIn, launch) => {
     if (!launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth)) {
       if (signedIn) {
@@ -241,7 +260,6 @@ const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
     launchedId: (launch, accountKey) =>
       antigravityBillingAccountId(launch.antigravityChatAuth, accountKey, false)
   },
-  scrubEnvironment: (env, inherited, auth) => scrubAgyOrcaHomeEnvironment(env, inherited, auth),
   dialect: ANTIGRAVITY_AGY_ORCA_HOME_DIALECT,
   account: antigravityAgyOrcaAccount
 }
@@ -255,17 +273,15 @@ function agyOrcaHomeSpec(home: AgentSessionAccountHome): AcpLaunchSpec | null {
   return {
     ...ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC,
     modelDiscovery: agySessionModelDiscovery(requireLegacyAgentSessionAccountHome(home).path),
-    account:
-      folder === ANTIGRAVITY_AGY_CHAT_HOME_FOLDER
-        ? antigravityAgyOrcaAccount
-        : antigravityLegacyOrcaAccount,
+    account: antigravityChatAccountForFolder(folder),
     args: (options) => [...ANTIGRAVITY_AGY_LAUNCH_SPEC.args(options), ...agyOrcaHomeArgs(home)]
   }
 }
 
 export const ANTIGRAVITY_LAUNCH_SPEC = {
   ...ANTIGRAVITY_AGY_LAUNCH_SPEC,
-  textTaskHome: () => null,
+  textTaskHome: (chatHome, folder) =>
+    antigravityChatNamingHome(ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC, chatHome, folder),
   hostBackend: {
     spec: ANTIGRAVITY_AGY_LAUNCH_SPEC,
     pins: (home) => isAntigravityHostAccountHome(home) || antigravityOrcaHomeFolder(home) !== null,

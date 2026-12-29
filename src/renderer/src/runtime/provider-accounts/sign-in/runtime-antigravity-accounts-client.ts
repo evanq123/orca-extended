@@ -9,6 +9,7 @@ import {
   type AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import { ensureLocalRuntimeCapabilities } from '../../hosts/capabilities/local-runtime-capabilities'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
@@ -49,6 +50,23 @@ export type CallAntigravityAccountsOptions = {
   timeoutMs?: number
 }
 
+async function assertSavedAccountsHost(owner: RuntimeClientTarget): Promise<void> {
+  const reason =
+    'Run agy on this host to sign in. Update Orca on the host to manage Antigravity accounts.'
+  if (owner.kind === 'environment') {
+    await assertRuntimeEnvironmentCapability(
+      owner.environmentId,
+      ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
+      reason
+    )
+  } else if (
+    isWebClientLocation() &&
+    !(await ensureLocalRuntimeCapabilities())?.includes(ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY)
+  ) {
+    throw new Error(reason)
+  }
+}
+
 export async function callAntigravityAccounts(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
@@ -57,13 +75,7 @@ export async function callAntigravityAccounts(
   accountId?: string,
   options?: CallAntigravityAccountsOptions
 ): Promise<AntigravityAccountState> {
-  if (owner.kind === 'environment') {
-    await assertRuntimeEnvironmentCapability(
-      owner.environmentId,
-      ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
-      'This execution host does not support native Antigravity Accounts yet. Update Orca on that host.'
-    )
-  }
+  await assertSavedAccountsHost(owner)
   const sendUsageMenu =
     action === 'List' &&
     options?.usageMenu === true &&
@@ -102,6 +114,7 @@ export async function renameAntigravityAccount(
   displayName: string | null,
   hostLabel: string | null
 ): Promise<AntigravityAccountRenameResult> {
+  await assertSavedAccountsHost(owner)
   try {
     const result = await callRuntimeRpc(
       owner,
@@ -122,11 +135,12 @@ export async function renameAntigravityAccount(
   }
 }
 
-export function reorderAntigravityAccounts(
+export async function reorderAntigravityAccounts(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
   accountIds: readonly string[]
 ): Promise<AntigravityAccountState> {
+  await assertSavedAccountsHost(owner)
   return callRuntimeRpc<RpcResultByMethod['accounts.antigravityReorder']>(
     owner,
     'accounts.antigravityReorder',
@@ -154,13 +168,7 @@ export async function selectAntigravityAccount(
   accountId: string,
   runningSessions: ClaudeAccountSwitchRunningSessions
 ): Promise<AntigravityAccountSelectResult> {
-  if (owner.kind === 'environment') {
-    await assertRuntimeEnvironmentCapability(
-      owner.environmentId,
-      ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
-      'This execution host does not support native Antigravity Accounts yet. Update Orca on that host.'
-    )
-  }
+  await assertSavedAccountsHost(owner)
   const terminals =
     owner.kind === 'local' && !isWebClientLocation()
       ? { movesRunningSessions: true as const }
@@ -192,6 +200,7 @@ export async function selectAntigravityAccount(
 }
 
 async function assertChatSignInHost(owner: RuntimeClientTarget): Promise<void> {
+  await assertSavedAccountsHost(owner)
   if (owner.kind === 'environment') {
     await assertRuntimeEnvironmentCapability(
       owner.environmentId,

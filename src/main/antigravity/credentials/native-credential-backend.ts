@@ -12,9 +12,7 @@ import {
 import {
   antigravityStoreFollowsKeychainLock,
   antigravityUsesFileStoreAsync,
-  createAntigravityFileCredentialBackend,
-  isAntigravityContainerOrWslHost,
-  isAntigravityFileStorageHost
+  createAntigravityFileCredentialBackend
 } from './native-file-credentials'
 import { markPublishedError } from './native-file-credential-stage'
 import {
@@ -47,18 +45,16 @@ const markerPresent = async (path: string): Promise<boolean> =>
 const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
 
-export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {
+export async function createAntigravityHostCredentialBackend(
+  home: string
+): Promise<AntigravityCredentialBackend> {
   if (process.platform === 'win32') {
     return createAntigravityWindowsCredentialBackend(getAntigravityWindowsHome(process.env))
   }
   if (antigravityStoreFollowsKeychainLock(process.env)) {
     return createKeychainLockCredentialBackend(home)
   }
-  return createPosixCredentialBackend(
-    home,
-    isAntigravityFileStorageHost(process.env) ||
-      (process.platform === 'linux' && isAntigravityContainerOrWslHost())
-  )
+  return createPosixCredentialBackend(home, await antigravityUsesFileStoreAsync(process.env))
 }
 
 /** Picks agy's store at each operation, since the keychain can lock or unlock in between. */

@@ -23,6 +23,7 @@ import {
 } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { openAntigravitySignInSettings } from '@/components/provider-accounts/open-antigravity-sign-in-settings'
+import { useAntigravitySavedAccounts } from '@/components/provider-accounts/use-antigravity-chat-auth'
 import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
 import { antigravityChatAuthMethodLabel } from '@/components/provider-accounts/AntigravityChatAuthMethodItems'
 import { isAntigravityGoogleMethod } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
@@ -74,7 +75,8 @@ type AuthAction = AntigravitySwitchableMethod | typeof GOOGLE_SIGN_IN
 async function applyAntigravityChatAuthMethod(
   target: RuntimeClientTarget,
   method: AntigravitySwitchableMethod,
-  t: Translate
+  t: Translate,
+  signIn: () => Promise<void>
 ): Promise<void> {
   try {
     // Keep a saved project and location across switches, as detection does; Enterprise's
@@ -101,7 +103,7 @@ async function applyAntigravityChatAuthMethod(
     const gateway = Boolean(detection?.gateway?.available)
     // agy without a Google login or configured gateway has nothing to use until it signs in.
     if (method === 'oauth-personal' && !detection?.googleSignIn.personal && !gateway) {
-      await startAntigravityChatSignIn(target, 'signIn')
+      await signIn()
     } else {
       toast.success(
         t('components.native-chat.antigravityAuth.switched', 'Antigravity now uses {{method}}.', {
@@ -157,19 +159,29 @@ export function NativeChatAntigravityAuthProvider({
     null
   )
 
+  const savedAccounts = useAntigravitySavedAccounts(host)
   const apply = useCallback(
     (target: RuntimeClientTarget, action: AuthAction): Promise<void> => {
       if (readSwitching() !== null) {
         return Promise.resolve()
       }
       setSwitching(action === GOOGLE_SIGN_IN ? 'oauth-personal' : action)
+      const signIn = async (): Promise<void> => {
+        if (savedAccounts !== 'supported') {
+          toast.info(
+            t('accounts.antigravity.addPlatform', 'Use agy in a terminal to sign in on this host.')
+          )
+          return
+        }
+        await startAntigravityChatSignIn(target, 'signIn')
+      }
       const done =
         action === GOOGLE_SIGN_IN
-          ? startAntigravityChatSignIn(target, 'signIn')
-          : applyAntigravityChatAuthMethod(target, action, t)
+          ? signIn()
+          : applyAntigravityChatAuthMethod(target, action, t, signIn)
       return done.then(() => setSwitching(null))
     },
-    [t, readSwitching, setSwitching]
+    [t, readSwitching, setSwitching, savedAccounts]
   )
 
   // A sign-in or a method saved elsewhere (Settings, another client) changes what's detected.

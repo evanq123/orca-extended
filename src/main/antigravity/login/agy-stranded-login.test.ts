@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import { agyCredentialPresence } from './agy-credential-presence'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { stripAntigravitySessionSlotDir } from '../sessions/antigravity-session-slot-cleanup'
@@ -113,9 +114,11 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     await startChat('chat-d')
     await agyStrandsLoginIn('chat-c')
 
-    // Exercise the legacy recovery helper directly. The CLI status probe never runs it.
-    const publish = () => publishStrandedAgyLoginFromSlots(home, home, 'absent')
-    await Promise.all([publish(), publish()])
+    // Orca's sign-in check, as at the next chat start: two at once.
+    expect(await Promise.all([agyCredentialPresence(home), agyCredentialPresence(home)])).toEqual([
+      'present',
+      'present'
+    ])
     expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
     expect(await readFile(slotLogin('chat-c'), 'utf8')).toBe(LOGIN)
 

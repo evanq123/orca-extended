@@ -1,7 +1,5 @@
-import { notifyBudgetChanged } from './gemini-budget-events'
 import { isFullTrustUIRendererMainFrame } from './ui'
-import { budgetView, initializeBudget, manageBudget } from '../gemini-budget/service'
-import { readQuota, forgetQuota } from '../gemini-budget/quota'
+import { budgetSnapshots } from '../agent-usage/plugin-budgets'
 import { ipcMain } from 'electron'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
@@ -39,31 +37,9 @@ export function registerRateLimitHandlers(
   getSettings: () => GlobalSettings,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipc.handle('rateLimits:geminiBudget', async (event) => {
-    if (!isFullTrustUIRendererMainFrame(event)) {
-      return { status: 'off' }
-    }
-    await initializeBudget(notifyBudgetChanged)
-    const target = rateLimits.googleQuotaTarget()
-    return { ...budgetView(), quota: target ? await readQuota(target) : undefined }
-  })
-  ipc.handle('rateLimits:manageGeminiBudget', async (event, action, config) => {
-    if (!isFullTrustUIRendererMainFrame(event)) {
-      throw new Error('Desktop settings required')
-    }
-    if (action === 'forgetQuota') {
-      const target = rateLimits.googleQuotaTarget()
-      if (target) {
-        await forgetQuota(target)
-      }
-      event.sender.send('rateLimits:geminiChanged')
-      return budgetView()
-    }
-    if (!['connect', 'enable', 'disable', 'disconnect', 'retry', 'setActivity'].includes(action)) {
-      throw new Error('Unknown action')
-    }
-    return manageBudget(action, config)
-  })
+  ipc.handle('rateLimits:providerBudgets', (event) =>
+    isFullTrustUIRendererMainFrame(event) ? budgetSnapshots() : []
+  )
   ipc.handle('rateLimits:get', () => rateLimits.getState())
   ipc.handle('rateLimits:getReadings', (_event, hostId?: string) =>
     rateLimits.getUsageReadings(typeof hostId === 'string' ? hostId : undefined)

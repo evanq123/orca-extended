@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { settledLinuxFallbackPresence } from './native-linux-file-fallback'
+import { agyCredentialPresence } from '../login/agy-credential-presence'
 import { credential } from '../accounts/native-account-test-fixtures'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
 import * as fileCredentials from './native-file-credentials'
@@ -24,9 +24,14 @@ function interruptSwitch(name: string, held: string): void {
   writeFileSync(join(stageDir, `${name}.deadbeef00000001.tmp`), credential('next'), { mode: 0o600 })
 }
 
-const presence = async () => (await settledLinuxFallbackPresence(home, 'legacy', {})).status
+const presence = () =>
+  agyCredentialPresence(home, {
+    env: {},
+    trustKeyringFallbackMarker: false,
+    requireConfirmedCredentials: true
+  })
 const readContents = async () =>
-  (await createAntigravityHostCredentialBackend(home).read())?.contents
+  (await (await createAntigravityHostCredentialBackend(home)).read())?.contents
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'agy-linux-fallback-'))
@@ -34,10 +39,9 @@ beforeEach(() => {
   stageDir = join(root, '.orca-credential-switch')
   chatHome = join(home, 'orca-chat')
   chatApp = join(chatHome, 'antigravity-acp')
-  mkdirSync(root, { recursive: true })
+  mkdirSync(root, { recursive: true, mode: 0o700 })
   mkdirSync(chatApp, { recursive: true })
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-  vi.spyOn(fileCredentials, 'isAntigravityContainerOrWslHost').mockReturnValue(false)
   vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
   vi.spyOn(linuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
   for (const name of [

@@ -1,8 +1,11 @@
 // agy ≥ 1.6.3 requires ACP authenticate before session/new. oauth-personal starts an interactive
-// login when no stored credential exists, so launches only authenticate after `agy login --status`
-// reports a signed-in Google account. The answer is cached briefly so model-picker probes do not
-// spawn agy on every open.
+// login when no stored credential exists. Only a confirmed, prompt-free native read authorizes it.
 
+import { antigravityUnifiedLoginEnabled } from './credentials/native-credential-slot'
+import {
+  antigravityStoreFollowsKeychainLock,
+  forcesAntigravityFileStore
+} from './credentials/native-file-credentials'
 import { agyCredentialPresence } from './login/agy-credential-presence'
 import { savedChatAuthIsPersonal } from './chat/antigravity-chat-auth-method'
 import { antigravityUserHome } from './chat/antigravity-chat-user-skills'
@@ -16,15 +19,23 @@ const cache = new Map<string, CacheEntry>()
 const inflight = new Map<string, Promise<boolean>>()
 
 const cacheKey = (homePath: string, env: Readonly<Record<string, string>>): string =>
-  `${homePath}\0${env.PATH ?? ''}`
+  JSON.stringify([
+    homePath,
+    env.PATH,
+    forcesAntigravityFileStore(env),
+    antigravityStoreFollowsKeychainLock(env),
+    antigravityUnifiedLoginEnabled(env),
+    env.DBUS_SESSION_BUS_ADDRESS,
+    env.XDG_RUNTIME_DIR
+  ])
 
-/** Drop cached `agy login --status` answers after a login, logout, or account switch. */
+/** Drop cached credential checks after a login, logout, or account switch. */
 export function forgetAntigravityOauthPresence(): void {
   cache.clear()
   inflight.clear()
 }
 
-/** True only when agy reports a stored Google login. Absent, locked, and probe failures are false. */
+/** True only for a confirmed Google login. Absent, locked, and probe failures are false. */
 export async function antigravityOauthCredentialPresent(
   homePath: string,
   env: Readonly<Record<string, string>>,
@@ -39,9 +50,13 @@ export async function antigravityOauthCredentialPresent(
   if (pending) {
     return pending
   }
-  const work: Promise<boolean> = agyCredentialPresence(homePath, { env })
+  const work: Promise<boolean> = agyCredentialPresence(homePath, {
+    env,
+    requireConfirmedCredentials: true,
+    trustKeyringFallbackMarker: false
+  })
     .then((presence) => {
-      // Invalidation cannot cancel an agy process. A stale result must neither authorize
+      // Invalidation cannot cancel a keyring read. A stale result must neither authorize
       // its caller nor replace the new account's status.
       if (inflight.get(key) !== work) {
         return false
@@ -50,6 +65,7 @@ export async function antigravityOauthCredentialPresent(
       cache.set(key, { present, until: now() + PRESENCE_TTL_MS })
       return present
     })
+    .catch(() => false)
     .finally(() => {
       if (inflight.get(key) === work) {
         inflight.delete(key)

@@ -1,4 +1,4 @@
-import { useGeminiBudget, visibleBudget, withLocalBudget } from '../usage/GeminiBudgetStatus'
+import { useProviderBudgets } from '../usage/GeminiBudgetStatus'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
@@ -45,7 +45,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const ownerUsage = useOwnerUsageRateLimits(localRateLimits, usageMachine.pickedHostId)
   const { rateLimits, remoteOwner, refreshRemote } = ownerUsage
   const remoteOwned = remoteOwner !== null
-  const snapshot = useGeminiBudget(!remoteOwned, localRateLimits.antigravity?.updatedAt)
+  const providerBudgets = useProviderBudgets(!remoteOwned)
   const settings = useAppStoreKey('settings')
   const refreshRateLimits = appStoreActions.refreshRateLimits
   const refreshProviderUsage = appStoreActions.refreshProviderUsage
@@ -124,12 +124,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null =>
     isStatusBarItemAvailable(id, detectedAgentIds) ? visibleUsage(id, limits) : null
-  const visibleAntigravity = withLocalBudget(
-    visibleUsage('antigravity', rateLimits.antigravity),
-    snapshot?.connection,
-    rateLimits.antigravityTarget?.runtime,
-    settings?.antigravityChatAuth?.method
-  )
+  const visibleAntigravity = visibleUsage('antigravity', rateLimits.antigravity)
   const antigravityAvailable = isAntigravityStatusBarItemAvailable(
     detectedAgentIds,
     visibleAntigravity,
@@ -168,12 +163,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const rosterProviders = sortUsageRosterProviders(
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
-  const geminiBudget = visibleBudget(
-    snapshot,
-    statusBarItems.includes('antigravity'),
-    visibleAntigravity
-  )
-  const hasVisibleUsageMeters = rosterProviders.length > 0 || Boolean(geminiBudget)
+  const geminiBudget = providerBudgets.find((v) => v.provider === 'gemini')
+  const hasVisibleUsageMeters = rosterProviders.length > 0 || providerBudgets.length > 0
   // Why not a closed local bar: starting up on this computer shows no loading state.
   const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
   // Shown meters whose machine has not answered; hidden ones never count as loading.
@@ -192,7 +183,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: !geminiBudget && isUsageEmptyState(rateLimits, usageSettings),
+    empty: !providerBudgets.length && isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters,
     menuOpen: usageMenuOpen,
     loading: usageLoading
@@ -286,6 +277,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
     geminiBudget,
+    providerBudgets,
     isEmptyUsageState: usageSurface === 'empty',
     isProviderRefreshing,
     isRefreshing,

@@ -263,7 +263,6 @@ export function fetchAntigravityReadingForTarget(options: {
     .then(({ fetchAntigravityRateLimits }) =>
       options.isStillValid()
         ? fetchAntigravityRateLimits({
-            cacheActiveReading: true,
             signal: options.signal,
             beforeUsage: options.beforeUsage,
             target: options.target,

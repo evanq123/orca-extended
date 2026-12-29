@@ -19,6 +19,7 @@ import { isTranscriptFile } from '../../native-chat/transcript-discovery/transcr
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,
+  ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER,
   antigravityOrcaHomeFolder
 } from '../orca-home/antigravity-agy-orca-home'
 import { agyUsesApiKey, isAntigravityHostAccountHome } from '../acp/antigravity-host-acp'
@@ -39,8 +40,12 @@ const COMPACT_TRANSCRIPT = 'transcript.jsonl'
 const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
 
 const isAgyHome = (path: string) => isAntigravityHostAccountHome({ variable: 'GEMINI_HOME', path })
-const isAgyOrcaChatHome = (path: string) =>
-  antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path }) === ANTIGRAVITY_AGY_CHAT_HOME_FOLDER
+const isAgyOrcaChatHome = (path: string) => {
+  const folder = antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path })
+  return (
+    folder === ANTIGRAVITY_AGY_CHAT_HOME_FOLDER || folder === ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER
+  )
+}
 
 async function findTranscriptInStore(store: string, id: string): Promise<string | null> {
   if (!CONVERSATION_ID.test(id)) {

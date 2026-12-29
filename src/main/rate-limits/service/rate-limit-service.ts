@@ -78,9 +78,6 @@ export class RateLimitService {
     readings.set('codex', reading)
   }
 
-  googleQuotaTarget() {
-    return this.parts.gate.isEnabled('antigravity') ? this.parts.antigravity.accounts.target : null
-  }
   async getState(): Promise<RateLimitState> {
     return (await this.getStateForAccountStream()).rateLimits
   }
@@ -334,9 +331,8 @@ export class RateLimitService {
     return this.parts.antigravity.accounts.refreshForChange(...args)
   }
 
-  // Older clients request all accounts on open. Only agy's current login may be queried.
-  fetchInactiveAntigravityAccountsOnOpen(_force = false): Promise<void> {
-    return Promise.resolve()
+  fetchInactiveAntigravityAccountsOnOpen(force = false): Promise<void> {
+    return this.parts.antigravity.inactive.fetch(force)
   }
 
   followAntigravityChatBilling(...args: Args<Antigravity['billing'], 'follow'>) {

@@ -1,3 +1,4 @@
+import { clearPluginBudgets } from '../../agent-usage/plugin-budgets'
 import {
   PLUGIN_WORKER_IDLE_REAP_MS,
   PLUGIN_WORKER_MAX_ACTIVE_DEFAULT
@@ -210,6 +211,7 @@ export class PluginWorkerManager {
     error?: unknown
   ): PluginRestartDecision {
     const decision = this.supervisor.markExited(pluginKey, { crashed: true })
+    clearPluginBudgets(pluginKey)
     this.options.onWorkerStateChange(pluginKey)
     if (decision.restart) {
       this.options.log(pluginKey)(
@@ -227,11 +229,13 @@ export class PluginWorkerManager {
       return false
     }
     this.workers.delete(pluginKey)
+    clearPluginBudgets(pluginKey)
     record.lease.release()
     return true
   }
 
   async deactivate(pluginKey: string): Promise<void> {
+    clearPluginBudgets(pluginKey)
     this.nextGeneration(pluginKey)
     const activation = this.activations.get(pluginKey)
     activation?.controller.abort()
@@ -254,6 +258,7 @@ export class PluginWorkerManager {
       this.nextGeneration(pluginKey)
       this.known.delete(pluginKey)
       this.workers.delete(pluginKey)
+      clearPluginBudgets(pluginKey)
       this.supervisor.markExited(pluginKey, { crashed: false })
       this.options.log(pluginKey)('info', 'worker reaped after idle period')
       this.options.onWorkerStateChange(pluginKey)
@@ -274,6 +279,7 @@ export class PluginWorkerManager {
     const pluginKeys = new Set([...this.activations.keys(), ...this.workers.keys()])
     for (const key of pluginKeys) {
       this.nextGeneration(key)
+      clearPluginBudgets(key)
     }
     const activations = [...this.activations.values()]
     for (const activation of activations) {

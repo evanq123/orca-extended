@@ -123,6 +123,16 @@ it.runIf(exchangeSupported)(
   }
 )
 
+it('keeps the current login if automatic switching is turned off after the quota event', async () => {
+  const h = await createAgyHarness()
+  const cut = await h.makeCut('chat-disabled', 'a', 'gemini-4-neon-high')
+  h.setAutomaticSwitching(false)
+  await h.runSwitch([cut])
+  expect(await h.tokenContents()).toBe(SOURCE)
+  expect(h.vault().selectedAccountId).toBe('a')
+  expect(h.vault().pendingAutomaticSelection).toBeUndefined()
+})
+
 it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-publish conflict after beforeWrite without emitting switched', async () => {
   const onSwitched = vi.fn()
   const h = await createAgyHarness({ conflictAfterBeforeWrite: true, onSwitched })

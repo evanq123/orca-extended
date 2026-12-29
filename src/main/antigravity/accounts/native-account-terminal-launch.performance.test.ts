@@ -12,6 +12,7 @@ import {
 } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { hardenedDaclSddl } from '#shared/secure-storage/windows-secure-dacl'
 import { AgyAccountSelection } from './agy-account-selection'
+import { credential } from './native-account-test-fixtures'
 
 const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 let dir: string | undefined
@@ -46,7 +47,7 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
     }
   })
 
-  it('checks pane authority once without reading a native credential on terminal launch or handoff', async () => {
+  it('runs one credential-authority probe per terminal launch and one failing restore per non-daemon spawn', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.resetModules()
     dir = mkdtempSync(join(tmpdir(), 'orca-agy-term-perf-'))
@@ -69,7 +70,7 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
       { setSecretStore },
       { setWindowsSecurityForTests },
       authorityModule,
-      { getAntigravityAccountVaultPath },
+      { getAntigravityAccountService, getAntigravityAccountVaultPath },
       { prepareAntigravityAccountForSpawnOptions, prepareAntigravityAccountForTerminalLaunch },
       { buildLocalPtySpawnEnvironment },
       { LocalPtyProvider },
@@ -90,12 +91,13 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
 
     const fakeSecurity = createFakeWindowsSecurity()
     let readCount = 0
+    let signedOut = false
     const rawRead = fakeSecurity.readGenericCredential
     fakeSecurity.readGenericCredential = (target) => {
       if (target === 'gemini:antigravity') {
         readCount += 1
       }
-      return rawRead(target)
+      return signedOut ? null : rawRead(target)
     }
     setWindowsSecurityForTests(fakeSecurity)
     setSecretStore({
@@ -133,6 +135,17 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
       expect(readCount).toBe(0)
     }
 
+    // Seed saved account A and sign out native slot so every prepare attempt fails cleanly.
+    const service = await getAntigravityAccountService({ runtime: 'host' })
+    fakeSecurity.writeGenericCredential(
+      'gemini:antigravity',
+      'antigravity',
+      Buffer.from(credential('a', 1))
+    )
+    const a = (await service.addCurrentAccount()).activeAccountId!
+    await service.selectAccount(a)
+    signedOut = true
+
     // Capture LocalPtyProvider's configured buildSpawnEnv to prove the handoff skips duplicate prep.
     type ConfiguredOptions = ReturnType<
       Parameters<typeof buildLocalPtySpawnEnvironment>[0]['getOptions']
@@ -147,6 +160,7 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
     configureLocalPtyProvider({ trustedTerminalHandleEnv: new Set() })
     expect(capturedOptions?.buildSpawnEnv).toBeDefined()
 
+    // 2. Non-daemon failing launches across N=10 and N=100: exactly 1 authority probe and 1 restore attempt per spawn.
     for (const count of [10, 100]) {
       authoritySpy.mockClear()
       readCount = 0
@@ -170,7 +184,7 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
           spawnOptions
         })
         expect(spawnOptions.antigravityAccountPrepared).toBe(true)
-        expect(notice).toBeUndefined()
+        expect(notice).toMatchObject({ selectedAccount: 'a@example.invalid' })
         const plan: LocalPtyLaunchPlan = {
           startupAgentRecognition: null,
           defaultCwd: dir!,
@@ -199,7 +213,8 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
         })
       }
       expect(authoritySpy).toHaveBeenCalledTimes(count)
-      expect(readCount).toBe(0)
+      // Exactly 1 native credential read per spawn; LocalPtyProvider skips duplicate prep via handoff.
+      expect(readCount).toBe(count)
     }
   })
 })

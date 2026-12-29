@@ -13,7 +13,7 @@ const CONFLICT_EXIT = 3
 const PUBLISHED_CONFLICT_EXIT = 4
 const PRE_PUBLISH_EXIT = 5
 
-// agy inside WSL always uses its file store (it detects WSL like isAntigravityFileStorageHost) and
+// agy inside WSL always uses its file store and
 // reads the unified login only while AGY_UNIFIED_LOGIN allows it and its session flag exists.
 const ACTIVE = `
 cli="$HOME/.gemini/antigravity-cli"

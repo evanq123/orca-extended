@@ -16,7 +16,9 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-  vi.spyOn(nativeFileCredentials, 'isAntigravityContainerOrWslHost').mockReturnValue(false)
+  vi.spyOn(nativeFileCredentials, 'antigravityUsesFileStoreAsync').mockImplementation(async (env) =>
+    nativeFileCredentials.forcesAntigravityFileStore(env)
+  )
   for (const name of [
     'SSH_TTY',
     'SSH_CLIENT',
@@ -58,18 +60,22 @@ describe.skipIf(process.platform === 'win32')('switching between agy login slots
       atPublish.push([readFileSync(unifiedFile(), 'utf8'), existsSync(flag())])
     })
 
-    await createAntigravityHostCredentialBackend(home).write(next, credential('old'), beforeWrite)
+    await (
+      await createAntigravityHostCredentialBackend(home)
+    ).write(next, credential('old'), beforeWrite)
 
     expect(atPublish).toEqual([[next, false]])
     expect(existsSync(flag())).toBe(true)
     expect(readFileSync(legacyFile(), 'utf8')).toBe(credential('old'))
-    expect((await createAntigravityHostCredentialBackend(home).read())?.contents).toBe(next)
+    expect((await (await createAntigravityHostCredentialBackend(home)).read())?.contents).toBe(next)
   })
 
   it('refuses a stale source before touching either slot', async () => {
     const beforeWrite = vi.fn()
 
-    const error = await createAntigravityHostCredentialBackend(home)
+    const error = await (
+      await createAntigravityHostCredentialBackend(home)
+    )
       .write(unified('new'), credential('someone-else'), beforeWrite)
       .catch((caught: unknown) => caught)
 
@@ -95,7 +101,7 @@ it.skipIf(process.platform === 'win32')(
     await writeFile(heldPath, recoveredToken, { mode: 0o600 })
     await writeFile(tmpPath, credential('interrupted-next'), { mode: 0o600 })
 
-    const backend = createAntigravityHostCredentialBackend(home)
+    const backend = await createAntigravityHostCredentialBackend(home)
     expect((await backend.read())?.contents).toBe(recoveredToken)
     expect(readFileSync(path.join(root, 'antigravity-oauth-token'), 'utf8')).toBe(recoveredToken)
     expect(existsSync(heldPath)).toBe(false)
@@ -118,7 +124,9 @@ it.skipIf(process.platform === 'win32')(
     await writeFile(path.join(root, 'antigravity-oauth-token-unified-session'), '', { mode: 0o600 })
     vi.spyOn(nativeLinuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
 
-    const error = await createAntigravityHostCredentialBackend(home)
+    const error = await (
+      await createAntigravityHostCredentialBackend(home)
+    )
       .write(tokenB, legacyA, () => {
         writeFileSync(desktopFlag, 'concurrent-login', { mode: 0o600 })
       })

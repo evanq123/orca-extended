@@ -28,6 +28,8 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'workspace:create',
   'automation:read',
   'automation:write',
+  'usage:publish',
+  'usage:read',
   'history:read'
 ] as const
 
@@ -49,6 +51,8 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:create': PLUGIN_HOST_API_1_8_SINCE,
   'automation:read': PLUGIN_HOST_API_1_8_SINCE,
   'automation:write': PLUGIN_HOST_API_1_8_SINCE,
+  'usage:publish': '1.4.326',
+  'usage:read': '1.4.326',
   'history:read': PLUGIN_HOST_API_1_9_SINCE
 }
 
@@ -96,6 +100,10 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     'Read your automations: their names, prompts, agents, projects, workspaces and schedules',
   'automation:write':
     'Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)',
+  'usage:publish':
+    'Run in the background and display provider budget reports in the desktop usage menu',
+  'usage:read':
+    'Read local API activity while tracking is enabled, including model names, times, token counts and response lengths',
   'history:read':
     "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself"
 }

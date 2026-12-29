@@ -1,4 +1,4 @@
-import { invalidateActivitySource } from '../../acp/turns/gemini-local-activity'
+import { invalidateActivitySource } from '../../agent-usage/plugin-budgets'
 import { AntigravityChatAuthConfigSchema } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
@@ -49,7 +49,7 @@ export const lastAntigravityChatRunsInOrcaHome = (): boolean => lastRunsInOrcaHo
 
 /** Where new chats run on this host for the saved method: agy's own home (true) or Orca's. */
 export function antigravityChatRunsOnAgyHome(savedAuth: unknown): boolean {
-  const personal = savedChatAuthUsesAgyLogin(savedAuth)
+  const personal = savedChatAuthIsPersonal(savedAuth)
   lastRunsInOrcaHome = !personal
   return personal
 }
@@ -69,6 +69,7 @@ const chatAuthChangeListeners = createListenerSet()
 export const onAntigravityChatAuthChanged = chatAuthChangeListeners.subscribe
 
 export function emitAntigravityChatAuthChanged(): void {
+  invalidateActivitySource()
   chatAuthChangeListeners.notify()
 }
 

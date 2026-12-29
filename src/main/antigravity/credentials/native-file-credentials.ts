@@ -1,4 +1,4 @@
-import { constants, existsSync, readFileSync, statSync } from 'node:fs'
+import { constants } from 'node:fs'
 import { mkdir, open, readFile, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
@@ -31,20 +31,7 @@ const sessionBusAddressMissing = (env: NodeJS.ProcessEnv): boolean =>
   ['', 'none:', 'disabled:'].includes(env.DBUS_SESSION_BUS_ADDRESS ?? '')
 const sessionBusSocket = (): string => `/run/user/${process.getuid?.()}/bus`
 
-// Mirrors agy's Linux dbus detector: no session bus address and no per-user bus socket.
-function lacksAntigravitySessionBus(env: NodeJS.ProcessEnv): boolean {
-  if (!sessionBusAddressMissing(env)) {
-    return false
-  }
-  try {
-    return !statSync(sessionBusSocket()).isSocket()
-  } catch {
-    return true
-  }
-}
-
-/** `isAntigravityFileStorageHost` and `isAntigravityContainerOrWslHost` together, read without
- *  blocking: where agy keeps its login in its token file on Linux. */
+/** Detect the same file-backed login as agy, including Linux containers and WSL. */
 export async function antigravityUsesFileStoreAsync(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
@@ -92,7 +79,7 @@ export const antigravityStoreFollowsKeychainLock = (
   SSH_ENV_KEYS.some((name) => Boolean(env[name])) &&
   !forcesAntigravityFileStore(env, platform)
 
-/** `isAntigravityFileStorageHost` without blocking, plus the macOS keychain's lock state. */
+/** Mirrors agy’s platform, keychain lock and Linux session bus checks. */
 export async function isAntigravityFileStorageHostAsync(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
@@ -109,35 +96,11 @@ export async function isAntigravityFileStorageHostAsync(
   )
 }
 
-/** Not for a host where `antigravityStoreFollowsKeychainLock`. */
-export function isAntigravityFileStorageHost(
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  return (
-    forcesAntigravityFileStore(env, platform) ||
-    (platform === 'linux' && lacksAntigravitySessionBus(env))
-  )
-}
-
 const DOCKER_MARKER = '/.dockerenv'
 const CONTAINER_OR_WSL_MARKERS = [
   ['/proc/1/cgroup', /docker|containerd|kubepods/],
   ['/proc/sys/kernel/osrelease', /microsoft|wsl/i]
 ] as const
-
-export function isAntigravityContainerOrWslHost(): boolean {
-  return (
-    existsSync(DOCKER_MARKER) ||
-    CONTAINER_OR_WSL_MARKERS.some(([path, pattern]) => {
-      try {
-        return pattern.test(readFileSync(path, 'utf8'))
-      } catch {
-        return false
-      }
-    })
-  )
-}
 
 async function readPrivatePosixCredentialFile(path: string): Promise<string | null> {
   let handle: FileHandle | undefined

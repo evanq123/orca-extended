@@ -1,3 +1,4 @@
+import { PLUGIN_USAGE_HANDLERS } from './plugin-host-usage'
 import { z } from 'zod'
 import {
   isPluginHostMethodName,
@@ -272,6 +273,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
     return { status: saved ? ('saved' as const) : ('cancelled' as const) }
   }),
   ...PLUGIN_PANEL_BRIDGE_HANDLERS,
+  ...PLUGIN_USAGE_HANDLERS,
   ...PLUGIN_STATUS_BAR_HANDLERS,
   ...PLUGIN_WORKSPACE_ACTION_HANDLERS,
   ...PLUGIN_PROJECT_VISIBILITY_HANDLERS,

@@ -4,7 +4,7 @@ import { scrubAntigravityAcpEnvironment } from '../acp/antigravity-acp-environme
 // agy's own sign-in selectors: ADC mode, a saved account, or an LLM gateway with its own key. Any
 // of them could take a key chat off its key, onto a mode that reads agy's shared saved login.
 const AGY_SIGN_IN_SELECTOR =
-  /^(?:GEMINI_DIR|JETSKI_OAUTH_TOKEN|AGY_CLI_FORCE_FILE_TOKEN_STORAGE|AGY_CLI_TOKEN_SEEDED|AGY_UNIFIED_LOGIN|ANTIGRAVITY_APP_DATA_DIR|AGY_ADC_AUTH|AGY_ACCOUNT|AGY_LLM_GATEWAY_.*)$/
+  /^(?:GEMINI_DIR|JETSKI_OAUTH_TOKEN|AGY_CLI_TOKEN_SEEDED|ANTIGRAVITY_APP_DATA_DIR|AGY_ADC_AUTH|AGY_ACCOUNT|AGY_LLM_GATEWAY_.*)$/
 
 export function isAgySignInSelector(
   key: string,
@@ -25,6 +25,10 @@ export function scrubAgyOrcaHomeEnvironment(
     const normalized = platform === 'win32' ? key.toUpperCase() : key
     return (
       isAgySignInSelector(key, platform) ||
+      // Google logins must read the same store and slot as the host's native account service.
+      ((auth?.method === 'gemini-api-key' || auth?.method === 'agent-platform') &&
+        (normalized === 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE' ||
+          normalized === 'AGY_UNIFIED_LOGIN')) ||
       (platform === 'win32' && normalized === 'AGY_CLI_DISABLE_AUTO_UPDATE' && key !== normalized)
     )
   })

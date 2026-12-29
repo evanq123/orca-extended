@@ -1,5 +1,3 @@
-import { AntigravityHostMenu } from './AntigravityHostMenu'
-import type { BudgetView } from '#shared/agent-usage/gemini-budget'
 import React, { useCallback, useState } from 'react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -34,6 +32,7 @@ import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
+import { useAntigravitySavedAccounts } from '@/components/provider-accounts/use-antigravity-chat-auth'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountUsageGauge } from './AccountUsageGauge'
@@ -45,7 +44,6 @@ import { appStoreActions } from '@/store/actions'
 const noop = (): void => {}
 
 type AntigravitySwitcherProps = {
-  budget?: BudgetView
   antigravity: ProviderRateLimits
   ownerUsage: OwnerUsageRateLimits
   asSubmenu?: boolean
@@ -112,7 +110,8 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
 export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.JSX.Element {
   const t = useTranslate()
   const owner = props.ownerUsage.owner
-  if (!owner) {
+  const support = useAntigravitySavedAccounts(owner?.target ?? null)
+  if (!owner || support !== 'supported') {
     return (
       <ProviderDetailsMenu
         provider={props.antigravity}
@@ -126,14 +125,6 @@ export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.
     )
   }
   const runtimeTarget = resolveAntigravityTarget(owner, props.ownerUsage)
-  if (
-    owner.target.kind === 'local' &&
-    runtimeTarget.runtime === 'host' &&
-    !isWebClientLocation() &&
-    !props.antigravity.usageMetadata?.unverifiableOwner
-  ) {
-    return <AntigravityHostMenu {...props} />
-  }
   const targetKey = `${runtimeTarget.runtime}:${runtimeTarget.wslDistro ?? ''}`
   return (
     <AntigravitySwitcherForOwner
@@ -161,6 +152,7 @@ function AntigravitySwitcherForOwner({
   const [isSwitching, setIsSwitching] = useState(false)
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const openSettingsPage = appStoreActions.openSettingsPage
+  const fetchInactiveAntigravityAccountUsage = appStoreActions.fetchInactiveAntigravityAccountUsage
 
   const targetRuntime = runtimeTarget.runtime
   const darwinUsageMenu = isLocalDarwinDesktopHost(owner, runtimeTarget)
@@ -189,6 +181,21 @@ function AntigravitySwitcherForOwner({
     open ? streamActiveId : null,
     () => void refresh({ fresh: true, quiet: true }),
     darwinUsageMenu && !open
+  )
+
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean): void => {
+      setOpen(nextOpen)
+      if (
+        nextOpen &&
+        owner.target.kind === 'local' &&
+        targetRuntime === 'host' &&
+        !darwinUsageMenu
+      ) {
+        void fetchInactiveAntigravityAccountUsage()
+      }
+    },
+    [darwinUsageMenu, fetchInactiveAntigravityAccountUsage, owner.target.kind, targetRuntime]
   )
 
   const openAccountSettings = useCallback((): void => {
@@ -374,7 +381,7 @@ function AntigravitySwitcherForOwner({
         ) : undefined
       }
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={handleOpenChange}
     >
       {rows.length > 0 ? (
         <AccountSwitchSection

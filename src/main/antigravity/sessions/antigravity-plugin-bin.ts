@@ -5,7 +5,10 @@ import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { ANTIGRAVITY_AGY_CHAT_HOME_FOLDER } from '../orca-home/antigravity-agy-orca-home'
+import {
+  ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,
+  ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER
+} from '../orca-home/antigravity-agy-orca-home'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../chat/antigravity-chat-home'
 import { linkAntigravityFolder } from '../chat/antigravity-chat-user-skills'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -50,7 +53,7 @@ export async function isCanonicalPluginBinAliasedInSlot(
       join(resolvedDataDir, ORCA_FALLBACK_PLUGIN_BIN_DIR),
       join(
         resolvedDataDir,
-        'antigravity-agy-chat',
+        ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER,
         ANTIGRAVITY_ACP_HOME,
         ANTIGRAVITY_PLUGIN_BIN_DIR
       ),

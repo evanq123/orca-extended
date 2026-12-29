@@ -9,6 +9,7 @@ import { isAbsolute, posix, win32 } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   antigravityStoreFollowsKeychainLock,
+  antigravityUsesFileStoreAsync,
   forcesAntigravityFileStore
 } from './native-file-credentials'
 import { envValue } from '../chat/antigravity-chat-credential'
@@ -147,7 +148,7 @@ export async function agyLaunchIsForeign(
     platform = process.platform,
     hostEnv = process.env,
     hostHome = () => getAppEnvironment().getPath('home'),
-    usesFileStore = async (targetEnv) => forcesAntigravityFileStore(targetEnv, platform),
+    usesFileStore = (targetEnv) => antigravityUsesFileStoreAsync(targetEnv, platform),
     realpath = realpathAsync
   }: HostCredentialAuthority = {}
 ): Promise<boolean> {

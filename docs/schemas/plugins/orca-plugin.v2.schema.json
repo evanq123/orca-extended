@@ -1712,6 +1712,8 @@
             "workspace:create",
             "automation:read",
             "automation:write",
+            "usage:publish",
+            "usage:read",
             "history:read"
           ],
           "description": "Capability granted on user consent.",
@@ -1731,6 +1733,8 @@
             "workspace:create": "1.4.259",
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
+            "usage:publish": "1.4.326",
+            "usage:read": "1.4.326",
             "history:read": "1.4.259"
           }
         }

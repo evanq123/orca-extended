@@ -1,44 +1,57 @@
+import { createHash } from 'node:crypto'
 import type { SessionUpdate, Usage } from '../generated/acp-protocol.generated'
-import { GeminiTurnMeter } from './gemini-estimate'
+import { trackingRevision, observeUsage } from '../../agent-usage/plugin-budgets'
 
-type Observer = (id: string, at: number, estimateUsd?: number) => void
-let observer: Observer | undefined
-let revision = 0
-export function setActivityObserver(next?: Observer) {
-  observer = next
-  revision++
-}
 export function observeApiChat(
   sessionId: string,
   model: () => string | undefined = () => undefined
 ) {
-  const start = revision
-  let meter: GeminiTurnMeter | undefined
+  let meter:
+    | { id: string; revision: number; chars: number; steps: { used: number; chars: number }[] }
+    | undefined
   function record(id: string, at: number, usage?: Usage | null) {
-    if (start !== revision || !observer) {
+    const turn = meter
+    meter = undefined
+    if (!turn || turn.id !== id || turn.revision !== trackingRevision('gemini')) {
       return
     }
-    const turn = meter?.id === id ? meter : new GeminiTurnMeter(id)
-    meter = undefined
-    observer(JSON.stringify([sessionId, id]), at, turn.estimate(model() ?? '', usage))
+    observeUsage('gemini', {
+      id: createHash('sha256')
+        .update(JSON.stringify([sessionId, id]))
+        .digest('hex'),
+      at,
+      model: (model() ?? '').slice(0, 512),
+      inputTokens: usage?.inputTokens,
+      outputTokens: usage?.outputTokens,
+      cachedReadTokens: usage?.cachedReadTokens ?? undefined,
+      thoughtTokens: usage?.thoughtTokens ?? undefined,
+      totalTokens: usage?.totalTokens,
+      steps: turn.chars || turn.steps.length > 128 ? undefined : turn.steps
+    })
   }
   record.update = (id: string, update: SessionUpdate) => {
-    if (start !== revision || !observer) {
+    const revision = trackingRevision('gemini')
+    if (revision === undefined) {
+      meter = undefined
       return
     }
     if (meter?.id !== id) {
-      meter = new GeminiTurnMeter(id)
+      meter = { id, revision, chars: 0, steps: [] }
     }
-    meter.observe(update, update.sessionUpdate === 'usage_update' ? (model() ?? '') : '')
+    if (
+      (update.sessionUpdate === 'agent_message_chunk' ||
+        update.sessionUpdate === 'agent_thought_chunk') &&
+      update.content.type === 'text'
+    ) {
+      meter.chars += update.content.text.length
+    } else if (
+      update.sessionUpdate === 'usage_update' &&
+      meter.chars > 0 &&
+      meter.steps.length <= 128
+    ) {
+      meter.steps.push({ used: update.used, chars: meter.chars })
+      meter.chars = 0
+    }
   }
   return record
-}
-export function invalidateActivitySource() {
-  revision++
-  observer = undefined
-  onInvalidated?.()
-}
-let onInvalidated: (() => void) | undefined
-export function onActivitySourceChange(listener: () => void) {
-  onInvalidated = listener
 }

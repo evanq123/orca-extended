@@ -18,6 +18,7 @@ import * as launch from './native-account-launch-restore'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
 import * as commit from '../credentials/native-account-selection-commit'
 
+export type { AntigravityLaunchRestore } from './native-account-launch-restore'
 export type AntigravityCredentialBackend = commit.AntigravityCredentialBackend
 
 export class AntigravityAccountService {
