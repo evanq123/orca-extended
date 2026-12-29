@@ -28820,7 +28820,10 @@
       "googleVerificationHelp": "Google verification help",
       "copyVerificationLink": "Copy link",
       "verificationLinkMeta": "{{host}} · Verification links expire after a few minutes.",
-      "dismissVerification": "Dismiss"
+      "dismissVerification": "Dismiss",
+      "descriptionWindows": "Chats and agy share Google accounts. Switching changes the host’s default agy login. Chats can also use a Gemini API key or gcloud.",
+      "description": "Chats and agy share Google accounts. Chats can also use a Gemini API key or gcloud.",
+      "terminalDescription": "Uses agy's own saved accounts. Switching applies to new agy sessions."
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

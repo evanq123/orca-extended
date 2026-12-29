@@ -3479,6 +3479,12 @@
       "textMatchCount_other": "{{count}} text matches"
     }
   },
+  "fork": {
+    "plugins": {
+      "publishBudget": "Run in the background and display provider budget reports in the desktop usage menu",
+      "readActivity": "Read local API activity while tracking is enabled, including model names, times, token counts and response lengths"
+    }
+  },
   "gitGraph": {
     "moreRefs_one": "{{count}} more branch or tag",
     "moreRefs_other": "{{count}} more branches and tags"

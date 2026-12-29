@@ -13,18 +13,19 @@ export function useProviderBudgets(enabled: boolean) {
     if (!enabled || !window.api?.rateLimits?.getProviderBudgets) {
       return
     }
-    let version = 0
+    const requestState = { version: 0 }
     const refresh = () => {
-      const requested = ++version
+      requestState.version += 1
+      const requested = requestState.version
       void window.api.rateLimits
         .getProviderBudgets?.()
         .then((values) => {
-          if (requested === version) {
+          if (requested === requestState.version) {
             setReports(values)
           }
         })
         .catch(() => {
-          if (requested === version) {
+          if (requested === requestState.version) {
             setReports([])
           }
         })
@@ -32,7 +33,7 @@ export function useProviderBudgets(enabled: boolean) {
     const unsubscribe = window.api.rateLimits.onProviderBudgetsChanged?.(refresh)
     refresh()
     return () => {
-      version++
+      requestState.version += 1
       unsubscribe?.()
       setReports([])
     }

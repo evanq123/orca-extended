@@ -184,6 +184,12 @@ it.skipIf(process.platform === 'win32')(
     native = false
     await expect(launch()).rejects.toMatchObject({ code: 'capability_unsupported' })
     native = true
+    vi.stubEnv('ORCA_EXTERNAL_CATALOG_AGENTS', 'qwen-code')
+    await expect(launch()).rejects.toMatchObject({ code: 'capability_unsupported' })
+    await expect(
+      resolveUnlaunchedIntent({ ...request, sessionOptions: undefined }, runtime, null)
+    ).resolves.toMatchObject({ decidedMode: { mode: 'terminal' } })
+    vi.stubEnv('ORCA_EXTERNAL_CATALOG_AGENTS', 'dsh,opencode2')
     const { intent } = await launch()
     expect(() =>
       assertTerminalLaunchAdmissible(JSON.parse(JSON.stringify(intent)), 'terminal')

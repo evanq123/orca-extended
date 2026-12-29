@@ -43,10 +43,15 @@ async function probeWrapper(
   }
   // Only remove known TUI arguments. Probing a launcher without its subcommand can name another program.
   const prefix = plan.prefixArgs
-  const subcommand = agent === 'dsh' ? 'dsh' : 'opencode'
-  const dispatch = prefix[0] === subcommand ? [subcommand] : []
-  const trailing = prefix.slice(dispatch.length).join(' ')
-  if (!(agent === 'dsh' ? ['', '.', 'tui', 'tui .'] : ['', '--standalone']).includes(trailing)) {
+  const commands = agent === 'dsh' ? ['dsh'] : ['opencode', 'opencode2']
+  const dispatch = commands.includes(prefix[0]) ? prefix.slice(0, 1) : []
+  const trailing = prefix.slice(dispatch.length)
+  const allowed = agent === 'dsh' ? [[], ['.'], ['tui'], ['tui', '.']] : [[], ['--standalone']]
+  if (
+    !allowed.some(
+      (args) => args.length === trailing.length && args.every((arg, i) => arg === trailing[i])
+    )
+  ) {
     return undefined
   }
   const env = { ...process.env, ...resolveTuiAgentLaunchEnv(agent, settings, process.platform) }

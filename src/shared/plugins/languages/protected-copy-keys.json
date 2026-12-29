@@ -2059,6 +2059,8 @@
     "fileExplorer.trashFailed.description",
     "fileExplorer.trashFailed.titleRecycleBin",
     "fileExplorer.trashFailed.titleTrash",
+    "fork.plugins.publishBudget",
+    "fork.plugins.readActivity",
     "gpuFallback.recoveredLaunch.detail",
     "gpuFallback.recoveredLaunch.keepSafeButton",
     "gpuFallback.recoveredLaunch.message",

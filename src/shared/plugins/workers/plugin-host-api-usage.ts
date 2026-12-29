@@ -2,10 +2,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
-const provider = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
-const count = z.number().int().nonnegative()
-const amount = z.number().nonnegative().max(1e12)
-const time = count.max(8640000000000000)
+const provider = lazyZodSchema(() => z.string().regex(/^[a-z][a-z0-9-]{0,47}$/))
+const count = lazyZodSchema(() => z.number().int().nonnegative())
+const amount = lazyZodSchema(() => z.number().nonnegative().max(1e12))
+const time = lazyZodSchema(() => count.max(8640000000000000))
 const snapshot = lazyZodSchema(() =>
   z.strictObject({
     provider,

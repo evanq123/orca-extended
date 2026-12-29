@@ -57,22 +57,34 @@ export async function preflightWorkerLaunchMode(
     }),
     args.chat
   )
-  const launch = args.resolvedLaunch.launch
-  if (
-    mode.mode === 'terminal' &&
-    !args.reopensTerminal &&
-    !args.params.inheritedLaunchPreferences
-  ) {
-    launch.preferences = await admitTerminalWrapper(args.runtime, args.agent, launch.preferences, {
-      repo: args.creationTarget?.repoSelector,
-      worktree: args.resolvedWorktree ? `id:${args.resolvedWorktree.id}` : undefined
-    })
+  const launch = { ...args.resolvedLaunch.launch }
+  if (mode.mode === 'terminal' && !args.reopensTerminal) {
+    try {
+      launch.preferences = await admitTerminalWrapper(
+        args.runtime,
+        args.agent,
+        launch.preferences,
+        {
+          repo: args.creationTarget?.repoSelector,
+          worktree: args.resolvedWorktree ? `id:${args.resolvedWorktree.id}` : undefined
+        }
+      )
+    } catch (error) {
+      // An unsupported inherited choice is dropped with a warning when settling the launch.
+      if (
+        !args.params.inheritedLaunchPreferences ||
+        !(error instanceof OrchestrationError) ||
+        error.code !== 'capability_unsupported'
+      ) {
+        throw error
+      }
+    }
   }
   const settled = settleWorkerLaunchPreferencesForMode(
     args.agent,
     args.reopensTerminal ? 'terminal' : mode.mode,
     args.params.inheritedLaunchPreferences,
-    args.resolvedLaunch.launch,
+    launch,
     args.resolvedLaunch.warning
   )
   await assertExternalFastMode(

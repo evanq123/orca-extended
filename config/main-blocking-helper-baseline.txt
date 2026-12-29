@@ -54,8 +54,6 @@
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
-2 src/main/antigravity/credentials/native-credential-backend.ts
-1 src/main/antigravity/credentials/native-file-credentials.ts
 6 src/main/antigravity/hooks/hook-service.ts
 6 src/main/artifacts/artifact-cloud-auth-context.ts
 7 src/main/artifacts/artifact-cloud-service.ts
