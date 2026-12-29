@@ -15,9 +15,6 @@ export const ANTIGRAVITY_SIGNED_OUT_REASON =
 
 export const ANTIGRAVITY_CANCELLED_REASON = 'Antigravity usage refresh was cancelled.'
 
-const LOCKED_KEYRING_REASON =
-  'Antigravity usage is not available while the system keyring is locked. Unlock it, then refresh usage.'
-
 export type AntigravityCredentialPresenceCheck = (options: {
   homePath: string
   env: NodeJS.ProcessEnv
@@ -117,10 +114,6 @@ export function antigravityUsageCancelled(now: number): ProviderRateLimits {
   return antigravityUsageUnavailable(ANTIGRAVITY_CANCELLED_REASON, 'usage-unavailable', now)
 }
 
-export function antigravityKeyringLocked(now: number): ProviderRateLimits {
-  return antigravityUsageUnavailable(LOCKED_KEYRING_REASON, 'keychain-unavailable', now)
-}
-
 export function antigravityUsageTimedOut(now: number): ProviderRateLimits {
   return antigravityUsageFailed(
     'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
@@ -151,23 +144,4 @@ export function antigravityUsageSignInHold(retryAtMs: number, now: number): Prov
       retryAtMs
     }
   }
-}
-
-// Compatibility only. A WSL login belongs exclusively to the CLI.
-export async function checkWslAntigravityUsageCredentials(options: {
-  distro: string
-  wslLabel: string
-  runWsl: WslAntigravityRunner
-  onSlot?: (slot: AntigravityCredentialSlot) => void
-  signal?: AbortSignal
-  now: () => number
-}): Promise<ProviderRateLimits | null> {
-  return options.signal?.aborted ? antigravityUsageCancelled(options.now()) : null
-}
-
-// A preflight must never read login storage. Only agy evaluates the active credential.
-export async function checkHostAntigravityUsageCredentials(
-  options: Parameters<AntigravityCredentialPresenceCheck>[0] & { now: () => number }
-): Promise<ProviderRateLimits | null> {
-  return options.signal?.aborted ? antigravityUsageCancelled(options.now()) : null
 }

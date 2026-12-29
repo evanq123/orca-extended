@@ -206,12 +206,6 @@ export const agyAdminSettingsUsesGateway = async (
 export const agySettingsUseNonGoogleAuth = async (homePath: string): Promise<boolean> =>
   (await readCachedAuthFile(agyUserSettingsPath(homePath))).summary.nonGoogleSettings
 
-/** Classifies raw settings.json bytes so callers can classify and copy the exact same snapshot. */
-export function classifyAgySettingsBytes(bytes: Buffer): 'google' | 'nonGoogle' | 'unusable' {
-  const summary = parseAuthSummaryBuffer(bytes)
-  return summary.unusable ? 'unusable' : summary.nonGoogleSettings ? 'nonGoogle' : 'google'
-}
-
 export const agyUserConfigUsesGateway = async (homePath: string): Promise<boolean> =>
   isGatewaySummaryActive((await readCachedAuthFile(agyUserConfigPath(homePath))).summary)
 

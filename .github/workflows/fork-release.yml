@@ -87,6 +87,7 @@ jobs:
           pnpm run typecheck
           pnpm run verify:rpc-params-catalog
           pnpm run verify:bundled-skill-guides
+          pnpm run check:unused-export-ratchet
       - name: Check dated release manifests and installer selection
         run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
       - name: Check worker launch preferences and CLI recovery
@@ -109,6 +110,17 @@ jobs:
           src/main/antigravity/credentials/agy-launch-credential-authority.test.ts
           src/main/antigravity/orca-home/antigravity-cli-settings.test.ts
           src/main/antigravity/orca-home/antigravity-agy-orca-home-launch-env.test.ts
+          --maxWorkers=2
+      - name: Check CLI-owned credentials and inactive account isolation
+        run: >-
+          pnpm test
+          src/main/antigravity/credentials/native-windows-launch-restore.test.ts
+          src/main/antigravity/credentials/native-linux-file-fallback.test.ts
+          src/main/antigravity/credentials/native-file-credential-recovery.test.ts
+          src/main/antigravity/login/agy-credential-presence.test.ts
+          src/main/antigravity/login/agy-stranded-login.test.ts
+          src/main/antigravity/orca-home/antigravity-agy-orca-home.test.ts
+          src/main/rate-limits/service/service-inactive-antigravity-accounts.test.ts
           --maxWorkers=2
       - name: Check certificate policy and request isolation
         run: pnpm test src/main/browser/certificate-trust src/main/browser/sessions/requests/browser-session-request-gate.test.ts src/shared/browser/navigation/browser-url-internal-hosts.test.ts --maxWorkers=2

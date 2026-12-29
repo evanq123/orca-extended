@@ -101,7 +101,6 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/shell-environment/windows-desktop-shell-path-startup.ts',
   '/src/main/startup/windows-install-permissions/windows-install-dir-acl-recovery.ts',
   '/src/main/startup/serve-launch/serve-options.ts',
-  '/src/main/updater/windows-bridge-onehop/config.ts',
   '/src/main/startup/wsl-startup/wsl-cli-reconciliation-startup-barrier.ts',
   '/src/main/host/serve-keychain-guard.ts',
   '/src/main/window/clipboard/clipboard-remote-file-copy.ts',

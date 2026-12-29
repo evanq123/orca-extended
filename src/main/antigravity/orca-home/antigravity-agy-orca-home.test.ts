@@ -12,11 +12,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 
-// The test homes have no selected OS account to restore.
-vi.mock('../accounts/native-account-launch', () => ({
-  restoreSelectedAntigravityAccount: async () => undefined
-}))
-
 // By default no key is saved in Orca's store.
 const hasSavedKey = vi.hoisted(() => vi.fn(async () => false))
 vi.mock('../chat/antigravity-chat-api-key-store', () => ({ hasAntigravityChatApiKey: hasSavedKey }))
@@ -35,7 +30,7 @@ function folder(): string {
 }
 
 it.skipIf(process.platform === 'win32')(
-  'replaces a destination symlink and never traverses a symlinked config directory outside Orca home',
+  'refuses isolated OAuth and never traverses linked config or cache directories',
   async () => {
     const home = folder()
     const user = folder()
@@ -49,15 +44,17 @@ it.skipIf(process.platform === 'win32')(
     const dest = join(home, 'config', 'config.json')
     symlinkSync(outside, dest)
 
-    await antigravityAgyOrcaAccount.prepare!(
-      { GEMINI_HOME: home, HOME: user },
-      { method: 'oauth-personal' }
-    )
-    expect(lstatSync(dest).isSymbolicLink()).toBe(false)
-    expect(readFileSync(dest, 'utf8')).toBe(gateway)
+    await expect(
+      antigravityAgyOrcaAccount.prepare!(
+        { GEMINI_HOME: home, HOME: user },
+        { method: 'oauth-personal' }
+      )
+    ).rejects.toThrow('isolated session cannot be opened safely')
+    expect(lstatSync(dest).isSymbolicLink()).toBe(true)
+    expect(readFileSync(dest, 'utf8')).toBe('{"outside":true}')
     expect(readFileSync(outside, 'utf8')).toBe('{"outside":true}')
 
-    // A symlinked <orca-home>/config -> ~/.gemini/config must be unlinked, never deleting ~/.gemini/config/config.json.
+    // A symlinked <orca-home>/config -> ~/.gemini/config must be unlinked, preserving ~/.gemini/config/config.json.
     rmSync(join(home, 'config'), { recursive: true, force: true })
     symlinkSync(join(user, '.gemini', 'config'), join(home, 'config'), 'junction')
     await antigravityAgyOrcaAccount.prepare!(
@@ -72,11 +69,13 @@ it.skipIf(process.platform === 'win32')(
     const outsideState = join(outsideCache, 'acp-auth-state.json')
     writeFileSync(outsideState, '{"methodId":"gemini-api-key"}')
     symlinkSync(outsideCache, join(home, 'antigravity-acp', 'cache'), 'junction')
-    await antigravityAgyOrcaAccount.prepare!(
-      { GEMINI_HOME: home, HOME: user },
-      { method: 'oauth-personal' }
-    )
-    expect(existsSync(outsideState)).toBe(true)
+    await expect(
+      antigravityAgyOrcaAccount.prepare!(
+        { GEMINI_HOME: home, HOME: user },
+        { method: 'oauth-personal' }
+      )
+    ).rejects.toThrow('isolated session cannot be opened safely')
+    expect(readFileSync(outsideState, 'utf8')).toBe('{"methodId":"gemini-api-key"}')
   }
 )
 
@@ -90,7 +89,7 @@ it('fails closed when ~/.gemini/antigravity-cli/settings.json is malformed under
       { GEMINI_HOME: home, HOME: user },
       { method: 'oauth-personal' }
     )
-  ).rejects.toThrow('could not be read')
+  ).rejects.toThrow('isolated session cannot be opened safely')
   await expect(
     antigravityAgyOrcaAccount.prepare!(
       { GEMINI_HOME: home, HOME: user },

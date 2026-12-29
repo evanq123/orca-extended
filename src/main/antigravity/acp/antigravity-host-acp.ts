@@ -32,11 +32,10 @@ import {
   antigravityHostAcpInvocationKey,
   clearAntigravityHostAcpVersions,
   readyAntigravityHostAcpVersion,
-  setActiveAntigravityHostAcpInvocation,
   setLatestAntigravityHostAcpCheck
 } from './antigravity-host-acp-version'
 
-export { readyAntigravityHostAcpVersion, setActiveAntigravityHostAcpInvocation }
+export { readyAntigravityHostAcpVersion }
 
 // Verified support for process-per-session and native login status.
 export const ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION = '1.6.2'

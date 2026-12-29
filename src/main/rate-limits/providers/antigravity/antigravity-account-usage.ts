@@ -11,12 +11,6 @@ import {
   type AntigravityUsageRecordResult,
   type AntigravityUsageSnapshot
 } from '../../../antigravity/accounts/native-account-usage-reading'
-import {
-  readInactiveAntigravityAccounts,
-  recordInactiveAntigravityUsageReadings,
-  type InactiveAntigravityCandidatesSnapshot,
-  type InactiveAntigravityUsageRecordInput
-} from '../../../antigravity/accounts/native-account-inactive-usage'
 import type { AntigravityAccountService } from '../../../antigravity/accounts/native-account-service'
 
 export type AntigravityRecorderSnapshot = AntigravityUsageSnapshot & {
@@ -42,14 +36,6 @@ export type AntigravityAccountUsageRecorder = {
     accountId: string,
     limits: ProviderRateLimits
   ): Promise<AntigravityAccountUsage[]>
-  readInactiveCandidates?(
-    target: RateLimitRuntimeTarget,
-    signal?: AbortSignal
-  ): Promise<InactiveAntigravityCandidatesSnapshot>
-  recordInactiveReadings?(
-    target: RateLimitRuntimeTarget,
-    inputs: readonly InactiveAntigravityUsageRecordInput[]
-  ): Promise<AntigravityAccountUsage[] | null>
 }
 
 export function createAntigravityAccountUsageRecorderForService(
@@ -74,18 +60,7 @@ export function createAntigravityAccountUsageRecorderForService(
       (await service.runPromptFreeUsageOp(
         (deps) => seedAntigravityCachedUsage(deps, target, accountId, limits),
         'skip'
-      )) ?? [],
-    readInactiveCandidates: async (target, signal) =>
-      (await service.runPromptFreeUsageOp(
-        (deps) => readInactiveAntigravityAccounts(deps, target, signal),
-        'parallel',
-        signal
-      )) ?? { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] },
-    recordInactiveReadings: async (target, inputs) =>
-      (await service.runPromptFreeUsageOp(
-        (deps) => recordInactiveAntigravityUsageReadings(deps, target, inputs),
-        'skip'
-      )) ?? null
+      )) ?? []
   }
 }
 

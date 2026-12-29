@@ -8,7 +8,6 @@ import { AntigravityUsageAccounts } from './antigravity-usage-accounts'
 import { AntigravityUsageCycle } from './antigravity-usage-cycle'
 import type { FailureBackoff } from './failure-backoff'
 import type { FetchCycles } from './fetch-cycles'
-import { InactiveAntigravityUsage } from './inactive-antigravity-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import type { UsageReadingHistory } from './usage-reading-history'
 
@@ -16,7 +15,6 @@ import type { UsageReadingHistory } from './usage-reading-history'
 export class AntigravityUsage {
   readonly lane: AntigravityFetchLane
   readonly accounts: AntigravityUsageAccounts
-  readonly inactive: InactiveAntigravityUsage
   readonly targetUsage: AntigravityTargetUsage
   readonly billing: AntigravityChatBilling
 
@@ -36,7 +34,6 @@ export class AntigravityUsage {
     this.lane = new AntigravityFetchLane({
       ...deps,
       target: () => this.accounts.target,
-      inactivePass: () => this.inactive.pass,
       runCycle: (signal, options) => cycle.run(signal, options),
       onSettled: deps.onLaneSettled
     })
@@ -48,20 +45,17 @@ export class AntigravityUsage {
     })
     const { accounts } = this
     const cycle = new AntigravityUsageCycle({ ...deps, lane, accounts })
-    this.inactive = new InactiveAntigravityUsage({ ...deps, lane, accounts })
     this.targetUsage = new AntigravityTargetUsage({ ...deps, lane, accounts })
     this.billing = new AntigravityChatBilling(deps.gate, deps.readings, deps.push)
   }
 
   abortFetch(): void {
     this.lane.abort()
-    this.inactive.dropQueued()
   }
 
   stop(): void {
     this.abortFetch()
     this.targetUsage.abortAll()
-    this.inactive.forget()
   }
 
   /** Antigravity usage was turned off. */

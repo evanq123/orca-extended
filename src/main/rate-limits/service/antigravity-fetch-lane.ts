@@ -12,8 +12,6 @@ import type { ProviderUsageGate } from './provider-usage-gate'
 /** Antigravity's own read queue, so slow `agy` CLI probes never delay the other providers. */
 export class AntigravityFetchLane {
   isFetching = false
-  /** False while a queued read still waits for the inactive-account pass to end. */
-  isCycleRunning = false
   queued: AntigravityQueuedFetch | null = null
   startedAt = 0
   inFlightAborted = false
@@ -26,7 +24,6 @@ export class AntigravityFetchLane {
       readings: ActiveReadings
       isStopped: () => boolean
       target: () => LocalAccountRuntimeTarget
-      inactivePass: () => Promise<void> | null
       runCycle: (signal: AbortSignal, options: AntigravityQueuedFetch) => Promise<void>
       onSettled: () => void
     }
@@ -105,11 +102,6 @@ export class AntigravityFetchLane {
     const { isStopped, target, runCycle, onSettled } = this.deps
     this.isFetching = true
     try {
-      const inactivePass = this.deps.inactivePass()
-      if (inactivePass) {
-        await inactivePass.catch(() => {})
-      }
-      this.isCycleRunning = true
       let next: AntigravityQueuedFetch | null = first
       while (next && !isStopped()) {
         this.inFlightAborted = false
@@ -125,7 +117,6 @@ export class AntigravityFetchLane {
         this.queued = null
       }
     } finally {
-      this.isCycleRunning = false
       this.isFetching = false
       this.inFlightAborted = false
       // A request queued after stop() or before a throw would otherwise strand its waiters.

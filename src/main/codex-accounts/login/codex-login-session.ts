@@ -21,13 +21,7 @@ import {
   buildWslCodexLoginArgs,
   WSL_CODEX_AVAILABILITY_TIMEOUT_MS
 } from '../../codex-cli/wsl-codex-command'
-import type {
-  CodexLoginChild,
-  CodexLoginSessionDependencies,
-  LoginCancellation
-} from './codex-login-types'
-
-export type { CodexLoginChild }
+import type { CodexLoginSessionDependencies, LoginCancellation } from './codex-login-types'
 
 // Allow copied-link sign-ins to finish across browsers and password managers.
 const LOGIN_TIMEOUT_MS = 180_000

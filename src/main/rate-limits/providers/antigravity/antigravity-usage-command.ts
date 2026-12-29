@@ -14,8 +14,6 @@ export const ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS: readonly string[] = [
   'json'
 ]
 
-// Keep the old export for callers that previously selected print mode.
-export const ANTIGRAVITY_USAGE_ARGS = ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
 export function antigravityUsageArgsForVersion(_version: string): readonly string[] {
   return ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
 }
@@ -56,13 +54,6 @@ export const ANTIGRAVITY_USAGE_PROXY_PROBE_URLS: readonly string[] = [
 // Use same Antigravity binary name as command detection.
 export function antigravityCommandName(): string {
   return TUI_AGENT_CONFIG.antigravity.detectCmd
-}
-
-// Windows uses Credential Manager; macOS agy can still read Keychain with no account identity in usage output (#68348).
-export function supportsInactiveAntigravityUsageOnPlatform(
-  _platform: NodeJS.Platform = process.platform
-): boolean {
-  return false
 }
 
 export function parseAntigravityVersionOutput(run: {

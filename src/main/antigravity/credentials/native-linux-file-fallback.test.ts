@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agyCredentialPresence } from '../login/agy-credential-presence'
+import { settledLinuxFallbackPresence } from './native-linux-file-fallback'
 import { credential } from '../accounts/native-account-test-fixtures'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
 import * as fileCredentials from './native-file-credentials'
@@ -24,12 +24,7 @@ function interruptSwitch(name: string, held: string): void {
   writeFileSync(join(stageDir, `${name}.deadbeef00000001.tmp`), credential('next'), { mode: 0o600 })
 }
 
-const presence = () =>
-  agyCredentialPresence(home, {
-    env: {},
-    trustKeyringFallbackMarker: false,
-    requireConfirmedCredentials: true
-  })
+const presence = async () => (await settledLinuxFallbackPresence(home, 'legacy', {})).status
 const readContents = async () =>
   (await createAntigravityHostCredentialBackend(home).read())?.contents
 

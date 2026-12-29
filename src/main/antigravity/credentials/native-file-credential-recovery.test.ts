@@ -17,7 +17,7 @@ import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agyCredentialPresence } from '../login/agy-credential-presence'
+import { settledAntigravityTokenFilePresence } from './native-token-file-presence'
 import { agyDiscoveryHomeArgs } from '../acp/agy-discovery-home'
 import { copyAgyLoginIntoOrcaHome } from '../login/agy-login-copy'
 import { credential } from '../accounts/native-account-test-fixtures'
@@ -223,24 +223,20 @@ describe.skipIf(process.platform === 'win32')('POSIX Antigravity token-file cras
       expected
     )
 
-    // 3) Discovery home preparation heals instead of throwing a switching error.
+    // Discovery must leave switch recovery to the CLI.
     const discoveryHome = cloneCrashedHome(snapshotDir)
     const discoveryFolder = mkdtempSync(join(tmpdir(), 'agy-discovery-'))
     dirs.push(discoveryFolder)
+    const staged = readdirSync(discoveryHome.stageDir).sort()
     const args = await agyDiscoveryHomeArgs(discoveryFolder, discoveryHome.geminiDir)
-    const copiedHome = args[args.indexOf('--gemini-dir') + 1]!
-    expect(readFileSync(discoveryHome.tokenPath, 'utf8')).toBe(expected)
-    expect(
-      readFileSync(join(copiedHome, 'antigravity-cli', 'antigravity-oauth-token'), 'utf8')
-    ).toBe(expected)
+    expect(args).toEqual([])
+    expect(readdirSync(discoveryFolder)).toEqual([])
+    expect(existsSync(discoveryHome.tokenPath)).toBe(false)
+    expect(readdirSync(discoveryHome.stageDir).sort()).toEqual(staged)
 
     // 4) Credential presence probe heals instead of staying locked.
     const presenceHome = cloneCrashedHome(snapshotDir)
-    expect(
-      await agyCredentialPresence(presenceHome.userHome, {
-        env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
-      })
-    ).toBe('present')
+    expect(await settledAntigravityTokenFilePresence(presenceHome.tokenPath)).toBe('present')
     expect(readFileSync(presenceHome.tokenPath, 'utf8')).toBe(expected)
 
     // 5) Mismatch restore (restoreHeldAtomic) keeps `.held` + `.tmp` paired until atomic rename restores canonical path.
@@ -322,23 +318,20 @@ describe.skipIf(process.platform === 'win32')('POSIX Antigravity token-file cras
     expect(existsSync(join(chatHome, 'antigravity-acp', 'antigravity-oauth-token'))).toBe(false)
     assertArchivedOffPath(launchHome.stageDir)
 
-    // 3) agyDiscoveryHomeArgs() succeeds without copying or resurrecting `expected`.
+    // Discovery must leave switch recovery to the CLI.
     const discoveryHome = cloneCrashedHome(postCommitSnapshot)
     const discoveryFolder = mkdtempSync(join(tmpdir(), 'agy-post-commit-discovery-'))
     dirs.push(discoveryFolder)
+    const staged = readdirSync(discoveryHome.stageDir).sort()
     const args = await agyDiscoveryHomeArgs(discoveryFolder, discoveryHome.geminiDir)
-    const copiedHome = args[args.indexOf('--gemini-dir') + 1]!
+    expect(args).toEqual([])
+    expect(readdirSync(discoveryFolder)).toEqual([])
     expect(existsSync(discoveryHome.tokenPath)).toBe(false)
-    expect(existsSync(join(copiedHome, 'antigravity-cli', 'antigravity-oauth-token'))).toBe(false)
-    assertArchivedOffPath(discoveryHome.stageDir)
+    expect(readdirSync(discoveryHome.stageDir).sort()).toEqual(staged)
 
-    // 4) agyCredentialPresence() reports 'absent' and never resurrects `expected`.
+    // 4) The legacy token file probe reports 'absent' and never resurrects `expected`.
     const presenceHome = cloneCrashedHome(postCommitSnapshot)
-    expect(
-      await agyCredentialPresence(presenceHome.userHome, {
-        env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
-      })
-    ).toBe('absent')
+    expect(await settledAntigravityTokenFilePresence(presenceHome.tokenPath)).toBe('absent')
     expect(existsSync(presenceHome.tokenPath)).toBe(false)
     assertArchivedOffPath(presenceHome.stageDir)
 

@@ -14,14 +14,9 @@ export type RegisteredUpdaterService = {
 export const deferredMacQuitCancelled = createListenerSet()
 
 let registered: RegisteredUpdaterService | null = null
-let startupUpdateInstallInProgress = false
 
 export function registerUpdaterService(service: RegisteredUpdaterService): void {
   registered = service
-}
-
-export function setStartupUpdateInstallInProgress(active: boolean): void {
-  startupUpdateInstallInProgress = active
 }
 
 export const loadUpdaterService = memoizeSuccessfulLoad(() => import('./updater-service'))
@@ -31,11 +26,11 @@ export function getLoadedUpdateStatus(): UpdateStatus {
 }
 
 export function isQuittingForUpdate(): boolean {
-  return startupUpdateInstallInProgress || (registered?.isQuittingForUpdate() ?? false)
+  return registered?.isQuittingForUpdate() ?? false
 }
 
 export function isNativeUpdateInstallUnderWay(): boolean {
-  return startupUpdateInstallInProgress || (registered?.isNativeUpdateInstallUnderWay() ?? false)
+  return registered?.isNativeUpdateInstallUnderWay() ?? false
 }
 
 export function applyTeamPolicyBeforeQuit(): void {

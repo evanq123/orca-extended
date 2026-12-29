@@ -8,7 +8,7 @@ import {
   FAKE_USER_SID
 } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { hardenedDaclSddl } from '#shared/secure-storage/windows-secure-dacl'
-import { credential, refreshedWithoutIdToken } from '../accounts/native-account-test-fixtures'
+import { credential } from '../accounts/native-account-test-fixtures'
 
 let dir: string | undefined
 
@@ -97,7 +97,7 @@ async function setupWindowsRestoreHarness() {
   }
 }
 
-it('preserves a concurrent standalone Windows sign-in across direct writes and automatic restores', async () => {
+it('preserves a concurrent standalone Windows sign-in across direct writes and CLI-owned launches', async () => {
   const {
     homeDir,
     fakeSecurity,
@@ -145,48 +145,16 @@ it('preserves a concurrent standalone Windows sign-in across direct writes and a
   )
   expect(readNative()).toBe(standaloneC)
 
-  // 3. Automatic Windows restore paths (PTY launch, chat/listing, PTY exit) preserve standalone C.
+  // A stale pane selection must never replace a standalone CLI sign-in.
   const service = await getAntigravityAccountService({ runtime: 'host' })
-  writeNative(a)
-  const accountA = (await service.addCurrentAccount()).activeAccountId!
-  writeNative(b)
-  const accountB = (await service.addCurrentAccount()).activeAccountId!
-  await service.selectAccount(accountB)
-
-  const refreshedA = refreshedWithoutIdToken(4, 'refresh-1')
-  const disposeOld = AGY_HOST_SELECTION.track(accountA)
-
-  // 3a. PTY launch restore.
-  writeNative(refreshedA)
-  injectBeforeCas = standaloneC
-  await expect(prepareAntigravityAccountForLaunch({ command: 'agy.EXE' })).rejects.toThrow(
-    'The native Antigravity credential changed during selection; refresh before retrying.'
-  )
-  expect(readNative()).toBe(standaloneC)
-
-  // 3b. Chat / listing restore.
-  writeNative(refreshedA)
-  injectBeforeCas = standaloneC
-  expect(await restoreSelectedAntigravityAccount({})).toEqual({
-    key: '?',
-    target: accountB,
-    failure: 'The native Antigravity credential changed during selection; refresh before retrying.'
-  })
-  expect(readNative()).toBe(standaloneC)
-
-  // 3c. Old-account PTY exit restore.
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  writeNative(refreshedA)
-  const casBeforeExit = casCalls
-  injectBeforeCas = standaloneC
+  await expect(service.addCurrentAccount()).rejects.toThrow('Sign in with agy')
+  const disposeOld = AGY_HOST_SELECTION.track('old-account')
+  const before = casCalls
+  await prepareAntigravityAccountForLaunch({ command: 'agy.EXE' })
+  await restoreSelectedAntigravityAccount({ USERPROFILE: homeDir })
   disposeOld()
-  await vi.waitFor(() => {
-    expect(casCalls).toBe(casBeforeExit + 1)
-    expect(warn).toHaveBeenCalledWith(
-      "[antigravity] the selected account wasn't put back:",
-      expect.any(Error)
-    )
-  })
+  await service.settled()
+  expect(casCalls).toBe(before)
   expect(readNative()).toBe(standaloneC)
 })
 

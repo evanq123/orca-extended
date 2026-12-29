@@ -334,8 +334,9 @@ export class RateLimitService {
     return this.parts.antigravity.accounts.refreshForChange(...args)
   }
 
-  fetchInactiveAntigravityAccountsOnOpen(force = false): Promise<void> {
-    return this.parts.antigravity.inactive.fetch(force)
+  // Older clients request all accounts on open. Only agy's current login may be queried.
+  fetchInactiveAntigravityAccountsOnOpen(_force = false): Promise<void> {
+    return Promise.resolve()
   }
 
   followAntigravityChatBilling(...args: Args<Antigravity['billing'], 'follow'>) {

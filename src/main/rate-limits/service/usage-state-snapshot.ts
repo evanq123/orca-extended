@@ -23,7 +23,7 @@ export async function readUsageState(parts: {
 }): Promise<AccountStreamUsage> {
   const persisted = await readPersistedCredentialFlags()
   const { readings, publisher, claude, codex, inactiveClaude, inactiveCodex, siblings } = parts
-  const { accounts, billing, inactive } = parts.antigravity
+  const { accounts, billing } = parts.antigravity
   inactiveClaude.prune()
   inactiveCodex.prune()
   return {
@@ -44,7 +44,9 @@ export async function readUsageState(parts: {
       inactiveClaudeAccounts: listInactiveUsage(inactiveClaude.cache, inactiveClaude.fetching),
       inactiveCodexAccounts: listInactiveUsage(inactiveCodex.cache, inactiveCodex.fetching),
       antigravityAccounts: accounts.list,
-      inactiveAntigravityReads: inactive.publishedReads()
+      inactiveAntigravityReads: accounts.list
+        .filter((account) => !account.active)
+        .map(({ accountId }) => ({ accountId, status: 'not-read' }))
     }
   }
 }
