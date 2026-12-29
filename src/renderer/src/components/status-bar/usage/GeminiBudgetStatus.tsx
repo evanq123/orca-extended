@@ -160,6 +160,16 @@ export function monthlyBudgetLabel(view: BudgetView) {
     : getConnectionStatus()[view.status].label
 }
 
+function budgetFigures(view: BudgetView, locale: string) {
+  const { report } = view
+  const estimate = view.estimatedUsd ?? 0
+  const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' })
+  const extra = estimate < 0.01 ? `<${money.format(0.01)}` : money.format(estimate)
+  const confirmed = report ? (100 * report.cost) / report.target : 0
+  const pct = report ? (100 * (report.cost + estimate)) / report.target : 0
+  return { estimate, money, extra, confirmed, pct }
+}
+
 export function GeminiBudgetStatus({
   view,
   settings = false,
@@ -179,11 +189,7 @@ export function GeminiBudgetStatus({
   }, [])
   const { report, quota, status, connection } = view
   const { label, icon: StatusIcon } = getConnectionStatus(t)[status]
-  const estimate = view.estimatedUsd ?? 0
-  const money = new Intl.NumberFormat(useIntlLocale(), { style: 'currency', currency: 'USD' })
-  const extra = estimate < 0.01 ? `<${money.format(0.01)}` : money.format(estimate)
-  const confirmed = report ? (100 * report.cost) / report.target : 0
-  const pct = report ? (100 * (report.cost + estimate)) / report.target : 0
+  const { estimate, money, extra, confirmed, pct } = budgetFigures(view, useIntlLocale())
   return (
     <div className="space-y-3 text-xs">
       {quota && (

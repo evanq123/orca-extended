@@ -96,6 +96,7 @@ jobs:
           src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.test.ts
           src/cli/orchestration/workers/worker-start-timeout.test.ts
           src/cli/arguments/args.test.ts
+          src/main/pi/rpc/rpc-turns.test.ts
           src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-external.test.ts
           --maxWorkers=2
       - name: Check Antigravity ACP sign-in and launch isolation

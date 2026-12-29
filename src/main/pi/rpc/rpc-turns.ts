@@ -159,7 +159,6 @@ export class PiRpcTurns {
         if (!this.settling || message?.role !== 'custom') {
           this.touch()
         }
-        this.touch()
         this.inference?.update(events, at, frame.type === 'message_end' ? message : undefined)
         if (message && frame.type === 'message_end') {
           this.messageEnded(message)

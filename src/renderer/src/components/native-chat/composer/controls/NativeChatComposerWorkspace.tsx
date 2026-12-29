@@ -27,6 +27,40 @@ import { NativeChatInference } from '../../usage/NativeChatInference'
 const FOOTER_TEXT =
   'min-w-0 overflow-x-clip text-ellipsis text-2xs whitespace-nowrap [text-box:trim-both_cap_alphabetic]'
 
+function useComposerWorkspace(
+  terminalTabId: string,
+  structuredTransport?: NativeChatComposerWorkspaceTarget,
+  pendingCreationId?: string
+) {
+  const { worktreeId, runtimeEnvironmentId } = structuredTransport ?? {}
+  const creationId = pendingCreationId ?? structuredTransport?.pendingCreationId
+  const hasTransport = structuredTransport !== undefined
+  const selector = useMemo(
+    () =>
+      createNativeChatComposerWorkspaceSelector(
+        terminalTabId,
+        hasTransport
+          ? { worktreeId, runtimeEnvironmentId: runtimeEnvironmentId ?? null }
+          : undefined,
+        creationId
+      ),
+    [terminalTabId, worktreeId, runtimeEnvironmentId, hasTransport, creationId]
+  )
+  const workspace = useAppStore(useShallow(selector))
+  const { hostId, machine } = workspace
+  const parsedHost = hostId ? parseExecutionHostId(hostId) : null
+  const probedMachineName = useRuntimeHostStatusSelector(
+    parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null,
+    (entry) => entry?.status?.machineName?.trim() || null
+  )
+  const displayedMachine =
+    parsedHost?.kind === 'runtime' && machine === parsedHost.environmentId
+      ? (probedMachineName ?? machine)
+      : machine
+
+  return { workspace, parsedHost, displayedMachine }
+}
+
 export function NativeChatComposerWorkspace({
   terminalTabId,
   structuredTransport,
@@ -43,40 +77,12 @@ export function NativeChatComposerWorkspace({
   inference?: TurnInference
 }): React.JSX.Element {
   const t = useTranslate()
-  const { worktreeId, runtimeEnvironmentId } = structuredTransport ?? {}
-  const creationId = pendingCreationId ?? structuredTransport?.pendingCreationId
-  const hasTransport = structuredTransport !== undefined
-  const selector = useMemo(
-    () =>
-      createNativeChatComposerWorkspaceSelector(
-        terminalTabId,
-        hasTransport
-          ? { worktreeId, runtimeEnvironmentId: runtimeEnvironmentId ?? null }
-          : undefined,
-        creationId
-      ),
-    [terminalTabId, worktreeId, runtimeEnvironmentId, hasTransport, creationId]
+  const { workspace, parsedHost, displayedMachine } = useComposerWorkspace(
+    terminalTabId,
+    structuredTransport,
+    pendingCreationId
   )
-  const {
-    worktreeId: rowWorktreeId,
-    repoId,
-    hostId,
-    machine,
-    checkout,
-    path,
-    branch,
-    head
-  } = useAppStore(useShallow(selector))
-  const parsedHost = hostId ? parseExecutionHostId(hostId) : null
-  const probedMachineName = useRuntimeHostStatusSelector(
-    parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null,
-    (entry) => entry?.status?.machineName?.trim() || null
-  )
-  const displayedMachine =
-    parsedHost?.kind === 'runtime' && machine === parsedHost.environmentId
-      ? (probedMachineName ?? machine)
-      : machine
-
+  const { worktreeId: rowWorktreeId, repoId, hostId, checkout, path, branch, head } = workspace
   const identity = getWorktreeGitIdentityDisplay({ branch, head })
   const label =
     identity?.kind === 'branch'

@@ -141,6 +141,13 @@ function checkLaunchTarget(args: LaunchRequest) {
   return undefined
 }
 
+function hasInvalidCursorBaseModel(args: LaunchRequest): boolean {
+  if (args.agent !== 'cursor' || !(args.thinking || args.serviceTier || args.effort)) {
+    return false
+  }
+  return !args.model || ['auto', 'default'].includes(args.model) || isCursorCliVariant(args.model)
+}
+
 function catalogPreferences(
   args: LaunchRequest,
   catalog: NonNullable<ReturnType<typeof getAgentSessionOptionLaunchCatalog>>
@@ -155,11 +162,7 @@ function catalogPreferences(
   if (args.thinking && (!hasOption('thinking') || !args.model?.startsWith('claude-'))) {
     return refuse('invalid_argument', '--thinking requires a Cursor Claude base --model.')
   }
-  if (
-    args.agent === 'cursor' &&
-    (args.thinking || args.serviceTier || args.effort) &&
-    (!args.model || ['auto', 'default'].includes(args.model) || isCursorCliVariant(args.model))
-  ) {
+  if (hasInvalidCursorBaseModel(args)) {
     return refuse(
       'invalid_argument',
       'Cursor requires a base --model to compose effort, Fast or Thinking.'

@@ -86,11 +86,23 @@ type WorkerStartFields = {
   next?: string
 }
 
+function launchFields(launch: WorkerStartAgentReceipt['launch']) {
+  const effective = launch?.effective
+  const requested = launch?.requested
+  const options = effective ?? requested
+  return {
+    agent: effective?.agent ?? requested?.agent ?? undefined,
+    model: effective?.model ?? requested?.model ?? undefined,
+    effort: effective?.effort ?? requested?.effort ?? undefined,
+    serviceTier: options?.serviceTier,
+    fastMode: options?.fastMode,
+    thinking: options?.thinking
+  }
+}
+
 export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, WorkerStartFields> =
   {
     fields: (value) => {
-      const effective = value.launch?.effective
-      const requested = value.launch?.requested
       const fellBack = value.mode?.mode !== undefined && value.mode.mode !== value.mode.preferred
       const residual = (value.residualResources ?? []).map(describeEffect)
       const unobserved = isUnobservedTurnStart(value)
@@ -100,13 +112,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         runId: value.runId ?? value.run?.id,
         runCreated: value.run?.created ? true : undefined,
         state: value.state,
-        agent: effective?.agent ?? requested?.agent ?? undefined,
-        // Null unless requested or chosen by a fallback.
-        model: effective?.model ?? requested?.model ?? undefined,
-        effort: effective?.effort ?? requested?.effort ?? undefined,
-        serviceTier: (effective ?? requested)?.serviceTier,
-        fastMode: (effective ?? requested)?.fastMode,
-        thinking: (effective ?? requested)?.thinking,
+        ...launchFields(value.launch),
         mode: value.mode?.mode,
         modeDetail: fellBack ? value.mode?.detail : undefined,
         // Derived from effects so older runtimes show the handle a reuse needs.
