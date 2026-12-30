@@ -1594,7 +1594,7 @@
 8 src/main/updater/mac-install/update-reopen-guard.ts # one-shot pre-ready macOS update-restart sentinel reads park.json, Info.plist, and ShipItState.plist
 8 src/main/updater/serve-update-handoff.ts
 1 src/main/updater/update-install-exit-watchdog.ts
-3 src/main/updater/updater-events.ts
+2 src/main/updater/updater-events.ts
 6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/auto-discovered-theme-files.ts
 6 src/main/warp-themes/discovery.ts
