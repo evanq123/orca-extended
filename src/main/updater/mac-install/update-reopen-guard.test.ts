@@ -1,13 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  utimesSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdtemp, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -67,8 +60,9 @@ type Fixture = {
   input: (overrides?: Partial<MacUpdateReopenGuardInput>) => MacUpdateReopenGuardInput
 }
 
-function createFixture(bundleName = 'Orca.app'): Fixture {
-  const root = mkdtempSync(join(tmpdir(), 'orca-reopen-guard-'))
+async function createFixture(bundleName = 'Orca.app'): Promise<Fixture> {
+  // Expand Windows short names before the sync guard and async installer hash the bundle path.
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'orca-reopen-guard-'))
   const homeDir = join(root, 'home')
   const macUserDataRoot = macCoordinationRoot(homeDir)
   const bundlePath = join(root, bundleName)
@@ -158,8 +152,8 @@ function createFixture(bundleName = 'Orca.app'): Fixture {
 describe('decideMacUpdateReopenGuard', () => {
   let fixture: Fixture
 
-  beforeEach(() => {
-    fixture = createFixture()
+  beforeEach(async () => {
+    fixture = await createFixture()
   })
 
   afterEach(async () => {
@@ -309,8 +303,8 @@ describe('decideMacUpdateReopenGuard', () => {
 
   it.skipIf(process.platform === 'win32')(
     'matches symlinked and percent-encoded targetBundleURL paths',
-    () => {
-      const spaced = createFixture('Orca Beta.app')
+    async () => {
+      const spaced = await createFixture('Orca Beta.app')
       try {
         const linkPath = join(spaced.root, 'Orca Link.app')
         symlinkSync(spaced.bundlePath, linkPath)
