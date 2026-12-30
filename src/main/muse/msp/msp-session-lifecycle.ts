@@ -234,10 +234,12 @@ export async function initializeAndOpenMuseSession(input: {
       sessionConfig,
       signal
     })
-    noteProfileSignIn('muse', launch.env, true)
+    if (launch.agent === 'muse') {
+      noteProfileSignIn('muse', launch.env, true)
+    }
     return { ...opened, catalog }
   } catch (error) {
-    if (isMspAuthError(error)) {
+    if (launch.agent === 'muse' && isMspAuthError(error)) {
       noteProfileSignIn('muse', launch.env, false)
     }
     throw error
@@ -295,6 +297,7 @@ export function finalizeMuseMspExit(input: {
 }
 
 export function createMuseMspTimelineLane(input: {
+  agent: MuseMspResolvedLaunch['agent']
   sessionId: string
   namespace: string
   generation: string
@@ -314,7 +317,7 @@ export function createMuseMspTimelineLane(input: {
   return new JsonlRpcTimelineLane({
     sink,
     sessionId,
-    agent: 'muse',
+    agent: input.agent,
     generation,
     namespace,
     pauseReading: input.pauseReading,
@@ -330,7 +333,7 @@ export function createMuseMspTimelineLane(input: {
           state: 'accepted',
           providerIdentity: {
             provider: 'legacy',
-            agent: 'muse',
+            agent: input.agent,
             sessionId,
             recordId: providerItemId ?? `user:${clientMessageId}`
           }
@@ -368,6 +371,7 @@ export function routeMuseServerRequest(input: {
 }
 
 export function buildMuseStartWarningRows(input: {
+  agent: MuseMspResolvedLaunch['agent']
   providerSessionId: string
   priorLosses?: readonly NonNullable<AgentSessionProviderHandleLink['replaces']>[]
   replaced?: AgentSessionProviderHandleLink['replaces']
@@ -380,7 +384,7 @@ export function buildMuseStartWarningRows(input: {
     }
     const row = agentSessionFailureWords(agentSessionFailureFact(MUSE_LOSS_WARNING_KINDS[reason]), {
       surface: 'row',
-      agentName: 'Muse'
+      agentName: input.agent === 'openmuse' ? 'OpenMuse' : 'Muse'
     })
     rows.push({
       type: 'item.update',
@@ -395,6 +399,7 @@ export function buildMuseStartWarningRows(input: {
 }
 
 export function buildMuseSessionOpenResult(input: {
+  agent: MuseMspResolvedLaunch['agent']
   sessionId: string
   viewCursor: string
   newConversation: boolean
@@ -423,7 +428,7 @@ export function buildMuseSessionOpenResult(input: {
     linkId: input.linkId,
     handle: {
       transport: input.transport,
-      agent: 'muse',
+      agent: input.agent,
       nativeId: input.sessionId,
       resumeCursor: input.viewCursor
     },
@@ -458,6 +463,7 @@ export function buildMuseSessionOpenResult(input: {
 }
 
 export function persistMuseResumeCursor(input: {
+  agent: MuseMspResolvedLaunch['agent']
   sessionId: string
   mspSessionId: string
   viewCursor: string
@@ -472,7 +478,7 @@ export function persistMuseResumeCursor(input: {
 }): AgentSessionProviderHandleLink {
   const handle = {
     transport: input.transport,
-    agent: 'muse' as const,
+    agent: input.agent,
     nativeId: input.mspSessionId,
     resumeCursor: input.viewCursor
   }

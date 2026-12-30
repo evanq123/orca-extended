@@ -96,13 +96,14 @@ export function isQuietReadyScreenBody(
     })
     return ruled !== null && isStrongIdle(ruled) && ruled.requiresQuiet
   }
-  if (agent !== null && agent !== 'muse') {
+  if (agent !== null && agent !== 'muse' && agent !== 'openmuse') {
     return false
   }
   // The tail ignores cursor moves, so a Muse notice drawn above the composer erases the header from it.
   return (
     askText(showsMuseReadyPrompt) ||
-    (agent === 'muse' && isMuseReadyPromptPreview(readScreenLines()?.join('\n') ?? ''))
+    ((agent === 'muse' || agent === 'openmuse') &&
+      isMuseReadyPromptPreview(readScreenLines()?.join('\n') ?? ''))
   )
 }
 

@@ -55,6 +55,7 @@ export function createFakeMuseHarness(
   }
 
   const launch: MuseMspResolvedLaunch = {
+    agent: 'muse',
     command: process.execPath,
     prefixArgs: ['-e', FAKE_MUSE_SERVER_SCRIPT],
     args: ['serve'],
@@ -79,6 +80,7 @@ export function createFakeMuseHarness(
   }
 
   const adapter = new MuseMspSessionAdapter({
+    agent: launch.agent,
     resolveLaunch: async () => launch,
     resolveEnvironment: async () => launch.env,
     readProcessStartTime: async () => 123456,

@@ -31,6 +31,8 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   'minimax-code': isMiniMaxCodeNonInteractiveCommand,
   ante: isAnteHeadlessOneShotCommand,
   muse: isMuseHeadlessOneShotCommand,
+  openmuse: (tokens) =>
+    tokens.includes('--orca-models-json') || isMuseHeadlessOneShotCommand(tokens),
   zcode: isZCodeHeadlessOneShotCommand,
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,

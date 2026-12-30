@@ -73,6 +73,12 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitRetryDelayMs: 1200
   },
   opencodex: isolatedCodexConfig('opencodex'),
+  openmuse: {
+    detectCmd: 'openmuse',
+    launchCmd: 'openmuse --trust-workspace',
+    promptInjectionMode: 'stdin-after-start',
+    windowsInputRecordPasteNewline: 'alt-enter'
+  },
   autohand: { detectCmd: 'autohand', promptInjectionMode: 'stdin-after-start' },
   ante: {
     detectCmd: 'ante',

@@ -737,6 +737,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
     approval.observe('allowAll')
     const dispatch = (clientMessageId: string, liveTurnId?: string) =>
       dispatchMuseMspTurn({
+        agent: 'muse',
         orcaSessionId: IDENTITY.sessionId,
         mspSessionId: 'muse-s1',
         connection: conn,

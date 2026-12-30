@@ -60,6 +60,12 @@ Orca supports custom isolated harness wrappers without hardcoding any specific g
 - **Optional external catalog override for ACP harnesses** (`opencode`, `opencode2`, `qwen-code`, `hermes`, `dsh`, `mistral-vibe`):
   - Set `ORCA_MODEL_CATALOG_FILE=/path/to/catalog.json` (and optionally `ORCA_EXTERNAL_CATALOG_AGENTS=opencode,dsh,...` to scope to specific agents) to probe those wrappers with `--orca-models-json` and watch the catalog file for refreshes.
 
+### OpenMuse
+
+OpenMuse is a separate provider for a configured model endpoint. Install `openmuse` on each execution host, run `openmuse install` and confirm that `openmuse --orca-models-json` lists the intended routes. Select **OpenMuse** in Settings → Agents. Leave the official Muse provider configured separately. OpenMuse runs `openmuse serve` for native MSP Chat and `openmuse` for Terminal. No ACP installation or Meta login is required. On remote hosts, update the host before launching or resuming OpenMuse.
+
+Use `orca agent models --agent openmuse --json` to check the picker. Model and effort overrides use `--model` and `--effort`. Use exact visible generation IDs from the configured endpoint. The launcher does not filter catalog entries by license. The wrapper owns its installation, credentials and isolated session home. An official Muse session cannot be resumed as OpenMuse.
+
 ### Terminal overrides for DeepSeek Harness and OpenCode 2
 
 Stock `dsh` and `opencode2` support model selection in Chat. DSH accepts the native `default` and `none` effort choices. Supply the exact model ID from the picker, including any JSON tuple. OpenCode 2 requires `--model` with `--effort`. The separate `opencode` agent keeps its native CLI and configuration overlay behavior.

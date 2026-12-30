@@ -9,6 +9,7 @@ import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/life
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { restoreManagedDataAccountEnvironment } from '#shared/agent-launch/environment/managed-data-account-environment'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import { isStockMuseCommand, prepareOpenMuseEnvironment } from '../openmuse-environment'
 import { museManagedAccountEnvForDataDir } from '../muse-managed-account-env'
 import { expandLeadingHomePath, resolveHomeDirOverride } from '../../filesystem/home-path-expansion'
 import { resolveMuseInstall } from '../../rate-limits/providers/muse/muse-install-layout'
@@ -54,7 +55,10 @@ export const MUSE_MSP_BASE_ENV: Readonly<Record<string, string>> = {
   MUSE_LAUNCHER_INSTALL: '0'
 }
 
+export type MspAgent = 'muse' | 'openmuse'
+
 export type MuseMspResolvedLaunch = {
+  agent: MspAgent
   command: string
   prefixArgs: readonly string[]
   args: readonly string[]
@@ -147,16 +151,23 @@ export function musePermissionForApprovalMode(
 
 export async function resolveMuseMspCommandAsync(
   env: Readonly<Record<string, string | undefined>>,
-  commandSettings: StructuredAgentCommandSettings = {}
+  commandSettings: StructuredAgentCommandSettings = {},
+  agent: MspAgent = 'muse'
 ): Promise<StructuredAgentCommand> {
   const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
   const basePathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
   const localBin = join(homePath, '.local', 'bin')
   const pathEnv = basePathEnv ? `${localBin}${delimiter}${basePathEnv}` : localBin
-  const resolved = await resolveStructuredAgentCommandAsync('muse', commandSettings, {
+  const resolved = await resolveStructuredAgentCommandAsync(agent, commandSettings, {
     pathEnv,
     homePath
   })
+  if (agent === 'openmuse') {
+    if (isStockMuseCommand(resolved.command)) {
+      throw new Error('OpenMuse requires its isolated launcher')
+    }
+    return resolved
+  }
   // Bypass the launcher wrapper when a versioned binary is present so auto-update/login never write to stdout.
   if (resolved.command && resolved.prefixArgs.length === 0) {
     const install = await resolveMuseInstall(resolved.command).catch(() => null)
@@ -189,12 +200,13 @@ export function checkMuseMspVersion(
 }
 
 export async function resolveMuseMspInvocation(deps: {
+  agent: MspAgent
   accountDir: string
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
   commandSettings?: StructuredAgentCommandSettings
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   resolveWorkingDirectory?: () => Promise<string> | string
-}): Promise<StructuredAgentCommand & { env: Record<string, string> }> {
+}): Promise<StructuredAgentCommand & { env: Record<string, string>; envToDelete: string[] }> {
   return resolveAgainAfterRefreshOnMissingProgram(
     async () => {
       const sourceEnv = await deps.resolveEnvironment()
@@ -206,10 +218,15 @@ export async function resolveMuseMspInvocation(deps: {
       }
       restoreManagedDataAccountEnvironment(env)
       inheritWindowsDiscoveryPath(sourceEnv, env)
-      Object.assign(env, MUSE_MSP_BASE_ENV, museManagedAccountEnvForDataDir(deps.accountDir))
-      env.XDG_DATA_HOME = deps.accountDir
-      const command = await resolveMuseMspCommandAsync(env, deps.commandSettings)
-      return { env, ...command }
+      const envToDelete =
+        deps.agent === 'openmuse' ? prepareOpenMuseEnvironment(env, deps.accountDir) : []
+      if (deps.agent === 'muse') {
+        Object.assign(env, museManagedAccountEnvForDataDir(deps.accountDir))
+        env.XDG_DATA_HOME = deps.accountDir
+      }
+      Object.assign(env, MUSE_MSP_BASE_ENV)
+      const command = await resolveMuseMspCommandAsync(env, deps.commandSettings, deps.agent)
+      return { env, envToDelete: envToDelete.filter((key) => !Object.hasOwn(env, key)), ...command }
     },
     deps.refreshEnvironmentAfterMiss,
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory }
@@ -265,17 +282,25 @@ export function buildMuseSessionConfig(
 }
 
 export function museProcessLaunchFromResolved(
-  launch: Pick<
-    MuseMspResolvedLaunch,
-    'command' | 'prefixArgs' | 'args' | 'cwd' | 'env' | 'envToDelete'
-  >
+  launch: MuseMspResolvedLaunch
 ): ProviderProcessLaunch {
+  const env = { ...launch.env }
+  const envToDelete = [...launch.envToDelete]
+  if (launch.agent === 'openmuse') {
+    // Project and bot values can join the environment after the initial probe.
+    const blocked = prepareOpenMuseEnvironment(env, launch.accountDir)
+    Object.assign(env, MUSE_MSP_BASE_ENV)
+    if (launch.disableApprovalJudge) {
+      env.MUSE_DISABLE_APPROVAL_JUDGE = '1'
+    }
+    envToDelete.push(...blocked.filter((key) => !Object.hasOwn(env, key)))
+  }
   return {
     command: launch.command,
     args: [...launch.prefixArgs, ...launch.args],
     cwd: launch.cwd,
-    env: launch.env,
-    envToDelete: launch.envToDelete
+    env,
+    envToDelete: [...new Set(envToDelete)]
   }
 }
 
@@ -312,15 +337,32 @@ export function museMspLaunchPart(deps: MuseMspLaunchPartDeps = {}) {
     if (process.platform === 'win32' && !isWindowsProcessStartTimeAvailable()) {
       throw new Error('Muse structured sessions require Windows process creation-time proof')
     }
+    const agent = record.provider
     const accountHome = requireLegacyAgentSessionAccountHome(record.accountHome)
+    if (
+      (agent !== 'muse' && agent !== 'openmuse') ||
+      accountHome.variable !== (agent === 'openmuse' ? 'OPENMUSE_HOME' : 'XDG_DATA_HOME')
+    ) {
+      throw new Error('Invalid MSP account binding')
+    }
+    const previous = agentSessionProviderHandleChainHead(record.providerHandleChain)
+    if (
+      agent === 'openmuse' &&
+      previous &&
+      (previous.handle.agent !== agent || previous.handle.transport !== 'muse-msp')
+    ) {
+      throw new Error('Invalid OpenMuse resume handle')
+    }
     const cwd = await basis.launchDirectory()
     const invocation = await resolveMuseMspInvocation({
+      agent,
       accountDir: accountHome.path,
       resolveEnvironment: () => basis.environment(),
       commandSettings: basis.commandSettings(),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: () => cwd
     })
+    const label = agent === 'openmuse' ? 'OpenMuse' : 'Muse'
     const versionCheck = await checkMuseMspVersion(
       {
         command: invocation.command,
@@ -332,14 +374,14 @@ export function museMspLaunchPart(deps: MuseMspLaunchPartDeps = {}) {
     )
     if (versionCheck.status === 'tooOld') {
       throw new Error(
-        `Muse ${versionCheck.version} is too old for native chat (requires ${versionCheck.minimumVersion}+)`
+        `${label} ${versionCheck.version} is too old for native chat (requires ${versionCheck.minimumVersion}+)`
       )
     }
     if (versionCheck.status === 'missing') {
-      throw new Error(`Muse CLI was not found at ${invocation.command}`)
+      throw new Error(`${label} CLI was not found at ${invocation.command}`)
     }
     if (versionCheck.status === 'cwdAccessDenied') {
-      throw new Error(`Muse could not access working directory ${cwd}`)
+      throw new Error(`${label} could not access working directory ${cwd}`)
     }
 
     const permissionMode: AgentChatPermissionChoice = basis.permissionMode ?? 'ask'
@@ -364,7 +406,6 @@ export function museMspLaunchPart(deps: MuseMspLaunchPartDeps = {}) {
       env = { ...env, MUSE_DISABLE_APPROVAL_JUDGE: '1' }
     }
 
-    const previous = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const lossKeys = record.providerHandleChain.flatMap(({ replaces }) =>
       replaces && isMuseLossWarningReason(replaces.reason) ? [replaces] : []
     )
@@ -382,15 +423,28 @@ export function museMspLaunchPart(deps: MuseMspLaunchPartDeps = {}) {
               : Promise.resolve(false)
         : undefined
     const args = ['serve']
+    if (agent === 'openmuse') {
+      const { model, effort } = record.options ?? {}
+      if (model) {
+        args.push('--model', model)
+      }
+      if (effort) {
+        args.push('--effort', effort)
+      }
+    }
     if (basis.readOnly) {
       args.push('--disable-write', '--disable-shell')
     }
 
     return {
       env,
-      inheritedEnvToDelete: disableApprovalJudge ? [] : ['MUSE_DISABLE_APPROVAL_JUDGE'],
+      inheritedEnvToDelete: [
+        ...invocation.envToDelete.filter((key) => !Object.hasOwn(env, key)),
+        ...(disableApprovalJudge ? [] : ['MUSE_DISABLE_APPROVAL_JUDGE'])
+      ],
       ...(Object.keys(tools.commandEnv).length > 0 ? { commandEnv: tools.commandEnv } : {}),
       launch: {
+        agent,
         command: invocation.command,
         prefixArgs: invocation.prefixArgs,
         args,

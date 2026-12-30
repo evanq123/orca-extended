@@ -233,7 +233,7 @@ export async function withTerminalMcpServers(
     : null
   // Codex and Muse also take servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
-    adapter.agent === 'codex' || adapter.agent === 'muse'
+    adapter.agent === 'codex' || adapter.agent === 'muse' || adapter.agent === 'openmuse'
       ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
       : null
   const inlineArgNames = parsed?.ok

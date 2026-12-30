@@ -11,6 +11,7 @@ export type TuiAgentRestSignal = 'hook-done' | 'synthetic-title' | 'title' | 're
 const IDENTITY_REST_SIGNALS: Partial<Record<TuiAgent, TuiAgentRestSignal>> = {
   dsh: 'hook-done',
   muse: 'ready-body',
+  openmuse: 'ready-body',
   qoder: 'ready-body',
   'qoder-cn': 'ready-body'
 }

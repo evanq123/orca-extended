@@ -230,6 +230,7 @@ export class MuseMspSession {
         ? (await this.launch.mayBeUnsaved?.()) === true
         : false
     const { link, result } = buildMuseSessionOpenResult({
+      agent: this.launch.agent,
       sessionId: sessionSnapshot.sessionId,
       viewCursor,
       newConversation,
@@ -239,11 +240,12 @@ export class MuseMspSession {
       fence: this.input.fence,
       model: this.currentModel,
       effort: this.currentEffort,
-      catalog,
+      catalog: this.launch.agent === 'openmuse' ? null : catalog,
       linkId: `muse-msp-${randomUUID()}`,
       transport: MUSE_MSP_HANDLE_TRANSPORT
     })
     const warnings = buildMuseStartWarningRows({
+      agent: this.launch.agent,
       providerSessionId: sessionSnapshot.sessionId,
       priorLosses: this.launch.lossKeys,
       replaced: link.replaces
@@ -260,6 +262,7 @@ export class MuseMspSession {
 
   private initTranslators(mspSessionId: string, contextLimits?: ReadonlyMap<string, number>): void {
     const built = createMuseSessionTranslators({
+      agent: this.launch.agent,
       orcaSessionId: this.input.identity.sessionId,
       mspSessionId,
       generation: this.generation,
@@ -302,6 +305,7 @@ export class MuseMspSession {
       throw new Error('Muse MSP session is not open')
     }
     return dispatchMuseMspTurn({
+      agent: this.launch.agent,
       input,
       orcaSessionId: this.input.identity.sessionId,
       mspSessionId: this._mspSessionId,
@@ -485,6 +489,7 @@ export class MuseMspSession {
       return
     }
     this._openedLink = persistMuseResumeCursor({
+      agent: this.launch.agent,
       sessionId: this.input.identity.sessionId,
       mspSessionId: this._mspSessionId,
       viewCursor: this._viewCursor,

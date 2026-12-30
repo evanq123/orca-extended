@@ -28,6 +28,7 @@ import {
   serializedTransitions,
   waitUntil
 } from './muse-msp-test-harness'
+import { createMuseMspModelCatalogProbe } from './msp-model-catalog'
 import { StdioMspConnection } from './msp-connection'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
 import { buildMspTurnInputParts, buildMuseSessionOptionsSnapshot } from './msp-session-dispatch'
@@ -57,6 +58,80 @@ function findRequestRowItemId(
 }
 
 describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
+  it('reads the OpenMuse wrapper listing without sending stock credentials to the probe', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'openmuse-probe-'))
+    try {
+      const script = join(dir, 'models.cjs')
+      writeFileSync(
+        script,
+        `
+        if (process.argv[2] !== '--orca-models-json' || process.env.META_API_KEY ||
+            process.env.MUSE_TOKEN || process.env.OPENMUSE_HOME !== __dirname) process.exit(1)
+        console.log(JSON.stringify({selected: 'gateway/example', models: [
+          {id: 'gateway/example', reasoning: {default: 'high', options: {low: {}, high: {}}}},
+          {id: 'unavailable', available: false}
+        ]}))
+      `
+      )
+      const probe = createMuseMspModelCatalogProbe({
+        agent: 'openmuse',
+        homePath: dir,
+        resolveEnvironment: async () => ({ META_API_KEY: 'stock', MUSE_TOKEN: 'stock' }),
+        resolveCommandSettings: () => ({
+          agentCmdOverrides: { openmuse: `"${process.execPath}" "${script}"` }
+        })
+      })
+      const result = await probe({ variable: 'OPENMUSE_HOME', path: dir })
+      expect(result.configured?.model).toBe('gateway/example')
+      expect(result.models.map((row) => row.id)).toEqual(['gateway/example'])
+      expect(result.models[0]?.efforts.map((level) => level.value)).toEqual(['low', 'high'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('retains OpenMuse ownership through MSP resume, message admission and cursor persistence', async () => {
+    const h = createFakeMuseHarness('core', {
+      agent: 'openmuse',
+      resumeSessionId: 'muse-s1',
+      resumeCursor: 'cur-1'
+    })
+    try {
+      const identity = { ...IDENTITY, agent: 'openmuse' as const }
+      const acq = await h.adapter.acquire({
+        identity,
+        fence: 1,
+        spawnToken: 'resume',
+        events: h.events
+      })
+      const opened = await h.adapter.open({
+        sessionId: identity.sessionId,
+        fence: 1,
+        acquisitionGeneration: acq.acquisitionGeneration,
+        signal: AbortSignal.timeout(5000)
+      })
+      expect(opened.link?.handle).toEqual({
+        agent: 'openmuse',
+        transport: 'muse-msp',
+        nativeId: 'muse-s1',
+        resumeCursor: 'cur-resumed-1'
+      })
+      const sent = await h.adapter.dispatch({
+        sessionId: identity.sessionId,
+        fence: 1,
+        clientMessageId: 'openmuse-message',
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Describe a.ts' }] }
+      })
+      expect(sent).toMatchObject({ state: 'accepted', providerIdentity: { agent: 'openmuse' } })
+      await waitUntil(() => h.resumePoints.length > 0)
+      expect(h.resumePoints[0]).toMatchObject({
+        handle: { agent: 'openmuse', transport: 'muse-msp' }
+      })
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
   it('delivers developerPrompt + sessionMcp, filters contributor models, streams diffs/plans/context/quota, and resumes legacy acp/muse handles', async () => {
     const h = createFakeMuseHarness('core')
     try {
@@ -600,6 +675,7 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
 
       const idleLaunches: string[][] = []
       const textAdapter = new MuseMspSessionAdapter({
+        agent: 'muse',
         resolveLaunch: async () => h.launch,
         resolveEnvironment: async () => h.launch.env,
         openConnection: (launch, handlers) => {

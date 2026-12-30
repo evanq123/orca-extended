@@ -1,7 +1,7 @@
 import { createClaudeCatalogOptions } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import {
   createExternalHarnessCatalogOptions,
-  isExternalHarnessAgent
+  isExternalCatalogHarness
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-external'
 import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import {
@@ -31,7 +31,7 @@ export function catalogModelsFromModelDiscovery(
   result: NativeChatModelDiscoveryResult
 ): CatalogModel[] | null {
   const isClaude = optionCatalogAgent(agent) === 'claude'
-  const isExternalHarness = isExternalHarnessAgent(agent)
+  const isExternalHarness = isExternalCatalogHarness(agent)
   if (
     !result.success ||
     result.models.length === 0 ||
@@ -75,7 +75,7 @@ export function mergeDiscoveredCatalogModels(
   catalog: AgentSessionOptionCatalog,
   discovered: readonly CatalogModel[]
 ): CatalogModel[] {
-  if (optionCatalogAgent(agent) === 'claude' || isExternalHarnessAgent(agent)) {
+  if (optionCatalogAgent(agent) === 'claude' || isExternalCatalogHarness(agent)) {
     return [...discovered]
   }
   return catalog.discoveredModelsAreAuthoritative

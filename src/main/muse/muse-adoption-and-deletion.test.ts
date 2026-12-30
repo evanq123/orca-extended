@@ -257,6 +257,7 @@ describe('Muse AI Vault adoption, deletion, and handle replacement', () => {
       observedAt: 100
     }
     const fallback = buildMuseSessionOpenResult({
+      agent: 'muse',
       sessionId: '019d8a10-0000-7000-8000-000000000002',
       viewCursor: 'cur-1',
       newConversation: true,
@@ -274,6 +275,7 @@ describe('Muse AI Vault adoption, deletion, and handle replacement', () => {
 
     expect(() =>
       buildMuseSessionOpenResult({
+        agent: 'muse',
         sessionId: FOREIGN_ID,
         viewCursor: 'cur-1',
         newConversation: false,

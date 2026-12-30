@@ -1,3 +1,5 @@
+import { getAgentLaunchExecutableName } from '#shared/agent-launch/startup/agent-command-line-intent'
+import { stripStockMuseEnvironment } from './openmuse-launch-environment'
 import * as claude from './claude-agent-view'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
@@ -82,6 +84,9 @@ export function buildPtyHostEnv(
     ...opts,
     launchCommand: command
   })
+  if ((opts.launchAgent ?? getAgentLaunchExecutableName(command)) === 'openmuse') {
+    stripStockMuseEnvironment(baseEnv)
+  }
   ensureMuseManagedHooksForPty(museConfigHome, opts)
   const claudeAllowed = allowLocalHook?.('claude') !== false || opts.awaitingHookDecision
   const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }

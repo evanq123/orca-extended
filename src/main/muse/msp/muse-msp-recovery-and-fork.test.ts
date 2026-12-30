@@ -11,6 +11,7 @@ import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
 import { recordAgentSessionProviderHandle } from '../../runtime/agent-session/ownership/agent-session-provider-handle-transition'
+import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { StdioMspConnection } from './msp-connection'
 import { museMspLaunchPart } from './msp-launch'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
@@ -45,10 +46,48 @@ async function resolveLaunchForRecord(
 }
 
 describe('Muse MSP fork guards, lost-session warnings, and attachment rejection', () => {
+  it('isolates OpenMuse launches from stock credentials and rejects stock resume handles', async () => {
+    const record = createFakeMuseSessionRecord('isolated')
+    record.provider = 'openmuse'
+    record.accountHome = { variable: 'OPENMUSE_HOME', path: join(process.cwd(), '.openmuse') }
+    record.options = { model: 'gateway/example', effort: 'high' }
+    const { env, inheritedEnvToDelete, launch } = await resolveLaunchForRecord(
+      record,
+      async () => false
+    )
+    expect(launch.command).toMatch(/openmuse(?:\.exe)?$/i)
+    expect(launch.args).toEqual(['serve', '--model', 'gateway/example', '--effort', 'high'])
+    const child = resolveProviderChildEnv(
+      { env, envToDelete: inheritedEnvToDelete },
+      {
+        META_API_KEY: 'stock',
+        MUSE_AUTH_TOKEN: 'stock',
+        ORCA_DATA_ACCOUNT_ORIGINAL_ENV: 'stock'
+      }
+    )
+    expect(child.OPENMUSE_HOME).toBe(record.accountHome.path)
+    expect(child.META_API_KEY).toBeUndefined()
+    expect(child.MUSE_AUTH_TOKEN).toBeUndefined()
+    expect(child.ORCA_DATA_ACCOUNT_ORIGINAL_ENV).toBeUndefined()
+    record.providerHandleChain = [
+      {
+        linkId: 'stock',
+        handle: { agent: 'muse', transport: 'muse-msp', nativeId: 'stock' },
+        origin: 'created',
+        mintedAtFence: 1,
+        observedAt: 1
+      }
+    ]
+    await expect(resolveLaunchForRecord(record, async () => false)).rejects.toThrow(
+      'Invalid OpenMuse resume handle'
+    )
+  })
+
   it('refuses a checkpoint fork without a turnId before spawning or calling session/fork', async () => {
     const h = createFakeMuseHarness('controls')
     const launches: string[][] = []
     const adapter = new MuseMspSessionAdapter({
+      agent: 'muse',
       resolveLaunch: async () => h.launch,
       resolveEnvironment: async () => h.launch.env,
       openConnection: (launch, handlers) => {

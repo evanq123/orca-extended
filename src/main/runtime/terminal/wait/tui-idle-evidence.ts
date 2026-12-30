@@ -194,7 +194,7 @@ export function hasQuietReadyScreen(
   readBodyEvidence: () => boolean,
   quiescenceMs: number
 ): boolean {
-  if (agent && agent !== 'muse' && !hasQuietReadyRules(agent)) {
+  if (agent && agent !== 'muse' && agent !== 'openmuse' && !hasQuietReadyRules(agent)) {
     return false
   }
   // Why: same rule as the tier-3 lane — without an output clock there is no

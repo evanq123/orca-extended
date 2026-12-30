@@ -40,6 +40,11 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/openai/codex'
     },
     {
+      id: 'openmuse',
+      label: translate('fork.agent.catalog.entries.primary.openmuse', 'OpenMuse'),
+      cmd: 'openmuse'
+    },
+    {
       id: 'grok',
       label: translate('auto.lib.agent.catalog.0baad2d5d2', 'Grok'),
       cmd: 'grok',

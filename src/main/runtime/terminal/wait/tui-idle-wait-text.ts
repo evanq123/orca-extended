@@ -43,7 +43,10 @@ function olderLinesMayCount(pty: WaitTailRecord, agent: TuiAgent | null): boolea
     tests.map((test, index) => [test, test(partial) ? Number.POSITIVE_INFINITY : inRing[index]!])
   )
   // Sign-in and Muse text speaks only for a pane that could be running agy or Muse.
-  if ((agent === null || agent === 'muse') && lastLine.get(otherEvidence)! >= 0) {
+  if (
+    (agent === null || agent === 'muse' || agent === 'openmuse') &&
+    lastLine.get(otherEvidence)! >= 0
+  ) {
     return true
   }
   return traces.some(({ start, needs, excludes }) => {

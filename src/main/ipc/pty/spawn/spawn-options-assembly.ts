@@ -1,3 +1,5 @@
+import { getAgentLaunchExecutableName } from '#shared/agent-launch/startup/agent-command-line-intent'
+import { stripStockMuseEnvironment } from '../../../pty/host-env/openmuse-launch-environment'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
@@ -152,6 +154,14 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   const projectEnv = connectionId
     ? {}
     : await resolveTerminalProjectEnv(input.store, args.worktreeId)
+  const executable = getAgentLaunchExecutableName(resumeCommand)
+  if ((launchAgent ?? executable) === 'openmuse') {
+    if (executable === 'muse') {
+      throw new Error('OpenMuse requires its isolated launcher')
+    }
+    input.envToDelete.push(...stripStockMuseEnvironment(env))
+    stripStockMuseEnvironment(projectEnv)
+  }
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
     command: await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell, {

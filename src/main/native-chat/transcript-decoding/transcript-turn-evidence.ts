@@ -3,7 +3,7 @@ import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
 } from '#shared/native-chat/native-chat-types'
-import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
+import { resolveNativeChatTranscriptFormat } from '#shared/native-chat/native-chat-agent-support'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '#shared/text/trimmed-string'
@@ -23,7 +23,7 @@ export type NativeChatTurnEvidence = {
  *  end marker and its own turn's text reply: for Claude the end row itself, for Codex the newest
  *  decoded reply stamped with that turn or found before its start. Activity after an end voids it. */
 export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
-  const provider = resolveNativeChatTranscriptAgent(agent)
+  const provider = resolveNativeChatTranscriptFormat(agent)
   if (provider !== 'claude' && provider !== 'codex') {
     return null
   }

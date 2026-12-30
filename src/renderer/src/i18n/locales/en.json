@@ -37252,7 +37252,8 @@
       "catalog": {
         "entries": {
           "primary": {
-            "5ec00f3ed9": "OpenCodex"
+            "5ec00f3ed9": "OpenCodex",
+            "openmuse": "OpenMuse"
           }
         }
       }

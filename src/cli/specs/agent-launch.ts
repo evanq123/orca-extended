@@ -12,7 +12,7 @@ export const AGENT_LAUNCH_FLAGS = [
 ]
 
 export const AGENT_LAUNCH_OPTIONS_NOTE =
-  '--effort uses the configured model where supported. Codex and Claude accept --fast independently of --effort and --model. Availability depends on your model and account. Cursor needs a base --model for --effort or --fast, and a Claude base model for --thinking. OpenClaude and OpenCodex need a listed Fast-capable --model for --fast.'
+  '--effort uses the configured model where supported. Codex and Claude accept --fast independently of --effort and --model. Availability depends on your model and account. Cursor needs a base --model for --effort or --fast, and a Claude base model for --thinking. OpenClaude and OpenCodex need a listed Fast-capable --model for --fast. OpenMuse (openmuse) accepts --model and --effort independently and does not support --fast.'
 
 export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -77,6 +77,7 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
     examples: [
       'orca agent models',
       'orca agent models --agent antigravity --json',
+      'orca agent models --agent openmuse --json',
       'orca agent models --agent pi --worktree current'
     ]
   }

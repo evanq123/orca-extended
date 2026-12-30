@@ -4,8 +4,8 @@ import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-sessi
 import { isMuseMspOptionKey } from './msp/msp-options'
 import { MUSE_MSP_HANDLE_TRANSPORT } from './msp/msp-session'
 
-export const MUSE_MSP_AGENT: DirectoryAccountAgentDefinition = {
-  agent: 'muse',
+export const MUSE_MSP_AGENT = {
+  agent: 'muse' as const,
   handleTransport: MUSE_MSP_HANDLE_TRANSPORT,
   accountHomeVariable: 'XDG_DATA_HOME',
   // SessionConfig.developerPrompt is sent on both session/start and session/resume.
@@ -30,4 +30,10 @@ export const MUSE_MSP_AGENT: DirectoryAccountAgentDefinition = {
     fallbackModels: () => null,
     effortDefaultsToModel: false
   }
-}
+} satisfies DirectoryAccountAgentDefinition
+
+export const OPENMUSE_MSP_AGENT = {
+  ...MUSE_MSP_AGENT,
+  agent: 'openmuse' as const,
+  accountHomeVariable: 'OPENMUSE_HOME'
+} satisfies DirectoryAccountAgentDefinition

@@ -60,6 +60,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     expandsSlashCommandsFromText: true
   },
   opencodex: { skillPrefix: '$', skillSourceOwner: 'opencodex' },
+  openmuse: { skillPrefix: '/', skillSourceOwner: 'openmuse' },
   openclaude: {
     skillPrefix: '/',
     skillSourceOwner: 'claude',

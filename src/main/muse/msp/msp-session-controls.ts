@@ -18,6 +18,7 @@ import type { MspConnection } from './msp-connection'
 import { buildMuseReportedOptions, mapMuseModelCatalogEntry } from './msp-options'
 import { MuseMspPrompts } from './msp-prompts'
 import type { MspModelCatalogEntry } from './msp-protocol'
+import type { MspAgent } from './msp-launch'
 import { createMuseMspTimelineLane, fillMuseViewGap } from './msp-session-lifecycle'
 import { MuseMspSubagents } from './msp-subagents'
 import { MuseMspTimeline } from './msp-timeline'
@@ -119,6 +120,7 @@ export const buildMuseSessionOptionsSnapshot = (input: {
 })
 
 export function createMuseSessionTranslators(ctx: {
+  agent: MspAgent
   orcaSessionId: string
   mspSessionId: string
   generation: string
@@ -143,6 +145,7 @@ export function createMuseSessionTranslators(ctx: {
   onNotification: (method: string, params: unknown) => void
 }) {
   const lane = createMuseMspTimelineLane({
+    agent: ctx.agent,
     sessionId: ctx.orcaSessionId,
     namespace: ctx.mspSessionId,
     generation: ctx.generation,

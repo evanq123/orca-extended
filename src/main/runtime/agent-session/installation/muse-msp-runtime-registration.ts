@@ -3,13 +3,16 @@
 import { MuseMspAtRestCommandCatalog } from '../../../muse/msp/msp-model-catalog'
 import { museMspLaunchPart } from '../../../muse/msp/msp-launch'
 import { MuseMspSessionAdapter } from '../../../muse/msp/msp-session-adapter'
-import { MUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
+import { MUSE_MSP_AGENT, OPENMUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import {
   composeStructuredLaunch,
   structuredAgentLaunchSources
 } from '../launch/structured-agent-launch-composition'
-import { MUSE_MSP_RUNTIME_METADATA } from './muse-msp-runtime-metadata'
+import {
+  MUSE_MSP_RUNTIME_METADATA,
+  OPENMUSE_MSP_RUNTIME_METADATA
+} from './muse-msp-runtime-metadata'
 import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter,
@@ -17,12 +20,15 @@ import type {
 } from './structured-agent-runtime-registration-types'
 
 function createMuseMspAdapter(
-  context: StructuredAgentAdapterContext
+  context: StructuredAgentAdapterContext,
+  definition: typeof MUSE_MSP_AGENT | typeof OPENMUSE_MSP_AGENT
 ): StructuredAgentRuntimeAdapter {
   const { deps } = context
+  const { agent } = definition
   return new MuseMspSessionAdapter({
+    agent,
     resolveLaunch: composeStructuredLaunch(
-      MUSE_MSP_AGENT,
+      definition,
       structuredAgentLaunchSources(context),
       museMspLaunchPart({
         savedSession: {
@@ -34,15 +40,16 @@ function createMuseMspAdapter(
         }
       })
     ),
-    resolveEnvironment: () => context.environment.resolveAgentEnvironment('muse'),
+    resolveEnvironment: () => context.environment.resolveAgentEnvironment(agent),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),
     refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     atRestCommands: new MuseMspAtRestCommandCatalog({
+      agent,
       resolveWorkspacePath: deps.resolveWorkspacePath,
-      resolveEnvironment: () => context.environment.resolveAgentEnvironment('muse'),
+      resolveEnvironment: () => context.environment.resolveAgentEnvironment(agent),
       refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
       ...(deps.resolveAgentCommandSettings
         ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
@@ -79,5 +86,16 @@ function createMuseMspAdapter(
 
 export const MUSE_MSP_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegistration = Object.assign(
   MUSE_MSP_RUNTIME_METADATA,
-  { createAdapter: createMuseMspAdapter }
+  {
+    createAdapter: (context: StructuredAgentAdapterContext) =>
+      createMuseMspAdapter(context, MUSE_MSP_AGENT)
+  }
+)
+
+export const OPENMUSE_MSP_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegistration = Object.assign(
+  OPENMUSE_MSP_RUNTIME_METADATA,
+  {
+    createAdapter: (context: StructuredAgentAdapterContext) =>
+      createMuseMspAdapter(context, OPENMUSE_MSP_AGENT)
+  }
 )

@@ -10,7 +10,11 @@ import type {
 } from '../../agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
-import { resolveAgentLaunchCommand, withAgentTerminalInputArgs } from './tui-agent-launch-command'
+import {
+  launchesStockMuse,
+  resolveAgentLaunchCommand,
+  withAgentTerminalInputArgs
+} from './tui-agent-launch-command'
 import { startupUpdatePromptSuppression } from './agent-startup-update-prompt'
 import type { AgentStartupPlan } from './tui-agent-startup'
 import {
@@ -121,6 +125,13 @@ export function buildAgentResumeStartupPlan(requested: {
       ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
       : args
   const resolvedAgentCommand = recorded.agentCommand?.trim()
+  if (
+    args.agent === 'openmuse' &&
+    resolvedAgentCommand &&
+    launchesStockMuse(resolvedAgentCommand, shell)
+  ) {
+    return null
+  }
   const peeled =
     resolvedAgentCommand && overridesSession
       ? peelRecordedAgentCommand(resolvedAgentCommand, recorded.agentArgs, shell)

@@ -45,6 +45,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['fast', 'thinking'],
     identityFlagRoles: { from: 'caller', terminal: 'target' },
     notes: [
+      'OpenMuse workers accept --model and --effort independently. Use `orca agent models --agent openmuse --json` to see available choices. OpenMuse does not support --fast.',
       '--fast requests Fast mode for a new Codex or Claude worker, Cursor with a base --model, or OpenClaude/OpenCodex with an explicitly listed Fast-capable --model. --thinking requests Thinking on Cursor Claude base models. Support and pricing depend on the account and model. Repeat these flags on fresh retries. Neither can reuse --terminal.',
       "--item <n> (from a bot's own chat) links the worker to that item and moves your own item to In progress, unless it still asks your owner a question (it stays Needs you); another bot's item keeps its status. It can't be combined with --on. Link every worker you start for an item, reviewers included.",
       '--for <message id> links the worker to a question you took and are starting it to answer. The start never fails on it: the receipt says when the question could not be linked, and why.',

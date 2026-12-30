@@ -1,6 +1,6 @@
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatTurnLifecycle } from '../../../shared/native-chat/native-chat-types'
-import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
+import { resolveNativeChatTranscriptFormat } from '../../../shared/native-chat/native-chat-agent-support'
 import { isNoiseMessage } from '../../../shared/native-chat/transcript/messages/native-chat-noise'
 import { claudeBashInputAsTypedCommand } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-bash-input'
 import { dropClaudeLeadingSystemReminders } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
@@ -27,7 +27,7 @@ export type NativeChatTurnLifecycleDecoder = (
 export function nativeChatTurnLifecycleDecoderForAgent(
   agent: AgentType
 ): NativeChatTurnLifecycleDecoder | null {
-  const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
+  const transcriptAgent = resolveNativeChatTranscriptFormat(agent)
   if (transcriptAgent === 'codex') {
     return decodeCodexTurnLifecycle
   }

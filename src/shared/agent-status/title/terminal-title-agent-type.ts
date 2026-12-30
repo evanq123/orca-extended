@@ -139,6 +139,9 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'opencodex')) {
     return 'OpenCodex'
   }
+  if (titleHasAgentName(title, 'openmuse')) {
+    return 'OpenMuse'
+  }
   if (titleHasAgentName(title, 'codex')) {
     return 'Codex'
   }
@@ -207,6 +210,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   OpenClaude: 'openclaude',
   Codex: 'codex',
   OpenCodex: 'opencodex',
+  OpenMuse: 'openmuse',
   'Qoder CLI': 'qoder',
   'Qoder CLI CN': 'qoder-cn',
   'Qoder CLI China': 'qoder-cn',

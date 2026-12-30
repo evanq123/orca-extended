@@ -16,6 +16,7 @@ export const AGENT_KIND_VALUES = [
   'openclaude',
   'codex',
   'opencodex',
+  'openmuse',
   'autohand',
   'opencode',
   'opencode2',

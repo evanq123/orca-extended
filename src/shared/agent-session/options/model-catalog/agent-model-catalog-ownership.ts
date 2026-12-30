@@ -31,6 +31,7 @@ export function expiresAgentModelListing(agent: string): boolean {
     agent === 'codex' ||
     agent === 'zcode' ||
     agent === 'opencodex' ||
+    agent === 'openmuse' ||
     agent === 'openclaude' ||
     agent === 'pi'
   )
@@ -49,6 +50,7 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'kilo' ||
     agent === 'dsh' ||
     agent === 'opencodex' ||
+    agent === 'openmuse' ||
     agent === 'openclaude' ||
     agent === 'qwen-code' ||
     agent === 'devin' ||

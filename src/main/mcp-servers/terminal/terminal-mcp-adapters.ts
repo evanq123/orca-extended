@@ -193,7 +193,8 @@ const ADAPTERS: Partial<Record<TuiAgent, TerminalMcpAdapter>> = {
   opencode,
   opencode2: opencode,
   pi,
-  muse
+  muse,
+  openmuse: { ...muse, agent: 'openmuse', executables: ['openmuse'] }
 }
 
 /** The adapter for a launched agent; null for one whose terminal takes no servers from Orca here. */

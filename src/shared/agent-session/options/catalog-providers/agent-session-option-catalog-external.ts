@@ -12,7 +12,9 @@ import type {
   CatalogOption
 } from './agent-session-option-catalog-types'
 
+// Only these wrappers use the ACP launcher and can opt into Fast mode.
 export type ExternalHarnessAgent = 'openclaude' | 'opencodex'
+type ExternalCatalogHarness = ExternalHarnessAgent | 'openmuse'
 
 export const EXTERNAL_MODEL_LIST_ARGS = ['--orca-models-json'] as const
 
@@ -22,8 +24,12 @@ export function isExternalHarnessAgent(agent: string): agent is ExternalHarnessA
   return agent === 'openclaude' || agent === 'opencodex'
 }
 
+export function isExternalCatalogHarness(agent: string): agent is ExternalCatalogHarness {
+  return agent === 'openmuse' || isExternalHarnessAgent(agent)
+}
+
 export function createExternalHarnessEffortOption(
-  agent: ExternalHarnessAgent,
+  agent: ExternalCatalogHarness,
   effortLevelIds: readonly string[],
   defaultEffort?: string
 ): CatalogOption {
@@ -42,36 +48,41 @@ export function createExternalHarnessEffortOption(
       defaultValue,
       ...(defaultValue ? { defaultIsCliDefault: true as const } : {})
     },
-    apply:
-      agent === 'openclaude'
-        ? {
-            ...agentChoiceCliApply(
-              'openclaude',
-              [{ kind: 'value', names: ['--effort'], lift: 'separate-and-long-equals' }],
-              '--effort'
-            ),
-            midSession: { kind: 'command', build: (value) => `/router effort ${String(value)}` }
+    apply: externalEffortApply(agent)
+  }
+}
+
+function externalEffortApply(agent: ExternalCatalogHarness): CatalogOption['apply'] {
+  if (agent === 'opencodex') {
+    return {
+      ...agentChoiceCliApply(
+        agent,
+        [
+          {
+            kind: 'config',
+            names: ['-c', '--config'],
+            key: 'model_reasoning_effort',
+            lift: 'codex-bare-string'
           }
-        : {
-            ...agentChoiceCliApply(
-              'opencodex',
-              [
-                {
-                  kind: 'config',
-                  names: ['-c', '--config'],
-                  key: 'model_reasoning_effort',
-                  lift: 'codex-bare-string'
-                }
-              ],
-              '-c'
-            ),
-            midSession: { kind: 'agent-picker', command: '/model' }
-          }
+        ],
+        '-c'
+      ),
+      midSession: { kind: 'agent-picker', command: '/model' }
+    }
+  }
+  const command = agent === 'openclaude' ? '/router effort' : '/effort'
+  return {
+    ...agentChoiceCliApply(
+      agent,
+      [{ kind: 'value', names: ['--effort'], lift: 'separate-and-long-equals' }],
+      '--effort'
+    ),
+    midSession: { kind: 'command', build: (value) => `${command} ${String(value)}` }
   }
 }
 
 export function createExternalHarnessCatalogOptions(args: {
-  agent: ExternalHarnessAgent
+  agent: ExternalCatalogHarness
   effortLevelIds: readonly string[]
   defaultEffort?: string
   supportsFastMode?: boolean
@@ -80,12 +91,12 @@ export function createExternalHarnessCatalogOptions(args: {
     ...(args.effortLevelIds.length
       ? [createExternalHarnessEffortOption(args.agent, args.effortLevelIds, args.defaultEffort)]
       : []),
-    ...(args.supportsFastMode ? [EXTERNAL_FAST] : [])
+    ...(isExternalHarnessAgent(args.agent) && args.supportsFastMode ? [EXTERNAL_FAST] : [])
   ]
 }
 
 function parseExternalHarnessCatalogModels(
-  agent: ExternalHarnessAgent,
+  agent: ExternalCatalogHarness,
   stdout: string
 ): CatalogModel[] {
   return parseExternalCatalogModels(stdout).map((model) => ({
@@ -108,6 +119,8 @@ const ALL_EXTERNAL_EFFORTS = Object.keys(EFFORT_LABELS).filter(
   (value) => value !== 'off' && value !== 'default'
 )
 
+const OPENMUSE_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+
 const EXTERNAL_FAST: CatalogOption = {
   id: 'fastMode',
   label: 'Fast mode',
@@ -117,7 +130,7 @@ const EXTERNAL_FAST: CatalogOption = {
 }
 
 function externalCliCatalog(
-  agent: ExternalHarnessAgent,
+  agent: ExternalCatalogHarness,
   modelApply: AgentSessionOptionCatalog['modelApply']
 ): AgentSessionOptionCatalog {
   return {
@@ -126,10 +139,12 @@ function externalCliCatalog(
     hostListingNamesConfiguredModel: true,
     models: [],
     modelApply,
-    unknownModelOptions: [
-      createExternalHarnessEffortOption(agent, ALL_EXTERNAL_EFFORTS, 'high'),
-      EXTERNAL_FAST
-    ],
+    unknownModelOptions: createExternalHarnessCatalogOptions({
+      agent,
+      effortLevelIds: agent === 'openmuse' ? OPENMUSE_EFFORTS : ALL_EXTERNAL_EFFORTS,
+      defaultEffort: 'high',
+      supportsFastMode: true
+    }),
     listModels: {
       command: `${agent} ${EXTERNAL_MODEL_LIST_ARGS.join(' ')}`,
       parse: (stdout) => parseExternalHarnessCatalogModels(agent, stdout)
@@ -161,6 +176,15 @@ export const OPENCODEX_SESSION_OPTION_CATALOG = externalCliCatalog('opencodex', 
   ),
   midSession: { kind: 'agent-picker', command: '/model' }
 })
+
+export const OPENMUSE_SESSION_OPTION_CATALOG = externalCliCatalog(
+  'openmuse',
+  agentChoiceCliApply(
+    'openmuse',
+    [{ kind: 'value', names: ['--model'], lift: 'separate-and-long-equals' }],
+    '--model'
+  )
+)
 
 const externalAcpAgents = ['opencode', 'opencode2', 'qwen-code', 'hermes', 'dsh'] as const
 type ExternalAcpAgent = (typeof externalAcpAgents)[number] | 'mistral-vibe'
@@ -225,7 +249,7 @@ const OFF_THINKING_WIRE_EFFORTS: Record<string, string> = { none: 'off', thinkin
 
 // Keep native ACP identifiers for model switches while displaying external catalog effort labels.
 export function externalAcpModels(
-  agent: ExternalHarnessAgent | ExternalAcpAgent,
+  agent: ExternalCatalogHarness | ExternalAcpAgent,
   stdout: string
 ): AgentSessionModelOption[] {
   const wireEffort = (id: string) =>

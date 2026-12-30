@@ -8,6 +8,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export function AgentNotOnPathNotice({ agent }: { agent: AgentCatalogEntry }) {
   const t = useTranslate()
+  const { homepageUrl } = agent
   return (
     <div className="flex shrink-0 items-center justify-between gap-3 rounded-lg border border-status-warning-border px-4 py-2.5 text-xs text-muted-foreground">
       <span>
@@ -23,16 +24,18 @@ export function AgentNotOnPathNotice({ agent }: { agent: AgentCatalogEntry }) {
           }}
         />
       </span>
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        className="shrink-0"
-        onClick={(event) => openAppHttpLink(agent.homepageUrl, { event })}
-      >
-        {t('auto.components.onboarding.AgentStep.9c163bb0e0', 'Install instructions')}
-        <ExternalLink className="size-3" />
-      </Button>
+      {homepageUrl && (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="shrink-0"
+          onClick={(event) => openAppHttpLink(homepageUrl, { event })}
+        >
+          {t('auto.components.onboarding.AgentStep.9c163bb0e0', 'Install instructions')}
+          <ExternalLink className="size-3" />
+        </Button>
+      )}
     </div>
   )
 }

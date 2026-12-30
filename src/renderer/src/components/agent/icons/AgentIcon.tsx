@@ -1,4 +1,5 @@
 import type React from 'react'
+import { Infinity as OpenMuseIcon } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
 import { ClaudeIcon, DroidIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
@@ -44,6 +45,15 @@ export function AgentIcon({
   }
   if (agent === 'opencodex') {
     return <OpenCodexIcon size={size} className={className} monochrome={monochrome} />
+  }
+  if (agent === 'openmuse') {
+    return (
+      <OpenMuseIcon
+        size={size}
+        className={cn(monochrome ? 'text-current' : 'text-primary', className)}
+        aria-hidden
+      />
+    )
   }
   if (agent === 'droid') {
     return <DroidIcon size={size} className={mutedClass} />

@@ -1,3 +1,5 @@
+import { getFirstCommandToken } from '../../shell/command-resolution/command-token-scanner'
+import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
 import type { TerminalWrapperLaunch } from '../choices/terminal-wrapper-launch'
 import { uniqueSourceArgValue } from '../choices/agent-choice-args'
 import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
@@ -85,6 +87,16 @@ export type ResolvedAgentLaunchCommand =
     }
   | { ok: false; error: string }
 
+export function launchesStockMuse(command: string, shell: AgentStartupShell): boolean {
+  const isMuse = (token: string) => isAgentExecutableToken(token, ['muse'])
+  // A saved Windows path can reach a POSIX client, whose tokenizer consumes backslashes.
+  if (isMuse(getFirstCommandToken(command))) {
+    return true
+  }
+  const parsed = tokenizeStartupCommand(command, shell)
+  return parsed.ok && findAgentExecutableIndex(parsed.tokens, shell, isMuse) >= 0
+}
+
 export function resolveAgentLaunchCommand(
   args: AgentLaunchOptionInputs & {
     agent: TuiAgent
@@ -103,6 +115,9 @@ export function resolveAgentLaunchCommand(
   }
 ): ResolvedAgentLaunchCommand {
   const override = args.cmdOverrides[args.agent]
+  if (args.agent === 'openmuse' && override && launchesStockMuse(override, args.shell)) {
+    return { ok: false, error: 'OpenMuse requires its isolated launcher.' }
+  }
   const configured =
     override ||
     getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[args.agent], args.platform, {

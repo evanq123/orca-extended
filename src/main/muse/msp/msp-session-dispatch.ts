@@ -22,6 +22,7 @@ import {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import type { MspAgent } from './msp-launch'
 import type { MspConnection } from './msp-connection'
 import {
   MSP_ERROR_CODES,
@@ -221,8 +222,9 @@ async function admitAndStartMuseTurn(ctx: {
   throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
 }
 
-async function trySteerMuseTurn(ctx: {
+type MuseDispatchContext = {
   input: StructuredAgentSessionDispatchInput
+  agent: MspAgent
   orcaSessionId: string
   mspSessionId: string
   connection: MspConnection
@@ -232,9 +234,14 @@ async function trySteerMuseTurn(ctx: {
   pendingTurnItems: Map<string, string>
   getCurrentOptions: () => Readonly<Record<string, string>>
   approval: MuseMspSessionApprovalMode
-  parts: MspTurnInputPart[]
-  onRequestWritten: (written: boolean) => void
-}): Promise<AgentSessionDispatchOutcome | null> {
+}
+
+async function trySteerMuseTurn(
+  ctx: MuseDispatchContext & {
+    parts: MspTurnInputPart[]
+    onRequestWritten: (written: boolean) => void
+  }
+): Promise<AgentSessionDispatchOutcome | null> {
   const { input, orcaSessionId, mspSessionId, connection, lane, timeline, approval } = ctx
   const liveSteer = input.liveTurnId !== undefined
   const activeJournalTurnId = () => activeJournalTurn(mspSessionId, timeline, lane)
@@ -318,14 +325,14 @@ async function trySteerMuseTurn(ctx: {
           state: 'accepted',
           providerIdentity: {
             provider: 'legacy',
-            agent: 'muse',
+            agent: ctx.agent,
             sessionId: orcaSessionId,
             recordId: `steer:${commandId}`
           },
           answeredInTurn: {
             turn: matchedTurn ?? {
               provider: 'legacy',
-              agent: 'muse',
+              agent: ctx.agent,
               sessionId: orcaSessionId,
               recordId: `turn:${steered.turnId}`
             },
@@ -376,19 +383,11 @@ async function trySteerMuseTurn(ctx: {
   throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
 }
 
-export async function dispatchMuseMspTurn(ctx: {
-  input: StructuredAgentSessionDispatchInput
-  orcaSessionId: string
-  mspSessionId: string
-  connection: MspConnection
-  lane: JsonlRpcTimelineLane
-  timeline: MuseMspTimeline
-  heldSends: Set<string>
-  pendingTurnItems: Map<string, string>
-  getCurrentOptions: () => Readonly<Record<string, string>>
-  approval: MuseMspSessionApprovalMode
-  applyOption: (key: string, value: string, signal?: AbortSignal) => Promise<unknown>
-}): Promise<AgentSessionDispatchOutcome> {
+export async function dispatchMuseMspTurn(
+  ctx: MuseDispatchContext & {
+    applyOption: (key: string, value: string, signal?: AbortSignal) => Promise<unknown>
+  }
+): Promise<AgentSessionDispatchOutcome> {
   const { input, orcaSessionId, mspSessionId, connection, lane, timeline } = ctx
   const liveSteer = input.liveTurnId !== undefined
   const assertProcessMatches = (): void => {
@@ -444,16 +443,7 @@ export async function dispatchMuseMspTurn(ctx: {
   try {
     if (liveSteer || timeline.activeTurnId) {
       const steeredOutcome = await trySteerMuseTurn({
-        input,
-        orcaSessionId,
-        mspSessionId,
-        connection,
-        lane,
-        timeline,
-        heldSends: ctx.heldSends,
-        pendingTurnItems: ctx.pendingTurnItems,
-        getCurrentOptions: ctx.getCurrentOptions,
-        approval: ctx.approval,
+        ...ctx,
         parts,
         onRequestWritten: (written) => {
           requestWritten = written
@@ -495,7 +485,7 @@ export async function dispatchMuseMspTurn(ctx: {
       state: 'accepted',
       providerIdentity: {
         provider: 'legacy',
-        agent: 'muse',
+        agent: ctx.agent,
         sessionId: orcaSessionId,
         recordId: `user:${commandId}`
       },

@@ -2,6 +2,11 @@
 
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { runProcess } from '@orca/process-host'
+import {
+  EXTERNAL_MODEL_LIST_ARGS,
+  externalAcpModels
+} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
@@ -31,7 +36,7 @@ import {
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { StdioMspConnection, type MspConnection } from './msp-connection'
-import { checkMuseMspVersion, resolveMuseMspInvocation } from './msp-launch'
+import { checkMuseMspVersion, resolveMuseMspInvocation, type MspAgent } from './msp-launch'
 import { parseMuseModelCatalog } from './msp-options'
 import { isMspAuthError } from './msp-protocol'
 
@@ -97,6 +102,7 @@ export function mapMuseSkillsToCommands(raw: unknown): AgentSessionSlashCommand[
 }
 
 export type MuseMspCatalogProbeDeps = {
+  agent: MspAgent
   resolveEnvironment: (status?: CatalogEnvironmentStatus) => Promise<NodeJS.ProcessEnv>
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
@@ -111,6 +117,7 @@ async function openEphemeralMuseServe(
     prefixArgs: readonly string[]
     cwd: string
     env: Record<string, string>
+    envToDelete: string[]
   },
   signal?: AbortSignal
 ): Promise<MspConnection> {
@@ -118,7 +125,8 @@ async function openEphemeralMuseServe(
     command: launch.command,
     args: [...launch.prefixArgs, 'serve', '--no-session-log'],
     cwd: launch.cwd,
-    env: launch.env
+    env: launch.env,
+    envToDelete: launch.envToDelete
   }
   const connection = deps.openConnection
     ? deps.openConnection(procLaunch)
@@ -149,9 +157,13 @@ export function createMuseMspModelCatalogProbe(
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
     const cwd = deps.homePath ?? homedir()
-    const accountDir = requireLegacyAgentSessionAccountHome(accountHome).path
+    const { variable, path: accountDir } = requireLegacyAgentSessionAccountHome(accountHome)
+    if (variable !== (deps.agent === 'openmuse' ? 'OPENMUSE_HOME' : 'XDG_DATA_HOME')) {
+      throw new Error('Invalid MSP catalog account binding')
+    }
     const status = { cachedOnly: lookup !== 'recover', stampPrefix: '' }
-    const { env, command, prefixArgs } = await resolveMuseMspInvocation({
+    const { env, envToDelete, command, prefixArgs } = await resolveMuseMspInvocation({
+      agent: deps.agent,
       accountDir,
       resolveEnvironment: () => deps.resolveEnvironment(status),
       commandSettings: deps.resolveCommandSettings?.(),
@@ -160,9 +172,12 @@ export function createMuseMspModelCatalogProbe(
       resolveWorkingDirectory: () => cwd
     })
     assertStructuredAgentResolutionCurrent(operation)
-    const configDir = env.XDG_CONFIG_HOME
-      ? join(env.XDG_CONFIG_HOME, 'muse')
-      : join(cwd, '.config', 'muse')
+    const configFiles =
+      deps.agent === 'openmuse'
+        ? [env.ORCA_MODEL_CATALOG_FILE?.trim(), env.LLM_CATALOG_FILE?.trim()].filter(
+            (file): file is string => !!file
+          )
+        : [join(env.XDG_CONFIG_HOME || join(cwd, '.config'), 'muse', 'settings.json')]
     return {
       identity: { command, prefixArgs, cwd },
       inputStamp: `${status.stampPrefix}${JSON.stringify(
@@ -171,7 +186,7 @@ export function createMuseMspModelCatalogProbe(
           prefixArgs,
           cwd,
           env,
-          configFiles: [join(configDir, 'settings.json')]
+          configFiles
         })
       )}`,
       run: async (
@@ -181,6 +196,36 @@ export function createMuseMspModelCatalogProbe(
         _publish?: AgentModelCatalogProgress
       ): Promise<AgentModelCatalogSuccess> => {
         assertStructuredAgentResolutionCurrent(runOperation)
+        if (deps.agent === 'openmuse') {
+          const result = await runProcess({
+            program: command,
+            args: [...prefixArgs, ...EXTERNAL_MODEL_LIST_ARGS],
+            cwd,
+            env,
+            signal,
+            timeoutMs: PROBE_TIMEOUT_MS,
+            maxOutputBytes: 2 * 1024 * 1024,
+            killOnOutputLimit: true,
+            terminationBarrier: true
+          })
+          signal?.throwIfAborted()
+          assertStructuredAgentResolutionCurrent(runOperation)
+          if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+            throw new Error('OpenMuse model discovery failed')
+          }
+          const models = externalAcpModels('openmuse', result.stdout)
+          if (!models.length) {
+            throw new Error('OpenMuse listed no models')
+          }
+          const selected = models.find((model) => model.isDefault)
+          return {
+            models,
+            origin: 'probe',
+            complete: true,
+            listsEveryModel: true,
+            ...(selected ? { configured: { model: selected.id } } : {})
+          }
+        }
         const versionCheck = await checkMuseMspVersion({ command, prefixArgs, cwd, env })
         assertStructuredAgentResolutionCurrent(runOperation)
         if (versionCheck.status === 'tooOld') {
@@ -188,7 +233,11 @@ export function createMuseMspModelCatalogProbe(
         }
         let connection: MspConnection | null = null
         try {
-          connection = await openEphemeralMuseServe(deps, { command, prefixArgs, cwd, env }, signal)
+          connection = await openEphemeralMuseServe(
+            deps,
+            { command, prefixArgs, cwd, env, envToDelete },
+            signal
+          )
           const raw = await connection.request(
             'model/list',
             {},
@@ -241,15 +290,17 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
     const lifetime = new AbortController()
     const completions = new Set<Promise<unknown>>()
     super({
-      label: 'muse-commands',
+      label: `${deps.agent}-commands`,
       requireExplicitRead: true,
       scanTimeoutMs: SCAN_TIMEOUT_MS,
       missingWorkspaceIsFailure: true,
       resolveWorkspacePath: deps.resolveWorkspacePath,
       accepts: (record) =>
-        record.provider === 'muse' &&
+        record.provider === deps.agent &&
         supportsSupervisedProviderChildLocation(record.location) &&
-        isLegacyAgentSessionAccountHome(record.accountHome),
+        isLegacyAgentSessionAccountHome(record.accountHome) &&
+        record.accountHome.variable ===
+          (deps.agent === 'openmuse' ? 'OPENMUSE_HOME' : 'XDG_DATA_HOME'),
       scan: (record, cwd, isCurrent, _generation, contextSignal, admitted, demand) => {
         const signal = AbortSignal.any([lifetime.signal, contextSignal])
         const run = async (): Promise<AtRestCommandScan> => {
@@ -264,7 +315,8 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
           try {
             admitted()
             const accountDir = requireLegacyAgentSessionAccountHome(record.accountHome).path
-            const { env, command, prefixArgs } = await resolveMuseMspInvocation({
+            const { env, envToDelete, command, prefixArgs } = await resolveMuseMspInvocation({
+              agent: deps.agent,
               accountDir,
               resolveEnvironment: deps.resolveEnvironment,
               commandSettings: deps.resolveCommandSettings?.(),
@@ -275,7 +327,7 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
             try {
               connection = await openEphemeralMuseServe(
                 deps,
-                { command, prefixArgs, cwd, env },
+                { command, prefixArgs, cwd, env, envToDelete },
                 signal
               )
               const raw = await connection.request(

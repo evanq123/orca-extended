@@ -1,3 +1,5 @@
+import { isStockMuseCommand } from '../../muse/openmuse-environment'
+import { stripStockMuseEnvironment } from '../../pty/host-env/openmuse-launch-environment'
 import { StringDecoder } from 'node:string_decoder'
 import { isMissingProviderExecutable } from '../../provider-process/provider-executable-missing'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
@@ -91,11 +93,15 @@ export async function discoverModelsLocal(
     // across workspaces; resolution must not depend on the workspace either.
     useCwdForNative: false
   })
-  const env = mergeCommandEnvironment(
+  const mergedEnv = mergeCommandEnvironment(
     input.env,
     planned.plan.env,
     input.options.wslDistro ? 'linux' : process.platform
   )
+  const env = input.agentId === 'openmuse' ? { ...(mergedEnv ?? process.env) } : mergedEnv
+  if (input.agentId === 'openmuse' && env) {
+    stripStockMuseEnvironment(env)
+  }
   // A listing that renews the login can exit before saving it; pickers keep their saved list.
   if (
     input.agentId === 'claude' &&
@@ -104,7 +110,7 @@ export async function discoverModelsLocal(
   ) {
     return { success: false, error: 'Claude models are listed again after its sign-in renews.' }
   }
-  if (resolved === null) {
+  if (resolved === null || (input.agentId === 'openmuse' && isStockMuseCommand(resolved))) {
     return { success: false, unavailable: { reason: 'cliMissing' }, error: cliNotFoundError(spec) }
   }
   const attempt = await runClaudeBackgroundAttempts({
@@ -154,7 +160,7 @@ async function discoverModelsOnce(
           binary,
           args: plan.args,
           cwd: input.options.cwd,
-          env: input.options.wslDistro ? input.env : env,
+          env: input.options.wslDistro && input.agentId !== 'openmuse' ? input.env : env,
           commandEnv: plan.env,
           wslDistro: input.options.wslDistro,
           stdinMode: plan.stdinPayload === null && !appServer ? 'ignore' : 'pipe',

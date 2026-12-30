@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
+import { resolveOpenMuseHome } from '../openmuse-environment'
 import { isAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionBackgroundTaskStops } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { agentConversationCopyRefusal } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
@@ -21,6 +22,7 @@ import { changeMuseMspThreadGoal } from './msp-goals'
 import {
   resolveMuseAccountDir,
   resolveMuseMspInvocation,
+  type MspAgent,
   type MuseMspResolvedLaunch
 } from './msp-launch'
 import { listMuseMspMcpServers, runMuseMspMcpOperation } from './msp-mcp'
@@ -31,6 +33,7 @@ const GENERATE_TEXT_TIMEOUT_MS = 45_000
 const FORK_TIMEOUT_MS = 30_000
 
 export type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
+  agent: MspAgent
   resolveLaunch: (input: {
     identity: StructuredAgentSessionAcquireInput['identity']
     spawnToken: string
@@ -59,7 +62,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   supportsCreate: NonNullable<StructuredAgentSessionAdapter['supportsCreate']> = (
     location,
     agent
-  ) => agent === 'muse' && this.supportsLocation(location)
+  ) => agent === this.deps.agent && this.supportsLocation(location)
 
   async acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> {
     const id = input.identity.sessionId
@@ -80,6 +83,9 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
         ...(input.targetAccount ? { targetAccount: input.targetAccount } : {})
       })
       input.signal?.throwIfAborted()
+      if (input.identity.agent !== this.deps.agent || launch.agent !== this.deps.agent) {
+        throw new Error('MSP provider identity mismatch')
+      }
       const generation = randomUUID()
       const spawnedIdentity = providerSpawnedProcessIdentity(
         input,
@@ -243,10 +249,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     if (operation.action !== 'status') {
       return { status: 'not-running' }
     }
-    const accountDir =
-      isAgentSessionAccountHome(record.accountHome) && 'path' in record.accountHome
-        ? record.accountHome.path
-        : resolveMuseAccountDir(await this.deps.resolveEnvironment())
+    const accountDir = await this.accountDirectory(record.accountHome)
     const connection = await this.openEphemeralConnection(accountDir, homedir(), true)
     try {
       const servers = await listMuseMspMcpServers(connection)
@@ -270,10 +273,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
       refusal.refusal.createAttemptRefusedBeforeCommit = true
       throw refusal
     }
-    const accountDir =
-      isAgentSessionAccountHome(input.accountHome) && 'path' in input.accountHome
-        ? input.accountHome.path
-        : resolveMuseAccountDir(await this.deps.resolveEnvironment())
+    const accountDir = await this.accountDirectory(input.accountHome)
     const live = this.sessions.get(input.identity.sessionId)
     const connection =
       live && !live.connection.closed
@@ -301,7 +301,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
         .command('session/leave', { sessionId: parsed.session.sessionId }, { timeoutMs: 2_000 })
         .catch(() => undefined)
       return {
-        agent: 'muse',
+        agent: this.deps.agent,
         sessionId: parsed.session.sessionId,
         resumeCursor: parsed.viewCursor
       }
@@ -317,10 +317,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     if (input.shouldExecute && !input.shouldExecute()) {
       return null
     }
-    const accountDir =
-      isAgentSessionAccountHome(input.accountHome) && 'path' in input.accountHome
-        ? input.accountHome.path
-        : resolveMuseAccountDir(await this.deps.resolveEnvironment())
+    const accountDir = await this.accountDirectory(input.accountHome)
     let settleCompletion: ((text: string | null) => void) | undefined
     const targetCommandId = mintMspCommandId()
     const completion = new Promise<string | null>((resolve) => {
@@ -459,6 +456,17 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     return session
   }
 
+  private async accountDirectory(home: unknown): Promise<string> {
+    if (isAgentSessionAccountHome(home) && 'path' in home) {
+      if (home.variable !== (this.deps.agent === 'openmuse' ? 'OPENMUSE_HOME' : 'XDG_DATA_HOME')) {
+        throw new Error('Invalid MSP account binding')
+      }
+      return home.path
+    }
+    const env = await this.deps.resolveEnvironment()
+    return this.deps.agent === 'openmuse' ? resolveOpenMuseHome(env) : resolveMuseAccountDir(env)
+  }
+
   private async openEphemeralConnection(
     accountDir: string,
     cwd: string,
@@ -467,6 +475,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     options: { persistSessionLog?: boolean } = {}
   ): Promise<MspConnection> {
     const invocation = await resolveMuseMspInvocation({
+      agent: this.deps.agent,
       accountDir,
       resolveEnvironment: this.deps.resolveEnvironment,
       commandSettings: this.deps.resolveCommandSettings?.(),
@@ -481,7 +490,8 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
         ...(options.persistSessionLog ? [] : ['--no-session-log'])
       ],
       cwd,
-      env: invocation.env
+      env: invocation.env,
+      envToDelete: invocation.envToDelete
     }
     const connection = this.deps.openConnection
       ? this.deps.openConnection(launch, handlers)

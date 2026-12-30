@@ -37,6 +37,7 @@ export const NATIVE_CHAT_AGENTS = [
   'codex',
   'openclaude',
   'opencodex',
+  'openmuse',
   'grok',
   'opencode',
   'opencode2',
@@ -107,6 +108,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
   // Muse MSP supports Ask (onRequest, judge off), Auto (promptUnmatched, judge on), and Full access (allowAll).
   muse: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
+  openmuse: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
   'qoder-cn': ACP_CHAT_PERMISSION_MODES,
   'mistral-vibe': CLAUDE_CHAT_PERMISSION_MODES,
