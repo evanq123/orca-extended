@@ -211,7 +211,7 @@ export function CodexBillingForm({
             </Label>
             <Input
               id={projectInput}
-              placeholder={t('fork.CodexBillingForm.ea518e9800', 'proj_…')}
+              placeholder={t('fork.CodexBillingForm.projectIdPlaceholder', 'proj_…')}
               autoComplete="off"
               spellCheck={false}
               value={projectId}
@@ -226,7 +226,7 @@ export function CodexBillingForm({
             <Input
               id={keyId}
               type="password"
-              placeholder={t('fork.CodexBillingForm.cf984f5199', 'sk-admin-…')}
+              placeholder={t('fork.CodexBillingForm.adminKeyPlaceholder', 'sk-admin-…')}
               autoComplete="off"
               spellCheck={false}
               value={adminKey}

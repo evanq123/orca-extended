@@ -1,6 +1,6 @@
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { app } from 'electron'
-import { getLinuxPackageType } from './linux-package/linux-update-package-type'
+import { readLinuxPackageType } from './linux-package/linux-update-package-type'
 import { matchesLinuxAsset, rememberManagedUpdate } from './releases/fork-linux'
 import { parse } from 'yaml'
 import { FORK_REPO, forkReleaseUrl } from '#shared/updater/fork-release'
@@ -103,7 +103,7 @@ export class ForkUpdater extends UpdaterSetup {
       return 'not-available'
     }
     if (native) {
-      if (!process.env.APPIMAGE || getLinuxPackageType() !== 'non-root') {
+      if (!process.env.APPIMAGE || (await readLinuxPackageType()) !== 'non-root') {
         return 'not-available'
       }
       const doc = parse(await (await load(`${feed}/latest-linux.yml`)).text(), { maxAliasCount: 0 })

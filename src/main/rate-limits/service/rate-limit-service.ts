@@ -1,11 +1,11 @@
 import { codexApiKeyReading } from '../providers/codex/codex-api-key-reading'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
-import type { ProviderApiSpend } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { BrowserWindow } from 'electron'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
   AntigravityAccountUsage,
   CursorAccountStatus,
+  ProviderApiSpend,
   ProviderRateLimits,
   RateLimitState,
   RuntimeTargetUsageProvider

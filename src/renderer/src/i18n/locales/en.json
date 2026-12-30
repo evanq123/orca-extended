@@ -37931,28 +37931,28 @@
   "fork": {
     "accounts": {
       "search": {
-        "16f0ee47f9": "API key",
-        "8b7d1a3187": "OpenAI",
-        "9b009d7d02": "OpenAI billing",
-        "a10442b669": "monthly budget"
+        "apiKey": "API key",
+        "openAi": "OpenAI",
+        "openAiBilling": "OpenAI billing",
+        "monthlyBudget": "monthly budget"
       }
     },
     "agent": {
       "catalog": {
         "entries": {
           "primary": {
-            "5ec00f3ed9": "OpenCodex",
+            "openCodex": "OpenCodex",
             "openmuse": "OpenMuse"
           }
         }
       }
     },
     "CodexApiKeyForm": {
-      "2cad786279": "sk-proj-…"
+      "apiKeyPlaceholder": "sk-proj-…"
     },
     "CodexBillingForm": {
-      "cf984f5199": "sk-admin-…",
-      "ea518e9800": "proj_…"
+      "adminKeyPlaceholder": "sk-admin-…",
+      "projectIdPlaceholder": "proj_…"
     },
     "plugins": {
       "publishBudget": "Run in the background and display provider budget reports in the desktop usage menu",
@@ -37963,37 +37963,37 @@
       "published": "Published"
     },
     "GeminiBudgetStatus": {
-      "2a01618200": "Gemini API · Monthly",
-      "5a7ba8b4eb": "{{value0}} this month{{value1}}",
-      "7ddb44d8a5": "just now",
-      "9ee59986a1": "{{value0}} hr ago",
-      "b6a6dd01d8": "{{value0}} min ago",
-      "b894c55492": "unpriced",
-      "c8e5998f6a": "API",
-      "f5ab2b9a3b": "{{value0}} days ago",
-      "22965568d2": "Connected",
-      "72021eb70e": "Connecting…",
-      "40c9e59c5e": "Stale",
-      "be5dff52ee": "Check connection",
-      "e159b06187": "Paused"
+      "monthlyTitle": "Gemini API · Monthly",
+      "monthSpend": "{{value0}} this month{{value1}}",
+      "justNow": "just now",
+      "hoursAgo": "{{value0}} hr ago",
+      "minutesAgo": "{{value0}} min ago",
+      "unpriced": "unpriced",
+      "api": "API",
+      "daysAgo": "{{value0}} days ago",
+      "connected": "Connected",
+      "connecting": "Connecting…",
+      "stale": "Stale",
+      "checkConnection": "Check connection",
+      "paused": "Paused"
     },
     "NativeChatInference": {
-      "1ae3fcff1a": "Decode",
-      "43b96ab5b7": "Last turn output: {{value0}} tokens",
-      "57f0b2dd3a": "Last turn token usage",
-      "64bd362ac0": "Last turn input: {{value0}} tokens (including cached)",
-      "6e9abd8d22": "Last turn",
-      "8bc1d53cc5": "In",
-      "9a3c546043": "Out",
-      "a5fee81c7a": "Estimated from the first to last streamed text, including buffering",
-      "b975f9e611": "Uncached input divided by time to first streamed text, including queue and network time",
-      "c39cc53756": "Reported generation speed",
-      "d602d6e653": "Prefill",
-      "dca726db96": "Reported prompt processing speed"
+      "decode": "Decode",
+      "outputTokens": "Last turn output: {{value0}} tokens",
+      "lastTurnUsage": "Last turn token usage",
+      "inputTokens": "Last turn input: {{value0}} tokens (including cached)",
+      "lastTurn": "Last turn",
+      "inputLabel": "In",
+      "outputLabel": "Out",
+      "estimatedDecode": "Estimated from the first to last streamed text, including buffering",
+      "estimatedPrefill": "Uncached input divided by time to first streamed text, including queue and network time",
+      "reportedDecode": "Reported generation speed",
+      "prefill": "Prefill",
+      "reportedPrefill": "Reported prompt processing speed"
     },
     "stats": {
       "search": {
-        "84eec2497a": "project spending"
+        "projectSpending": "project spending"
       }
     }
   }

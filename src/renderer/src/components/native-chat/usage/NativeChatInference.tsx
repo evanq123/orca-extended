@@ -49,26 +49,26 @@ export function NativeChatInference({
           ? `flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-chat-foreground-faint tabular-nums${className ? ` ${className}` : ''}`
           : `flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-2 pt-1 text-xs text-chat-foreground-faint tabular-nums${className ? ` ${className}` : ''}`
       }
-      aria-label={t('fork.NativeChatInference.57f0b2dd3a', 'Last turn token usage')}
+      aria-label={t('fork.NativeChatInference.lastTurnUsage', 'Last turn token usage')}
     >
-      {!inline && <span>{t('fork.NativeChatInference.6e9abd8d22', 'Last turn')}</span>}
+      {!inline && <span>{t('fork.NativeChatInference.lastTurn', 'Last turn')}</span>}
       <span
         className={itemClass}
         title={t(
-          'fork.NativeChatInference.64bd362ac0',
+          'fork.NativeChatInference.inputTokens',
           'Last turn input: {{value0}} tokens (including cached)',
           { value0: input.toLocaleString(locale) }
         )}
       >
-        {t('fork.NativeChatInference.8bc1d53cc5', 'In')} {inputLabel}
+        {t('fork.NativeChatInference.inputLabel', 'In')} {inputLabel}
       </span>
       <span
         className={itemClass}
-        title={t('fork.NativeChatInference.43b96ab5b7', 'Last turn output: {{value0}} tokens', {
+        title={t('fork.NativeChatInference.outputTokens', 'Last turn output: {{value0}} tokens', {
           value0: output.toLocaleString(locale)
         })}
       >
-        {t('fork.NativeChatInference.9a3c546043', 'Out')} {outputLabel}
+        {t('fork.NativeChatInference.outputLabel', 'Out')} {outputLabel}
       </span>
       {prefill !== undefined && (
         <span
@@ -76,13 +76,13 @@ export function NativeChatInference({
           title={
             estimated
               ? t(
-                  'fork.NativeChatInference.b975f9e611',
+                  'fork.NativeChatInference.estimatedPrefill',
                   'Uncached input divided by time to first streamed text, including queue and network time'
                 )
-              : t('fork.NativeChatInference.dca726db96', 'Reported prompt processing speed')
+              : t('fork.NativeChatInference.reportedPrefill', 'Reported prompt processing speed')
           }
         >
-          {t('fork.NativeChatInference.d602d6e653', 'Prefill')} {prefix}
+          {t('fork.NativeChatInference.prefill', 'Prefill')} {prefix}
           {formatRate(prefill)} {unit}
         </span>
       )}
@@ -92,13 +92,13 @@ export function NativeChatInference({
           title={
             estimated
               ? t(
-                  'fork.NativeChatInference.a5fee81c7a',
+                  'fork.NativeChatInference.estimatedDecode',
                   'Estimated from the first to last streamed text, including buffering'
                 )
-              : t('fork.NativeChatInference.c39cc53756', 'Reported generation speed')
+              : t('fork.NativeChatInference.reportedDecode', 'Reported generation speed')
           }
         >
-          {t('fork.NativeChatInference.1ae3fcff1a', 'Decode')} {prefix}
+          {t('fork.NativeChatInference.decode', 'Decode')} {prefix}
           {formatRate(decode)} {unit}
         </span>
       )}

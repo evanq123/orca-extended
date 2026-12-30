@@ -53,14 +53,14 @@ function Age({ at, now }: { at: number; now: number }) {
   return (
     <time dateTime={time.toISOString()} title={exact} aria-label={exact}>
       {delta < 1
-        ? t('fork.GeminiBudgetStatus.7ddb44d8a5', 'just now')
+        ? t('fork.GeminiBudgetStatus.justNow', 'just now')
         : delta < 60
-          ? t('fork.GeminiBudgetStatus.b6a6dd01d8', '{{value0}} min ago', { value0: delta })
+          ? t('fork.GeminiBudgetStatus.minutesAgo', '{{value0}} min ago', { value0: delta })
           : delta < 1440
-            ? t('fork.GeminiBudgetStatus.9ee59986a1', '{{value0}} hr ago', {
+            ? t('fork.GeminiBudgetStatus.hoursAgo', '{{value0}} hr ago', {
                 value0: Math.floor(delta / 60)
               })
-            : t('fork.GeminiBudgetStatus.f5ab2b9a3b', '{{value0}} days ago', {
+            : t('fork.GeminiBudgetStatus.daysAgo', '{{value0}} days ago', {
                 value0: Math.floor(delta / 1440)
               })}
     </time>
@@ -124,7 +124,7 @@ export function GeminiBudgetChip({ view, compact }: { view: BudgetView; compact:
       <ProviderIcon provider="gemini" size={12} />
       {report && !compact
         ? amountWithEstimate(report, view.estimatedUsd)
-        : t('fork.GeminiBudgetStatus.c8e5998f6a', 'API')}
+        : t('fork.GeminiBudgetStatus.api', 'API')}
       {status !== 'ready' && (
         <StatusIcon
           aria-hidden="true"
@@ -141,7 +141,7 @@ export function GeminiBudgetChip({ view, compact }: { view: BudgetView; compact:
 
 export function monthlyBudgetLabel(view: BudgetView) {
   if (view.report) {
-    return translate('fork.GeminiBudgetStatus.5a7ba8b4eb', '{{value0}} this month{{value1}}', {
+    return translate('fork.GeminiBudgetStatus.monthSpend', '{{value0}} this month{{value1}}', {
       value0: amountWithEstimate(view.report, view.estimatedUsd),
       value1: view.status === 'stale' ? ' · stale' : ''
     })
@@ -181,7 +181,7 @@ export function ProviderBudgetStatus({ view }: { view: BudgetView }) {
           {view.provider === 'gemini' ? (
             <>
               <ProviderIcon provider="gemini" size={14} />
-              {t('fork.GeminiBudgetStatus.2a01618200', 'Gemini API · Monthly')}
+              {t('fork.GeminiBudgetStatus.monthlyTitle', 'Gemini API · Monthly')}
             </>
           ) : (
             view.provider
@@ -212,8 +212,7 @@ export function ProviderBudgetStatus({ view }: { view: BudgetView }) {
           {view.pricedTurns !== undefined && view.pricedTurns < view.turns && (
             <>
               {' '}
-              · {view.turns - view.pricedTurns}{' '}
-              {t('fork.GeminiBudgetStatus.b894c55492', 'unpriced')}
+              · {view.turns - view.pricedTurns} {t('fork.GeminiBudgetStatus.unpriced', 'unpriced')}
             </>
           )}
         </div>

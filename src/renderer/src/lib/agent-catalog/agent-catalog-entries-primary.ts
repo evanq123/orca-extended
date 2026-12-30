@@ -35,7 +35,7 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
     },
     {
       id: 'opencodex',
-      label: translate('fork.agent.catalog.entries.primary.5ec00f3ed9', 'OpenCodex'),
+      label: translate('fork.agent.catalog.entries.primary.openCodex', 'OpenCodex'),
       cmd: 'opencodex',
       homepageUrl: 'https://github.com/openai/codex'
     },

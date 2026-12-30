@@ -82,7 +82,7 @@ export function CodexApiKeyForm({
           value={key}
           disabled={busy}
           {...field.props}
-          placeholder={t('fork.CodexApiKeyForm.2cad786279', 'sk-proj-…')}
+          placeholder={t('fork.CodexApiKeyForm.apiKeyPlaceholder', 'sk-proj-…')}
           onChange={(event) => setKey(event.target.value)}
         />
         {field.hint}
