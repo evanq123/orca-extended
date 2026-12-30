@@ -99,7 +99,12 @@ describe('the host list in an agent terminal', () => {
     const input = launch('claude', 'claude --foo')
     const { command } = await withTerminalMcpServers(input, { relay, hostFolder })
 
-    const file = /--mcp-config=([^' ]+)/.exec(command ?? '')?.[1]
+    // A quoted path can span several shell fragments, especially with Windows separators.
+    const parsed = tokenizeStartupCommand(command ?? '', input.shell)
+    const prefix = '--mcp-config='
+    const file = parsed.ok
+      ? parsed.tokens.find((arg) => arg.startsWith(prefix))?.slice(prefix.length)
+      : undefined
     expect(file).toBeDefined()
     expect(command).not.toContain(TOKEN)
     expect(command).not.toContain('hunter2')

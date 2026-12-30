@@ -1,7 +1,7 @@
 // Guards data-loss and identity invariants for Muse AI Vault adoption, deletion, and MSP handle fallback.
 
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -148,7 +148,7 @@ describe('Muse AI Vault adoption, deletion, and handle replacement', () => {
 
     expect(
       await MUSE_TRANSCRIPT_IMPORT.admitTranscriptPath({ store, transcriptPath: transcript })
-    ).toBe(transcript)
+    ).toBe(await realpath(transcript))
     const subagentFile = join(sessionDir, 'subagents', 'child', 'session.jsonl')
     await mkdir(join(sessionDir, 'subagents', 'child'), { recursive: true })
     await writeFile(subagentFile, `${validLine}\n`)
