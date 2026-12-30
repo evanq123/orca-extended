@@ -13,7 +13,7 @@ import type { RateLimitService } from '../rate-limits/service/rate-limit-service
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
-import { runCodexLoginSession } from './login/codex-login-session'
+import { buildCodexLoginProxyEnv, runCodexLoginSession } from './login/codex-login-session'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
@@ -296,6 +296,7 @@ export class CodexAccountService {
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
       await runCodexLoginSession(managedHomePath, {
+        proxyEnv: buildCodexLoginProxyEnv(this.store.getSettings()),
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: spawnLogin,
         killProcessTree: killLoginProcessTree,

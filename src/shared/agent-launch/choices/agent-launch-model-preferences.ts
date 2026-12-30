@@ -56,8 +56,9 @@ type LaunchRequest = {
   model?: string
   effort?: string
   serviceTier?: 'fast'
-  listedEfforts?: readonly string[]
   thinking?: true
+  /** Efforts the launching host lists for this model. Null means the listing timed out. */
+  listedEfforts?: readonly string[] | null
 }
 
 export function checkAgentLaunchModelPreferences(
@@ -105,7 +106,7 @@ export function checkAgentLaunchModelPreferences(
     [],
     undefined,
     undefined,
-    args.listedEfforts
+    args.listedEfforts ?? undefined
   )
   // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
   if (
@@ -178,10 +179,9 @@ function catalogPreferences(
       'Cursor requires a base --model to compose effort, Fast or Thinking.'
     )
   }
+  const listedEfforts = args.listedEfforts ?? undefined
   if (args.effort && !requiresLiveEffortOption(args.agent)) {
-    const supported = args.listedEfforts
-      ? ` Supported efforts: ${args.listedEfforts.join(', ')}.`
-      : ''
+    const supported = listedEfforts ? ` Supported efforts: ${listedEfforts.join(', ')}.` : ''
     if ((args.agent === 'opencode' || args.agent === 'opencode2') && args.model?.includes('#')) {
       return refuse(
         'invalid_argument',
@@ -194,12 +194,15 @@ function catalogPreferences(
         ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
         : undefined)
     const accepted = option
-      ? launchAcceptsChoice(catalog, model, option, args.effort, args.listedEfforts)
+      ? launchAcceptsChoice(catalog, model, option, args.effort, listedEfforts)
       : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
     if (!accepted) {
       return refuse(
         'invalid_argument',
-        `Agent ${args.agent} model ${args.model ?? '(configured)'} does not support effort ${args.effort}.${supported}`
+        // Older remote retries recognize “requested launch preferences” as a pre-launch refusal.
+        args.listedEfforts === null
+          ? `Timed out checking the requested launch preferences for ${args.agent} model ${args.model ?? '(configured)'} (effort ${args.effort}). The model list did not finish loading.`
+          : `Agent ${args.agent} model ${args.model ?? '(configured)'} does not support effort ${args.effort}.${supported}`
       )
     }
   }

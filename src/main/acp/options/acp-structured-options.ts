@@ -52,6 +52,8 @@ export class AcpStructuredOptions {
   writing = 0
   /** While Orca's hidden model command runs, its reply belongs to it, never to the chat. */
   commandReply: string | null = null
+  /** The last model OMP reported while answering an applied selection. */
+  answering?: { input: string; original: string; model: string }
   // The model and effort a selector resolved to when the agent echoed only the concrete values.
   private selectorProof: Readonly<Record<string, string | undefined>> | null = null
   // Where Plan is a value of the permission option: tracks the permission mode it replaced.
@@ -103,6 +105,7 @@ export class AcpStructuredOptions {
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
     this.resolvesConfig = origin === 'new'
     this.needsModelPin = this.dialect.pinInitialModel === true
+    this.answering = undefined
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
@@ -209,6 +212,28 @@ export class AcpStructuredOptions {
 
   notePick(key: string): void {
     this.picked.add(key)
+  }
+
+  get settledSelection() {
+    return this.writing || this.unsettled.size ? null : (this.selectorProof ?? this.currentValues())
+  }
+
+  ompPromptSelection(input: string | undefined) {
+    const model = this.settledSelection?.model
+    const prior = this.answering
+    if (prior && prior.input === input && prior.model === model) {
+      return { input, original: prior.original }
+    }
+    if (!input || !model || model === 'default' || input === 'default') {
+      return
+    }
+    if (
+      model === input ||
+      (this.appliedInput.get('model') === input && this.selectorProof?.model === model)
+    ) {
+      return { input, original: model }
+    }
+    return undefined
   }
 
   adoptConfigOptions(configOptions: SessionConfigOption[] | null | undefined): void {

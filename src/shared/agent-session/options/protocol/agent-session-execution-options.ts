@@ -9,6 +9,7 @@ export const AgentSessionExecutionOptionsSchema = lazyZodSchema(() =>
     personality: z.string().min(1).max(64).optional(),
     thinking: z.enum(['true', 'false']).optional(),
     fastMode: z.enum(['true', 'false']).optional(),
+    ultracode: z.enum(['true', 'false']).optional(),
     serviceTier: z.string().min(1).max(64).optional(),
     interactionMode: z.enum(['default', 'plan']).optional()
   })
@@ -29,11 +30,12 @@ export function withChatModel(
   options: Readonly<Record<string, string>> | undefined,
   chat: Readonly<Record<string, string>> | undefined
 ): Record<string, string> {
-  const { model: _model, effort: _effort, ...rest } = options ?? {}
+  const { model: _model, effort: _effort, ultracode: _ultracode, ...rest } = options ?? {}
   return {
     ...rest,
     ...(chat?.model ? { model: chat.model } : {}),
-    ...(chat?.effort ? { effort: chat.effort } : {})
+    ...(chat?.effort ? { effort: chat.effort } : {}),
+    ...(chat?.ultracode ? { ultracode: chat.ultracode } : {})
   }
 }
 

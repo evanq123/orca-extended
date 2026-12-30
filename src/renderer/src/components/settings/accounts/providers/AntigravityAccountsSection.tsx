@@ -221,8 +221,8 @@ function SavedAntigravityAccounts({
     }
   }, [])
 
-  const handleRename = (account: AntigravityAccountSummary, displayName: string): void => {
-    void runAntigravityAccountRename({
+  const handleRename = (account: AntigravityAccountSummary, displayName: string): Promise<void> =>
+    runAntigravityAccountRename({
       owner,
       target,
       hostLabel: renameHostLabel,
@@ -231,7 +231,6 @@ function SavedAntigravityAccounts({
       mounted,
       setRenamingAccountIds
     })
-  }
 
   /** `keepShown`: a background re-read, which leaves an error on screen. */
   async function perform(
@@ -449,7 +448,7 @@ function SavedAntigravityAccounts({
           start: setRenameTarget,
           save: (account, displayName) => {
             setRenameTarget((current) => (current?.id === account.id ? null : current))
-            handleRename(account, displayName)
+            return handleRename(account, displayName)
           },
           cancel: (account) =>
             setRenameTarget((current) => (current?.id === account.id ? null : current))

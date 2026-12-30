@@ -87,11 +87,50 @@ jobs:
           pnpm run typecheck
           pnpm run verify:rpc-params-catalog
           pnpm run verify:bundled-skill-guides
+          pnpm run verify:plugin-authoring-skill-references
           pnpm run check:unused-export-ratchet
       - name: Check dated release manifests and installer selection
         run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
       - name: Check budget permissions and account isolation
         run: pnpm test src/main/agent-usage/plugin-budgets.test.ts --maxWorkers=2
+      - name: Check custom agent registration, launch options and host compatibility
+        run: >-
+          pnpm test
+          src/shared/acp/custom-acp-agents.test.ts
+          src/shared/agent-launch/custom-cli-agents.test.ts
+          src/main/acp/launch/custom-acp-launch-registry.test.ts
+          src/main/acp/registry/custom-acp-registry-install.test.ts
+          src/shared/agent-launch/choices/agent-launch-preferences.test.ts
+          src/shared/agent-launch/choices/chat-only-effort.test.ts
+          src/renderer/src/lib/agent-session/resume/history/paired-host-resume-settings.test.ts
+          src/renderer/src/lib/agent-session/accounts/codex/codex-session-restart.test.ts
+          --maxWorkers=2
+      - name: Check Muse and OpenMuse isolation, approval and recovery
+        run: >-
+          pnpm test
+          src/main/muse/msp/muse-msp-session.test.ts
+          src/main/muse/msp/muse-msp-recovery-and-fork.test.ts
+          src/main/muse/msp/muse-msp-approval-mode.test.ts
+          src/main/muse/muse-adoption-and-deletion.test.ts
+          src/main/mcp-servers/terminal/terminal-mcp-launch.test.ts
+          src/main/daemon/providers/adapter/daemon-pty-sleep-adoption.test.ts
+          --maxWorkers=2
+      - name: Check plugin capabilities, WSL workspace listing and worker lifecycle
+        run: >-
+          pnpm test
+          src/shared/plugins/authoring/plugin-host-call-checks.test.ts
+          src/main/plugins/workers/host-api/plugin-wsl-host-workspace-list.test.ts
+          src/main/plugins/workers/plugin-worker-manager.test.ts
+          src/main/plugins/catalog/plugin-update-approval.test.ts
+          --maxWorkers=2
+      - name: Check updater retries and restart handling
+        run: >-
+          pnpm test
+          src/shared/updater/automatic-update-mode.test.ts
+          src/main/updater/lifecycle/update-auto-downloads.test.ts
+          src/main/updater/lifecycle/update-downloads.test.ts
+          src/main/updater/mac-install/update-reopen-guard.test.ts
+          --maxWorkers=2
       - name: Check worker launch preferences and CLI recovery
         run: >-
           pnpm test
@@ -229,6 +268,7 @@ jobs:
           pnpm run typecheck
           pnpm run verify:rpc-params-catalog
           pnpm run verify:bundled-skill-guides
+          pnpm run verify:plugin-authoring-skill-references
           pnpm test src/main/updater/releases/fork-manifest.test.ts --maxWorkers=2
       - name: Verify desktop certificate exceptions on this OS
         run: pnpm test src/main/browser/certificate-trust --maxWorkers=2

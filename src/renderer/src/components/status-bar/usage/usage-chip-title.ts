@@ -11,7 +11,21 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
-import { formatUsagePercentageLabel } from './usage-percentage-label'
+import {
+  formatBareUsagePercentage,
+  formatUsagePercentageLabel,
+  usageLimitName
+} from './usage-percentage-label'
+import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
+import { isGroupedUsagePool } from '#shared/agent-usage/display/grouped-usage-pool'
+import { getEarlierReadingLabel } from '#shared/agent-usage/status-copy/earlier-reading-copy'
+import {
+  getHeadlineLimits,
+  getUsageHeadlineSection,
+  type UsageSection
+} from './usage-headline-sections'
+import { formatPoolWindowLabel } from './usage-pool-label'
+import { getUsageChipDescription } from './UsageErrorAlert'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 
 /**
@@ -33,6 +47,70 @@ export function formatUsageChipTitle(
   const subject =
     !name || name.startsWith(providerName) ? name || providerName : `${providerName} ${name}`
   return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
+}
+
+/** A chip's two limits: "5h 12% · Weekly 100% used". The chip's own number is always one of them. */
+function formatUsageLimits(
+  p: ProviderRateLimits,
+  limits: readonly UsageSection[],
+  display: UsagePercentageDisplay,
+  t: Translate
+): string {
+  if (!limits.some(({ window }) => Number.isFinite(window.usedPercent))) {
+    return t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')
+  }
+  return limits
+    .map((limit, index) => {
+      const format =
+        index === limits.length - 1 ? formatUsagePercentageLabel : formatBareUsagePercentage
+      return `${usageLimitName(p, limit, t)} ${format(limit.window.usedPercent, display, t)}`
+    })
+    .join(' · ')
+}
+
+/** A Detailed chip shortens its group names, so its hover lists every group in full. */
+function formatUsageGroups(
+  p: ProviderRateLimits,
+  display: UsagePercentageDisplay,
+  t: Translate
+): string {
+  const groups = Map.groupBy((p.buckets ?? []).filter(isGroupedUsagePool), ({ group }) => group)
+  return [...groups]
+    .map(([group, windows]) => {
+      const limits = windows.map((window) => ({ window, label: formatPoolWindowLabel(window, t) }))
+      return `${group}: ${formatUsageLimits(p, limits, display, t)}`
+    })
+    .join('\n')
+}
+
+/** What a status bar chip's hover says; `named` starts it with the agent for lists of chips. */
+export function formatUsageChipReading(
+  p: ProviderRateLimits,
+  display: UsagePercentageDisplay,
+  t: Translate,
+  locale: string,
+  { groups = false, named = false }: { groups?: boolean; named?: boolean } = {}
+): string {
+  if (p.apiSpend) {
+    return formatApiSpendChipTitle(p, p.apiSpend, t, locale)
+  }
+  const name = getProviderDisplayName(p.provider)
+  const billing = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
+  if (billing) {
+    return `${name} · ${billing.label}`
+  }
+  const notice = getUsageChipDescription(p, t)
+  if (notice) {
+    return notice
+  }
+  const headline = getUsageHeadlineSection(p, t, 'all')
+  const reading = !headline
+    ? formatUsageChipTitle(p, undefined, display, t)
+    : groups && isGroupedUsagePool(headline.window)
+      ? formatUsageGroups(p, display, t)
+      : formatUsageLimits(p, getHeadlineLimits(p, headline.window, t), display, t)
+  const earlier = getEarlierReadingLabel(p, t, locale)
+  return [named && headline ? `${name}: ${reading}` : reading, earlier].filter(Boolean).join('\n')
 }
 
 /** OpenCode's spend covers every provider it bills, not only Go, so it drops "Go". */

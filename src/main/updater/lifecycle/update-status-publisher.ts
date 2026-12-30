@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { statusesEqual } from '../releases/updater-fallback'
+import { isMissingReleaseArtifactFailure, statusesEqual } from '../releases/updater-fallback'
 import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
 import type { UpdateCheckOptions, UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
@@ -59,7 +59,8 @@ export class UpdateStatusPublisher {
     if (
       this.updater.feed.fork &&
       available.releaseUrl &&
-      (status.state === 'downloading' ||
+      (status.state === 'available' ||
+        status.state === 'downloading' ||
         status.state === 'downloaded' ||
         status.state === 'error') &&
       (status.version === undefined || status.version === available.version)
@@ -114,7 +115,11 @@ export class UpdateStatusPublisher {
     this.notifyWindow('updater:status', decoratedStatus)
   }
 
-  sendError(failure: string | UpdaterCodedMessage, userInitiated?: boolean): void {
+  sendError(
+    failure: string | UpdaterCodedMessage,
+    userInitiated?: boolean,
+    sourceError?: unknown
+  ): void {
     const coded = typeof failure === 'string' ? { message: failure } : failure
     const { message } = coded
     if (
@@ -131,11 +136,15 @@ export class UpdateStatusPublisher {
         message: 'Windows update signature check could not run'
       })
     }
+    const failurePhase = this.status.state === 'downloading' ? 'download' : undefined
+    if (failurePhase === 'download' && isMissingReleaseArtifactFailure(message, sourceError)) {
+      this.updater.available.markMissingArtifact()
+    }
     this.send({
       state: 'error',
       ...coded,
       userInitiated,
-      ...(this.status.state === 'downloading' ? { failurePhase: 'download' } : {})
+      ...(failurePhase ? { failurePhase } : {})
     })
   }
 

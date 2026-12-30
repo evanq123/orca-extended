@@ -90,15 +90,16 @@ export class MuseMspSession {
   lane: JsonlRpcTimelineLane | undefined
   readonly heldSends = new Set<string>()
   private readonly sink: NonNullable<ReturnType<typeof providerTimelineSink>>
-  private prompts!: MuseMspPrompts
-  private subagents!: MuseMspSubagents
-  private timeline!: MuseMspTimeline
+  private prompts: MuseMspPrompts = undefined!
+  private subagents: MuseMspSubagents = undefined!
+  private timeline: MuseMspTimeline = undefined!
   private catalogEntries: MspModelCatalogEntry[] = []
   private currentModel: string | undefined
   private currentEffort: string | undefined
   private readonly approval: MuseMspSessionApprovalMode
   private _mspSessionId: string | null = null
   private _viewCursor: string | null = null
+  private readonly cursorSaveState = { failing: false }
   private _commands: AgentSessionSlashCommand[] | undefined
   private _openedLink: AgentSessionProviderHandleLink | null = null
   private subagentHydration: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle'
@@ -291,8 +292,7 @@ export class MuseMspSession {
       onSkillsChanged: () => void this.refreshCommands().catch(() => undefined),
       onViewCursor: (cursor) => {
         this._viewCursor = cursor
-      },
-      onNotification: (method, params) => this.handleNotification(method, params)
+      }
     })
     this.lane = built.lane
     this.prompts = built.prompts
@@ -300,17 +300,19 @@ export class MuseMspSession {
     this.timeline = built.timeline
   }
 
-  async dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome> {
+  private requireOpenSession() {
     if (!this._mspSessionId || !this.lane) {
       throw new Error('Muse MSP session is not open')
     }
+    return { connection: this.connection, lane: this.lane, mspSessionId: this._mspSessionId }
+  }
+
+  async dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome> {
     return dispatchMuseMspTurn({
+      ...this.requireOpenSession(),
       agent: this.launch.agent,
       input,
       orcaSessionId: this.input.identity.sessionId,
-      mspSessionId: this._mspSessionId,
-      connection: this.connection,
-      lane: this.lane,
       timeline: this.timeline,
       heldSends: this.heldSends,
       pendingTurnItems: this.pendingTurnItems,
@@ -324,13 +326,8 @@ export class MuseMspSession {
   }
 
   async compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
-    if (!this._mspSessionId || !this.lane) {
-      throw new Error('Muse MSP session is not open')
-    }
     return compactMuseMspSession({
-      connection: this.connection,
-      lane: this.lane,
-      mspSessionId: this._mspSessionId,
+      ...this.requireOpenSession(),
       command,
       onActiveChange: (active) => {
         this.activeCompactTurn = active
@@ -496,7 +493,9 @@ export class MuseMspSession {
       fence: this.input.fence,
       linkId: `muse-msp-${randomUUID()}`,
       transport: MUSE_MSP_HANDLE_TRANSPORT,
-      persistResumePoint: this.deps.persistResumePoint
+      persistResumePoint: this.deps.persistResumePoint,
+      logger: this.deps.logger,
+      saveState: this.cursorSaveState
     })
   }
 
@@ -505,6 +504,10 @@ export class MuseMspSession {
       return
     }
     this.publishedExit = true
+    const recovered = this.timeline?.todos.release()
+    if (recovered?.length) {
+      this.lane?.apply(recovered)
+    }
     finalizeMuseMspExit({
       error,
       expected,

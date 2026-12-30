@@ -42,6 +42,7 @@ const read = vi.fn<(url: string) => Promise<Response>>()
 const install = vi.fn(async () => {})
 const native = Object.assign(new EventEmitter(), {
   allowDowngrade: true,
+  autoInstallOnAppQuit: false,
   setFeedURL: vi.fn(),
   checkForUpdates: vi.fn(),
   downloadUpdate: vi.fn(async () => []),
@@ -110,10 +111,34 @@ it('checks the dated manifest before using the installer for the running host', 
     version,
     releaseUrl: forkReleaseUrl(tag)
   })
+  if (system === 'linux') {
+    native.downloadUpdate.mockImplementationOnce(async () => {
+      native.emit('update-downloaded', { ...info, sha512: 'wrong' })
+      return []
+    })
+  }
   updater.downloadUpdate()
   await vi.advanceTimersByTimeAsync(1)
   expect(native.checkForUpdates).toHaveBeenCalledTimes(system === 'linux' ? 1 : 0)
   expect(native.downloadUpdate).toHaveBeenCalledTimes(system === 'linux' ? 1 : 0)
   expect(install).toHaveBeenCalledTimes(system === 'linux' ? 0 : 1)
   expect(native.quitAndInstall).not.toHaveBeenCalled()
+  if (system === 'linux') {
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', failurePhase: 'download' })
+    native.emit('update-downloaded', info)
+    updater.applyTeamPolicyBeforeQuit()
+    expect(native.autoInstallOnAppQuit).toBe(false)
+    native.downloadUpdate.mockImplementationOnce(async () => {
+      native.emit('update-downloaded', info)
+      return []
+    })
+    updater.downloadUpdate()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(updater.getUpdateStatus()).toMatchObject({
+      state: 'downloaded',
+      version,
+      releaseUrl: forkReleaseUrl(tag)
+    })
+    expect(native.autoInstallOnAppQuit).toBe(true)
+  }
 })

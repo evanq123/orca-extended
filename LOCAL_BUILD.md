@@ -34,6 +34,8 @@ Install Node 24+ and pnpm matching `packageManager` in `package.json`, then run:
 3. Leave the enrolled Mac awake with the coordinator user logged in and build storage mounted. Its LaunchAgent scans closed PRs and replays label history, including merges missed while offline. It reserves an unpublished draft for the exact merge commit and dispatches the hosted x64 and separate private Apple silicon workflows. Monitor Actions and the Mac coordinator log. Keep the draft, title and assets intact during recovery.
 4. After all four installers pass verification, the Mac publishes once, checks the tag and latest release and downloads all eight public assets again. Confirm completion in its log and on the [release page](https://github.com/evanq123/orca-extended/releases). A failed check leaves work pending for inspection. For a hosted outage, inspect the run and rerun failed jobs only. The coordinator resumes that run.
 
+For verification before merging, dispatch **Fork release** on the PR’s `release/` branch with `verify_only=true`, the PR number and the full current head SHA for `revision`. Leave the tag, version and draft ID empty. Confirm all four verification jobs pass and packaging and publication jobs are skipped. A new push needs a fresh run.
+
 For a hosted build rehearsal, select **Actions → Fork release → Run workflow** on `fork/stable`. Supply the approved PR number, full merge SHA, tag and desktop version from the coordinator dry run. Leave the draft ID empty. This builds without uploading. Only the coordinator supplies a draft ID. The public workflow never publishes or accesses the signing account. Keep automated publication disabled while rehearsing a qualifying PR.
 
 ### Tags, versions and downloads
@@ -46,7 +48,9 @@ Fork builds default to notifying before downloading. Turn off checks for local e
 
 ## External Harness & Model Catalog Contract
 
-Orca supports custom isolated harness wrappers without hardcoding any specific gateway tool:
+In **Settings → Agents**, use upstream custom ACP or CLI registration for additional programs. Use the dedicated OpenClaude, OpenCodex and OpenMuse entries for launcher catalog discovery, provider-specific permissions and session recovery. A custom ACP entry discovers models through a session and cannot replace an existing provider’s saved identity.
+
+These launcher contracts work with any compatible configured endpoint.
 
 - **`openclaude` and `opencodex`**:
   - Model discovery: `<cmd> --orca-models-json` returning `{ selected?: string, models: [{ id, name?, context_window?, available?, kind?, fast_mode?, reasoning?: { default?, options? } }] }`.

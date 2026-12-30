@@ -2,7 +2,7 @@ import { managedSwitchHistory } from './account-refusals'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -10,6 +10,7 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { ClaudeAccountSelection } from '../../claude-accounts/selection/claude-account-selection'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
+import { CodexAccountIdentity } from '../../codex-accounts/credentials/codex-account-identity'
 import { CodexAccountSelection } from '../../codex-accounts/account-management/codex-account-selection'
 import {
   HOST_TEST_SESSION as SESSION,
@@ -74,7 +75,7 @@ export async function createRenewalRig(
   const updateSettings = (patch: Partial<typeof state>) => {
     state = { ...state, ...patch }
   }
-  const store = { getSettings, updateSettings }
+  const store = { getSettings, updateSettings, updateSettingsAndFlush: vi.fn() }
   const router = new ClaudeProfileRouter({ getSettings, dataRoot: root, userHome: root, env: {} })
   if (provider === 'claude') {
     installClaudeProfileRouter(router)
@@ -113,13 +114,15 @@ export async function createRenewalRig(
   const { readings, inactiveClaude, inactiveCodex } = rateLimits['parts']
   const cache = provider === 'claude' ? inactiveClaude.cache : inactiveCodex.cache
 
+  const identity = new CodexAccountIdentity((path) => path)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host selection path runs with isolated fixture homes.
   const codexDeps = {
     store,
     rateLimits,
     configMirror: { safeSyncToManagedHomes: async () => {} },
     runtimeHome: { syncForCurrentSelection: () => {} },
-    readIdentityFromHostHome: (_path: string, id: string) => ({ providerAccountId: id }),
+    readIdentityFromHostHome: (path: string, _id: string, validate?: (auth: string) => boolean) =>
+      identity.readFromTrustedHome(path, validate),
     resolveSystemDefault: async () => null
   } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0]
   const selection =
@@ -285,7 +288,7 @@ export async function createRenewalRig(
       }),
     stop: async (
       id: string,
-      resetsAt: number | 'signed-out' | undefined,
+      resetsAt: number | 'signed-out' | 'no-plan' | undefined,
       at: number,
       weekly = false,
       name = 'usage-limited',
@@ -299,7 +302,9 @@ export async function createRenewalRig(
       const failure =
         resetsAt === 'signed-out'
           ? agentSessionFailureFact('notSignedIn')
-          : makeLimitFailure(provider, resetsAt, weekly)
+          : resetsAt === 'no-plan'
+            ? agentSessionFailureFact('providerResponseFailed', { noSubscription: true })
+            : makeLimitFailure(provider, resetsAt, weekly)
       await appendFailedTurn(journal, turn, failure)
     },
     dispose: async () => {

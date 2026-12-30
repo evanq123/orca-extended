@@ -1,5 +1,6 @@
 import { getAgentLaunchExecutableName } from '#shared/agent-launch/startup/agent-command-line-intent'
 import { stripStockMuseEnvironment } from '../../../pty/host-env/openmuse-launch-environment'
+import { applyAgyTerminalLogin } from '../../../antigravity/credentials/native-credential-slot'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
@@ -260,6 +261,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
+    if (isLocalHostShell && input.isDaemonHostSpawn) {
+      applyAgyTerminalLogin(env, projectEnv)
+    }
     injectTerminalProjectEnv(projectEnv, spawnOptions, env)
     await keepClaudePluginUpdates(input, spawnOptions, projectEnv, shell)
     // Daemon spawns must honor saved Windows shell preference too.

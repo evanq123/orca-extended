@@ -10,6 +10,7 @@ import {
 export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
   'model',
   'effort',
+  'ultracode',
   'fastMode',
   'thinking',
   'serviceTier'
@@ -30,10 +31,7 @@ export function narrowStructuredLaunchSeedOptions(
   const seeded: Record<string, string> = {}
   for (const id of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
     const value = values?.[id]
-    if (id !== 'fastMode' && id !== 'thinking' && !(typeof value === 'string' && value.trim())) {
-      continue
-    }
-    if (typeof value === 'string' || typeof value === 'boolean') {
+    if (typeof value === 'boolean' || (typeof value === 'string' && value.trim())) {
       const encoded = encodeStructuredAgentSessionOptionValue(id, value)
       if (encoded !== null) {
         seeded[id] = encoded

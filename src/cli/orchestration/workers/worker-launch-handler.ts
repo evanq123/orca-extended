@@ -11,21 +11,17 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { formatWorkerStart } from './worker-output'
-import {
-  isLiveWorkerStart,
-  WORKER_START_VIEW,
-  type WorkerStartAgentReceipt
-} from './worker-start-agent-view'
+import { isLiveWorkerStart, WORKER_START_VIEW } from './worker-start-agent-view'
 import { reconcileWorkerStartTimeout } from './worker-start-timeout'
 import {
   printOrchestrationResult,
@@ -79,7 +75,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const needsWrapper = needsTerminalWrapperCheck(agent, { model, effort })
     const needsOptions = !!(fast || thinking || (effort && !model))
     if (model || effort || needsOptions) {
-      const status = await client.call<RuntimeStatus>('status.get')
+      const status = await client.call('status.get')
       assertWorkerCapabilities(status.result.capabilities, needsOptions, needsWrapper)
     }
     const task = getPresentNonBlankStringFlag(flags, 'task')
@@ -129,7 +125,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       devMode: isDevCliInvocation()
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
-    const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.workerStart']>(
       client,
       flags,
       'orchestration.workerStart',

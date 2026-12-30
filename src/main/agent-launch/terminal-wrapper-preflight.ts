@@ -134,7 +134,7 @@ export async function admitTerminalWrapper<T extends Selection>(
     ) {
       return undefined
     }
-    return runtime.requireStore().getSettings()
+    return runtime.parts.host.requireStore().getSettings()
   })
   return verified ? { ...options, [verifiedTerminalWrapper]: verified } : options
 }

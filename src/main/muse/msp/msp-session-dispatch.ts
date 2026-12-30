@@ -24,6 +24,7 @@ import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeli
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import type { MspAgent } from './msp-launch'
 import type { MspConnection } from './msp-connection'
+import { applyMuseDispatchOptions } from './msp-options'
 import {
   MSP_ERROR_CODES,
   MspRpcError,
@@ -418,14 +419,8 @@ export async function dispatchMuseMspTurn(
   assertProcessMatches()
 
   input.onInputPreparation?.()
-  const current = ctx.getCurrentOptions()
-  if (input.executionOptions?.model && input.executionOptions.model !== current.model) {
-    await ctx.applyOption('model', input.executionOptions.model, input.signal)
-    assertProcessMatches()
-  }
-  if (input.executionOptions?.effort && input.executionOptions.effort !== current.effort) {
-    await ctx.applyOption('effort', input.executionOptions.effort, input.signal)
-    assertProcessMatches()
+  if (!(await applyMuseDispatchOptions({ ...ctx, assertProcessMatches }))) {
+    return liveSteer ? refuseLiveInput() : liveInputNotDelivered()
   }
   input.onExecutionSnapshot?.()
   if (input.beforeDispatch) {

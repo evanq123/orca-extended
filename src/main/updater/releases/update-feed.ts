@@ -11,7 +11,10 @@ type ChosenBuildKind = 'local' | 'pinned'
 /** Where electron-updater looks for updates: the release feed, a pinned build or a local one. */
 export class UpdateFeed {
   // The desktop fork binds the offer to an immutable, platform-specific release manifest.
-  fork?: Pick<ForkUpdater, 'pin' | 'launch' | 'offer' | 'downloadInstaller'>
+  fork?: Pick<
+    ForkUpdater,
+    'pin' | 'launch' | 'offer' | 'prepareLinuxDownload' | 'downloadInstaller'
+  >
   private currentSource: FeedSource = 'release'
   private pinned = false
   private readonly selecting = new Set<ChosenBuildKind>()

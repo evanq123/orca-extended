@@ -89,6 +89,7 @@ it.each<
   const runtime = {
     showRepo: async () => ({ id: 'repo', path: '/home/dev/app', kind: 'git' }),
     parts: {
+      commands: { automations: {} },
       workspaceCreation: {
         createManagedWorktree: async (args: RuntimeManagedWorktreeCreateArgs) => {
           for (const report of reported) {
@@ -166,8 +167,10 @@ it.skipIf(process.platform === 'win32')(
     }
     let native = true
     const { runtime } = contextOf({
-      requireStore: () => ({ getSettings: () => settings }),
-      parts: { workers: { startsOrchestrationAgentOnNativeHost: async () => native } }
+      parts: {
+        host: { requireStore: () => ({ getSettings: () => settings }) },
+        workers: { startsOrchestrationAgentOnNativeHost: async () => native }
+      }
     })
     const model = '["llm","local/example"]'
     const request = AgentLaunch.parse({
@@ -196,7 +199,7 @@ it.skipIf(process.platform === 'win32')(
     ).toThrow(/Chat mode/)
     const { startup } = await buildWorktreeStartupForAgent({
       agent: 'dsh',
-      settings: runtime.requireStore().getSettings(),
+      settings: runtime.parts.host.requireStore().getSettings(),
       repo: { path: root },
       toSessionOptions: toAgentSessionOptions,
       launchPreferences: toAgentLaunchPreferences(intent.sessionOptions, 'dsh'),

@@ -1,6 +1,7 @@
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { app } from 'electron'
-import { matchesLinuxAsset } from './releases/fork-linux'
+import { getLinuxPackageType } from './linux-package/linux-update-package-type'
+import { matchesLinuxAsset, rememberManagedUpdate } from './releases/fork-linux'
 import { parse } from 'yaml'
 import { FORK_REPO, forkReleaseUrl } from '#shared/updater/fork-release'
 import type { ReleaseBuild, ReleaseChannel } from '#shared/updater/release-channel'
@@ -102,7 +103,7 @@ export class ForkUpdater extends UpdaterSetup {
       return 'not-available'
     }
     if (native) {
-      if (!process.env.APPIMAGE) {
+      if (!process.env.APPIMAGE || getLinuxPackageType() !== 'non-root') {
         return 'not-available'
       }
       const doc = parse(await (await load(`${feed}/latest-linux.yml`)).text(), { maxAliasCount: 0 })
@@ -151,6 +152,23 @@ export class ForkUpdater extends UpdaterSetup {
       }
     })
     return undefined
+  }
+
+  async prepareLinuxDownload(version: string): Promise<void> {
+    const { available, teamRules } = this.updater
+    const offer = this.offer
+    if (
+      !native ||
+      !offer ||
+      offer.version !== version ||
+      available.releaseUrl !== forkReleaseUrl(offer.tag) ||
+      !(await rememberManagedUpdate(offer)) ||
+      this.offer !== offer ||
+      available.version !== version ||
+      !teamRules.allows(version)
+    ) {
+      throw new Error('Cannot verify the fork update or save its receipt.')
+    }
   }
 
   downloadInstaller(automatic: boolean): void {

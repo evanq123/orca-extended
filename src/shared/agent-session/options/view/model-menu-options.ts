@@ -42,7 +42,9 @@ export function modelMenuOptions(
       ? {
           ...observed,
           models: observed.models.map((model) =>
-            input.surface === 'chat' ? model : { ...model, chatEfforts: undefined }
+            input.surface === 'chat'
+              ? model
+              : { ...model, chatEfforts: undefined, ultracodeAtAnyLevel: undefined }
           )
         }
       : observed

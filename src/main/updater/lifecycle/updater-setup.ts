@@ -83,12 +83,14 @@ export class UpdaterSetup {
     if (!settings.areBackgroundChecksEnabled()) {
       schedule.clear()
       results.cancelBackgroundCheck()
+      downloads.revealSuppressedOffer()
       return
     }
     if (this.isInitialized) {
       monitors.arm()
     }
     if (!settings.isAutomaticDownloadAndInstallEnabled()) {
+      downloads.revealSuppressedOffer()
       return
     }
     if (status.current.state === 'downloaded' && !status.current.installing) {
@@ -114,7 +116,7 @@ export class UpdaterSetup {
   }
 
   applyTeamPolicyBeforeQuit(): void {
-    this.updater.quitTimeInstall.applyTeamPolicy()
+    this.updater.quitTimeInstall.prepareForQuit()
   }
 
   recordInstallOnQuit(): Promise<void> {
@@ -238,7 +240,9 @@ export class UpdaterSetup {
     }
     // Implicit quit install requires interactive mode and an explicit non-root/AppImage marker; serve requires handoff.
     quitTimeInstall.setSupported(
-      settings.installMode === 'interactive' && getLinuxPackageType() === 'non-root'
+      settings.installMode === 'interactive' &&
+        (!feed.fork || process.platform === 'linux') &&
+        getLinuxPackageType() === 'non-root'
     )
     autoUpdater.autoInstallOnAppQuit = false
     quitTimeInstall.applyTeamPolicy()

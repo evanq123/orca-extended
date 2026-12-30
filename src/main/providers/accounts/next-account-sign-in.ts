@@ -13,11 +13,8 @@ import {
 } from '../../claude-accounts/sign-in/claude-account-folder'
 import { isClaudeFolderLoginForAccount } from '../../claude-accounts/selection/observed-claude-managed-login'
 import { CodexManagedHomePath } from '../../codex-accounts/managed-homes/codex-managed-home-path'
-import {
-  codexAuthMatchesManagedAccount,
-  readCodexJwtExpiryMs
-} from '../../codex-accounts/credentials/codex-auth-identity'
-import { hasStoredCodexSubscription } from '../../codex-accounts/credentials/managed-codex-auth-readiness'
+import { readCodexJwtExpiryMs } from '../../codex-accounts/credentials/codex-auth-identity'
+import { readMatchedNamedCodexLogin } from '../../codex-accounts/credentials/managed-codex-auth-readiness'
 import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
 import { canonicalPath } from './account-recovery-history'
 
@@ -52,14 +49,14 @@ export async function hasCodexSubscription(
   account: CodexManagedAccount,
   now: number
 ): Promise<boolean> {
+  if (account.authKind === 'api-key') {
+    return false
+  }
   try {
     const home = await codexHomes.readHostOwnership(account.managedHomePath, account.id)
     const auth = home && (await readFile(join(home, 'auth.json'), 'utf8'))
     return Boolean(
-      auth &&
-      hasStoredCodexSubscription(auth) &&
-      codexAuthMatchesManagedAccount(auth, account, null) &&
-      !codexLoginLongDead(auth, now)
+      auth && readMatchedNamedCodexLogin(auth, account) && !codexLoginLongDead(auth, now)
     )
   } catch {
     return false
@@ -135,6 +132,8 @@ function loginEvidenceKey(
         account.id,
         account.email,
         account.managedHomePath,
+        account.authKind,
+        account.chatgptUser?.id,
         account.providerAccountId ?? '',
         account.workspaceAccountId ?? '',
         account.updatedAt,

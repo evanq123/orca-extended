@@ -42,6 +42,12 @@ export async function switchCodexAccount({
         previousActiveAccountId
       ),
       nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
+      resolvePreviousAccountLabel: (launchAccountId) =>
+        resolveCodexRestartPromptAccountLabel(
+          accountState.accounts,
+          launchAccountId,
+          next.accounts
+        ),
       // Emails can coincide; IDs determine whether switching returns to the launch account.
       previousAccountId: previousActiveAccountId ?? null,
       nextAccountId: nextActiveAccountId ?? null,
