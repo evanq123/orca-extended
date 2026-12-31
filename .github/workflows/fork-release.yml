@@ -94,6 +94,9 @@ jobs:
           pnpm run verify:bundled-skill-guides
           pnpm run verify:plugin-authoring-skill-references
           pnpm run check:unused-export-ratchet
+      - name: Check desktop asset build and worker size budgets before release approval
+        if: runner.os == 'Linux'
+        run: pnpm run build:desktop:assets
       - name: Check dated release manifests and installer selection
         run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
       - name: Check budget permissions and account isolation
