@@ -46,6 +46,15 @@ The UTC reservation date and daily iteration identify a release, for example `v2
 
 Fork builds default to notifying before downloading. Turn off checks for local experiments you want to keep. Linux x64 AppImage updates use the Linux updater. Install manually on Windows and macOS. The Windows x64 installer is unsigned. The Intel image uses ad-hoc signing and Apple silicon uses a persistent self-signed identity. Apple has not notarized either Mac build. Keep OS security protections enabled.
 
+### Hosted x64 release when Apple silicon is unavailable
+
+This is an explicit exception for Linux x64, Windows x64 and Intel macOS. The normal coordinator still requires all four installers. Leave Apple silicon users on the last signed release and link it in the new release notes.
+
+1. Verify the release PR as usual. Confirm the coordinator has no active transaction or draft and pause its automatic pickup before the owner merges with the `release` label. Keep it paused until publication has been verified.
+2. As the owner, create an unpublished, stable draft targeting the full merge commit on `fork/stable`. Use the same date and version rules above. Name it `Orca <version> (<tag>, PR #<number>)`. Start the body with `**Hosted x64 release.**` and describe available installers, signing and the previous Apple silicon release.
+3. Run **Fork release** manually on that exact stable revision with the PR, merge commit, tag, version, draft ID and `publish_hosted` enabled. Keep `verify_only` off. Only this mode publishes from GitHub Actions. The workflow checks the owner merge, draft, three build jobs and assets, creates a three-entry manifest and checksums, then verifies all six public downloads.
+4. On failure, inspect the release and the failed job before retrying. Reuse the original run and draft for unpublished assets. Never overwrite mismatched files. If the release is already public, recheck the public downloads separately. Resume normal coordination once the release points to the approved merge and all checks pass.
+
 ## External Harness & Model Catalog Contract
 
 In **Settings → Agents**, use upstream custom ACP or CLI registration for additional programs. Use the dedicated OpenClaude, OpenCodex and OpenMuse entries for launcher catalog discovery, provider-specific permissions and session recovery. A custom ACP entry discovers models through a session and cannot replace an existing provider’s saved identity.

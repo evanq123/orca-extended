@@ -8,7 +8,7 @@ const { GITHUB_REPOSITORY, GITHUB_SHA, SOURCE_SHA, TAG, ORCA_LOCAL_BUILD_VERSION
 assert.equal(GITHUB_REPOSITORY, FORK_REPO)
 assert.match(PR, /^[1-9]\d*$/)
 assert.match(SOURCE_SHA, /^[0-9a-f]{40}$/)
-const api = (path, ...flags) =>
+export const api = (path, ...flags) =>
   JSON.parse(
     execFileSync('gh', ['api', `repos/${FORK_REPO}${path}`, ...flags], {
       encoding: 'utf8',
@@ -47,12 +47,24 @@ const pkg = api(
   'Accept: application/vnd.github.raw+json'
 )
 validateIdentity(TAG, ORCA_LOCAL_BUILD_VERSION, SOURCE_SHA, pkg.version)
-if (DRAFT_ID) {
+const hosted = process.env.PUBLISH_HOSTED === 'true'
+export function checkDraft(draft) {
   assert.match(DRAFT_ID, /^[1-9]\d*$/)
-  const draft = api(`/releases/${DRAFT_ID}`)
+  assert.equal(String(draft.id), DRAFT_ID)
   assert.equal(draft.draft, true)
   assert.equal(draft.prerelease, false)
   assert.equal(draft.tag_name, TAG)
   assert.equal(draft.target_commitish, SOURCE_SHA)
   assert.equal(draft.name, `Orca ${ORCA_LOCAL_BUILD_VERSION} (${TAG}, PR #${PR})`)
+  assert.equal((draft.body ?? '').startsWith('**Hosted x64 release.**'), hosted)
+  if (hosted) {
+    assert.equal(draft.author.login, repo.owner.login)
+    assert.equal(SOURCE_SHA, GITHUB_SHA)
+    assert.equal(api('/branches/fork%2Fstable').commit.sha, SOURCE_SHA)
+    assert.equal(api(`/git/matching-refs/tags/${TAG}`).length, 0)
+  }
+}
+if (hosted || DRAFT_ID) {
+  assert.match(DRAFT_ID, /^[1-9]\d*$/)
+  checkDraft(api(`/releases/${DRAFT_ID}`))
 }

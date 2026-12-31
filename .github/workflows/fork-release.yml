@@ -24,9 +24,13 @@ on:
         type: string
         required: false
       draft_id:
-        description: Coordinator draft ID (leave empty to check without uploading)
+        description: Release draft ID (leave empty to check without uploading)
         type: string
         default: ''
+      publish_hosted:
+        description: Publish a dedicated x64-only draft without the Apple silicon runner
+        type: boolean
+        default: false
 
 concurrency:
   group: fork-release
@@ -42,12 +46,13 @@ env:
   TAG: ${{ inputs.tag }}
   PR: ${{ inputs.pr }}
   DRAFT_ID: ${{ inputs.draft_id }}
+  PUBLISH_HOSTED: ${{ inputs.publish_hosted }}
 
 jobs:
   verify:
     name: Desktop verification on ${{ matrix.runner }}
     if: >-
-      inputs.verify_only && inputs.draft_id == '' &&
+      inputs.verify_only && !inputs.publish_hosted && inputs.draft_id == '' &&
       github.repository == 'evanq123/orca-extended' &&
       startsWith(github.ref, 'refs/heads/release/') &&
       inputs.revision == github.sha &&
@@ -200,6 +205,7 @@ jobs:
   prepare:
     if: >-
       !inputs.verify_only && inputs.tag != '' && inputs.version != '' &&
+      (!inputs.publish_hosted || (inputs.draft_id != '' && inputs.revision == github.sha)) &&
       github.repository == 'evanq123/orca-extended' &&
       github.ref == 'refs/heads/fork/stable' &&
       github.event.repository.private == false &&
@@ -298,3 +304,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node config/scripts/release/fork/upload.mjs
+
+  publish-hosted:
+    name: Verify and publish the three x64 installers
+    needs: [prepare, build]
+    if: >-
+      inputs.publish_hosted && inputs.draft_id != '' && !inputs.verify_only &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/fork/stable' && inputs.revision == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+      issues: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Recheck approval, verify downloads and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node config/scripts/release/fork/publish-hosted.mjs
