@@ -1,7 +1,6 @@
 import { EFFORT_LABELS, formatEffortLabel, parseExternalCatalogModels } from './external-model-list'
 import { DSH_LAUNCH_OPTION_CATALOG } from './agent-session-option-catalog-dsh'
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
-import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
 import {
   OPENCODE2_LAUNCH_OPTION_CATALOG,
   OPENCODE_LAUNCH_OPTION_CATALOG
@@ -14,7 +13,7 @@ import type {
 
 // Only these wrappers use the ACP launcher and can opt into Fast mode.
 export type ExternalHarnessAgent = 'openclaude' | 'opencodex'
-type ExternalCatalogHarness = ExternalHarnessAgent | 'openmuse'
+export type ExternalCatalogHarness = ExternalHarnessAgent | 'openmuse'
 
 export const EXTERNAL_MODEL_LIST_ARGS = ['--orca-models-json'] as const
 
@@ -188,7 +187,7 @@ export const OPENMUSE_SESSION_OPTION_CATALOG = externalCliCatalog(
 )
 
 const externalAcpAgents = ['opencode', 'opencode2', 'qwen-code', 'hermes', 'dsh'] as const
-type ExternalAcpAgent = (typeof externalAcpAgents)[number] | 'mistral-vibe'
+export type ExternalAcpAgent = (typeof externalAcpAgents)[number] | 'mistral-vibe'
 
 export function isExternalAcpAgent(agent: string): agent is ExternalAcpAgent {
   return agent === 'mistral-vibe' || externalAcpAgents.some((id) => agent === id)
@@ -245,42 +244,4 @@ export function externalLaunchCatalog(agent: ExternalAcpAgent): AgentSessionOpti
       }
     ]
   }
-}
-
-const OFF_THINKING_WIRE_EFFORTS: Record<string, string> = { none: 'off', thinking: 'high' }
-
-// Keep native ACP identifiers for model switches while displaying external catalog effort labels.
-export function externalAcpModels(
-  agent: ExternalCatalogHarness | ExternalAcpAgent,
-  stdout: string
-): AgentSessionModelOption[] {
-  const wireEffort = (id: string) =>
-    agent === 'dsh' || agent === 'mistral-vibe'
-      ? (OFF_THINKING_WIRE_EFFORTS[id] ?? id)
-      : agent === 'qwen-code' && id === 'thinking'
-        ? 'default'
-        : id
-  return parseExternalCatalogModels(stdout).map((model) => {
-    const levels = model.thinkingLevels ?? []
-    const efforts = levels
-      .map(({ id, label }) => ({ value: wireEffort(id), label }))
-      .filter(
-        (effort, index, all) => all.findIndex((other) => other.value === effort.value) === index
-      )
-    return {
-      id: model.id,
-      label: model.label,
-      ...(model.contextWindowTokens ? { contextWindowTokens: model.contextWindowTokens } : {}),
-      description: model.description,
-      isDefault: !!model.isDefault,
-      ...(model.terminalEffortRange ? { terminalEffortRange: model.terminalEffortRange } : {}),
-      ...(isExternalHarnessAgent(agent) && model.supportsFastMode
-        ? { supportsFastMode: true }
-        : {}),
-      efforts,
-      ...(model.defaultThinkingLevel && levels.some(({ id }) => id === model.defaultThinkingLevel)
-        ? { defaultEffort: wireEffort(model.defaultThinkingLevel) }
-        : {})
-    }
-  })
 }

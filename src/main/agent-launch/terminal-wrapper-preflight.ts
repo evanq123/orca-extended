@@ -19,10 +19,8 @@ import {
 import { resolveTuiAgentLaunchEnv } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { structuredAgentCommandPlan } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import { EXTERNAL_MODEL_LIST_ARGS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
-import {
-  parseTerminalLaunchCapabilities,
-  parseExternalCatalogModels
-} from '#shared/agent-session/options/catalog-providers/external-model-list'
+import { parseTerminalLaunchCapabilities } from '#shared/agent-session/options/catalog-providers/external-model-discovery'
+import { parseExternalCatalogModels } from '#shared/agent-session/options/catalog-providers/external-model-list'
 import {
   allowsExactEffort,
   isNumericEffort
