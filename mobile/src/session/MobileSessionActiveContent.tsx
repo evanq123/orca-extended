@@ -15,6 +15,7 @@ import { MountedTerminalPanes } from '../terminal/session/pane-layout/mounted-te
 import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlayVisibility'
 import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobile-native-chat-host-outage'
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
+import { useMobileChatRename } from './tabs/use-mobile-chat-rename'
 import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
 import { useMobileAgentMessageNavigation } from './use-mobile-agent-message-navigation'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
@@ -106,6 +107,7 @@ export function MobileSessionActiveContent(props: {
     handleHaptic
   } = controller.accessorySelection
   const { nativeChatImages, nativeChatStructuredComposer } = controller.attachments
+  const chatComposer = useMobileChatRename(controller, nativeChatStructuredComposer)
   const {
     activeMarkdownTab,
     activeFileTab,
@@ -342,7 +344,7 @@ export function MobileSessionActiveContent(props: {
                     activeSessionTabId={controller.selection.activeSessionTab?.id}
                     onOpenFile={handleNativeChatFileTap}
                     images={nativeChatImages}
-                    structuredComposer={nativeChatStructuredComposer}
+                    structuredComposer={chatComposer}
                     onMicPress={dictationEnabled ? handleDictationToggle : undefined}
                     micActive={dictation.isStarting || dictation.isRecording}
                     micStarting={dictation.isStarting}

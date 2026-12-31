@@ -285,6 +285,26 @@ describe('acquisition path', () => {
 })
 
 describe('concurrent claims', () => {
+  it('pins a requested conversation title without overwriting a later manual rename', async () => {
+    const store = await open()
+    await establishOwner(store)
+    const id = 'session-alpha'
+    await store.setConversationName(id, 'Seed')
+    await store.setUserConversationName(id, 'Seed', 'rename')
+    expect(await store.compareAndSetConversationName(id, 'Late', 'Seed', null, null)).toBeNull()
+    expect(
+      await store.compareAndSetConversationName(id, 'Recomputed', 'Seed', null, 'user')
+    ).toMatchObject({
+      conversationName: 'Recomputed',
+      conversationNameSource: 'user'
+    })
+    await store.setUserConversationName(id, 'Manual edit', 'rename')
+    expect(
+      await store.compareAndSetConversationName(id, 'Late', 'Recomputed', null, 'user')
+    ).toBeNull()
+    expect(store.getRecord(id)?.conversationName).toBe('Manual edit')
+  })
+
   it('grants exactly one of two concurrent reservations at the next fence', async () => {
     const store = await open()
     await establishOwner(store)

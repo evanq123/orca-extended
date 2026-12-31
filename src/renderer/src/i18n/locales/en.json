@@ -26142,7 +26142,13 @@
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
       },
-      "loadingLatestMessages": "Loading latest messages…"
+      "loadingLatestMessages": "Loading latest messages…",
+      "rename": {
+        "description": "Rename this chat or use auto to name it from the full conversation",
+        "unavailable": "Open a saved chat to rename it.",
+        "empty": "Enter a chat name.",
+        "failed": "Could not start naming. Check the connection and update the chat host."
+      }
     },
     "tab": {
       "bar": {

@@ -1,4 +1,5 @@
 import { useContext, useMemo, useState, useSyncExternalStore } from 'react'
+import { parseChatRename } from '../../../../../../src/shared/native-chat/input/commands/native-chat-orca-commands'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { nativeChatSideChatCommandToken } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import { translate } from '../../../../i18n/mobile-i18n'
@@ -54,12 +55,18 @@ export function useMobileNativeChatOrcaCommands(input: {
   const accountUsage = structured?.accountUsage ?? null
   const [usageOpenFor, setUsageOpenFor] = useState<typeof accountUsage>(null)
   const baseCatalog = structured?.catalog
+  const rename = structured?.rename
   const catalog = useMemo<MobileComposerStructuredCatalog | undefined>(
     () =>
       baseCatalog && !editing
-        ? { ...baseCatalog, fork: forkOffered, accountUsage: accountUsage !== null }
+        ? {
+            ...baseCatalog,
+            rename: !!rename,
+            fork: forkOffered,
+            accountUsage: accountUsage !== null
+          }
         : baseCatalog,
-    [accountUsage, baseCatalog, editing, forkOffered]
+    [accountUsage, baseCatalog, editing, forkOffered, rename]
   )
 
   const notice = (message: string): true => {
@@ -89,6 +96,23 @@ export function useMobileNativeChatOrcaCommands(input: {
     }
     if (isPickedSkill(match[1]!)) {
       return false
+    }
+    const renameCommand = parseChatRename(draft)
+    if (renameCommand) {
+      if (!rename) {
+        return notice(
+          translate(
+            'components.native-chat.rename.unavailable',
+            'Open a saved chat on an updated host to rename it.'
+          )
+        )
+      }
+      const error = rename(renameCommand)
+      if (error) {
+        return notice(error)
+      }
+      clearDraft()
+      return true
     }
     const command = name(match[1]!)
     const rest = match[2]?.trim() ?? ''
