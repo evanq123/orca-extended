@@ -95,9 +95,7 @@ export type NativeChatResumeCommand = {
   ) => (item: TItem) => void
 }
 
-/** In a structured chat, `/resume [search]` opens its Session History and `/fork` forks it; neither
- *  reaches the agent. */
-export function useNativeChatResumeCommand(args: {
+type NativeChatCommandArgs = {
   structuredTransport:
     | Pick<
         NativeChatStructuredComposerTransport,
@@ -122,43 +120,18 @@ export function useNativeChatResumeCommand(args: {
     setActiveSuggestion: Dispatch<SetStateAction<number>>
   }
   setNotice: (notice: string | null) => void
-}): NativeChatResumeCommand {
-  const { structuredTransport, agent, terminalTabId } = args
-  const { autocomplete, isPickedSkill, clearSkillOrigin } = args.picker
-  const { textareaRef, setDraft, setCaret, setActiveSuggestion } = args.editor
-  const { setNotice } = args
-  const allowRename = args.allowRename
-  const structured = structuredTransport !== undefined
-  const structuredWorktreeId = structuredTransport?.worktreeId
-  usePreloadAgentSessionHistoryDialog(structured)
-  // A room's history spans its members' agents; with no chat agent, nothing replaces the room.
-  const ownConversation = useContext(NativeChatSessionHistoryScopeContext) === 'conversation'
-  const usage = structuredTransport?.accountUsage
-  const fork = structuredTransport?.fork
-  const mcp = structuredTransport?.mcpPanel
-  const openPanel = useCallback(
-    (rest: string, panel: { open: () => void } | undefined): void => {
-      // Focus before opening so closing the modal returns to the editor even after a Send click.
-      textareaRef.current?.focus()
-      panel?.open()
-      setDraft(rest)
-      setCaret(rest.length)
-      setActiveSuggestion(0)
-      setNotice(null)
-      // The editor owns its selection; state alone leaves the caret where the command was.
-      const input = textareaRef.current
-      if (input) {
-        writeNativeChatComposerText(input, rest, rest.length)
-      }
-    },
-    [setDraft, setCaret, setActiveSuggestion, setNotice, textareaRef]
-  )
+}
 
+function useChatRenameCommand(
+  { structuredTransport, allowRename, terminalTabId, setNotice }: NativeChatCommandArgs,
+  openPanel: (rest: string, panel: { open: () => void } | undefined) => void
+) {
+  const structuredWorktreeId = structuredTransport?.worktreeId
   const blocked = useMemberChatReason(
     useBotForWorkspace(structuredWorktreeId ?? null),
     structuredTransport?.sessionId ?? null
   )
-  const runRename = useCallback(
+  return useCallback(
     (command: ChatRenameCommand) => {
       if (blocked) {
         setNotice(blocked)
@@ -220,6 +193,42 @@ export function useNativeChatResumeCommand(args: {
       terminalTabId
     ]
   )
+}
+
+/** In a structured chat, `/resume [search]` opens its Session History and `/fork` forks it; neither
+ *  reaches the agent. */
+export function useNativeChatResumeCommand(args: NativeChatCommandArgs): NativeChatResumeCommand {
+  const { structuredTransport, agent, terminalTabId } = args
+  const { autocomplete, isPickedSkill, clearSkillOrigin } = args.picker
+  const { textareaRef, setDraft, setCaret, setActiveSuggestion } = args.editor
+  const { setNotice } = args
+  const structured = structuredTransport !== undefined
+  const structuredWorktreeId = structuredTransport?.worktreeId
+  usePreloadAgentSessionHistoryDialog(structured)
+  // A room's history spans its members' agents; with no chat agent, nothing replaces the room.
+  const ownConversation = useContext(NativeChatSessionHistoryScopeContext) === 'conversation'
+  const usage = structuredTransport?.accountUsage
+  const fork = structuredTransport?.fork
+  const mcp = structuredTransport?.mcpPanel
+  const openPanel = useCallback(
+    (rest: string, panel: { open: () => void } | undefined): void => {
+      // Focus before opening so closing the modal returns to the editor even after a Send click.
+      textareaRef.current?.focus()
+      panel?.open()
+      setDraft(rest)
+      setCaret(rest.length)
+      setActiveSuggestion(0)
+      setNotice(null)
+      // The editor owns its selection; state alone leaves the caret where the command was.
+      const input = textareaRef.current
+      if (input) {
+        writeNativeChatComposerText(input, rest, rest.length)
+      }
+    },
+    [setDraft, setCaret, setActiveSuggestion, setNotice, textareaRef]
+  )
+
+  const runRename = useChatRenameCommand(args, openPanel)
 
   const runFork = useCallback(
     (draft: string): void => {

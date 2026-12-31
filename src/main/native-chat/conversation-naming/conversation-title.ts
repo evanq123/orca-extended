@@ -1,10 +1,10 @@
 import type { AgentSessionJournalReads } from '../agent-session-journal/journal-reads'
-import { firstStructuredAgentSessionPrompt } from '../../../shared/agent-session/requests/structured-agent-session-first-prompt'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import { namingMessageText } from '../../../shared/source-control/ai/naming/naming-message-text'
-import { conversationNameSeed } from '../../../shared/source-control/ai/generation/conversation-name-generation'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { chatNamingFailure } from '../../../shared/text-generation/chat-naming-failure-copy'
+import { firstStructuredAgentSessionPrompt } from '#shared/agent-session/requests/structured-agent-session-first-prompt'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { namingMessageText } from '#shared/source-control/ai/naming/naming-message-text'
+import { conversationNameSeed } from '#shared/source-control/ai/generation/conversation-name-generation'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { chatNamingFailure } from '#shared/text-generation/chat-naming-failure-copy'
 import type { StructuredChatNameGeneration } from './structured-chat-naming-types'
 
 // Leave room for command-line quoting, the recipe and agent arguments on Windows.

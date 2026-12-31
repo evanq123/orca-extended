@@ -27,8 +27,26 @@ import { sleep } from '#shared/timers/sleep'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 type NamingStore = NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
+
+const contextId = (chat: AgentSessionRecord) => chat.providerContextBoundary?.operationId ?? null
+
+const generationStillCurrent = (
+  store: NamingStore,
+  record: AgentSessionRecord,
+  conversation = false
+) => {
+  const current = store.getRecord(record.sessionId)
+  return (
+    current !== null &&
+    (conversation
+      ? current.conversationNameSource === record.conversationNameSource
+      : current.conversationNameSource !== 'user') &&
+    current.conversationName === record.conversationName &&
+    contextId(current) === contextId(record)
+  )
+}
+
 export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps) {
-  const contextId = (chat: AgentSessionRecord) => chat.providerContextBoundary?.operationId ?? null
   const attempted = new Map<string, string | null>()
   const now = deps.now ?? Date.now
   const hostStartedAt = now()
@@ -177,21 +195,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       refresh(named.location.workspaceId, named.sessionId)
       onApplied?.(named)
     }
-  }
-  const generationStillCurrent = (
-    store: NamingStore,
-    record: AgentSessionRecord,
-    conversation = false
-  ) => {
-    const current = store.getRecord(record.sessionId)
-    return (
-      current !== null &&
-      (conversation
-        ? current.conversationNameSource === record.conversationNameSource
-        : current.conversationNameSource !== 'user') &&
-      current.conversationName === record.conversationName &&
-      contextId(current) === contextId(record)
-    )
   }
   async function prepare(
     request: NamingRequest,
