@@ -123,6 +123,44 @@ function dshErrorDetail(error: AcpAgentError): string {
   return dshErrorMessage(error).replace(DSH_ERROR_PREFIX, '').trim()
 }
 
+// DSH can acknowledge set_config_option before checking the destination on the
+// next prompt. Use only reservations from the failing process, never picker limits.
+function dshModelSwitchFailure(error: AcpAgentError): string | undefined {
+  const detail = dshErrorDetail(error)
+  if (
+    !detail.includes('MODEL_SWITCH_COMPACTION_FAILED') &&
+    !(detail.includes('Cannot switch to ') && detail.includes(': context compaction failed:'))
+  ) {
+    return undefined
+  }
+  const guidance =
+    'Select your previous model to continue in this chat, or choose a larger context window.'
+  const reserved =
+    / reserves (\d+) completion tokens(?: and (\d+) headroom tokens)? of its (\d+)-token context window, leaving no (?:pressure|message) budget/.exec(
+      detail
+    )
+  if (reserved) {
+    const [, completion, headroom, context] = reserved
+    const extra = headroom ? ` and ${headroom} headroom tokens` : ''
+    return `DSH could not switch models. The ${context}-token context has no room for history after reserving ${completion} completion tokens${extra}. ${guidance}`
+  }
+  const free =
+    / keeps (\d+) headroom tokens free of its (\d+)-token context window, leaving no pressure budget/.exec(
+      detail
+    )
+  if (free) {
+    return `DSH could not switch models. The ${free[1]} headroom tokens exhaust the ${free[2]}-token context. ${guidance}`
+  }
+  const summary =
+    / compacts at (\d+) tokens of its (\d+)-token context window, which leaves a summary at most (\d+) output tokens, fewer than minSummaryTokens \((\d+)\)/.exec(
+      detail
+    )
+  if (summary) {
+    return `DSH could not switch models. Compacting at ${summary[1]} of ${summary[2]} context tokens leaves ${summary[3]} summary tokens. DSH needs at least ${summary[4]}. ${guidance}`
+  }
+  return undefined
+}
+
 export const DSH_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { elicitation: { form: {} } },
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
@@ -135,6 +173,7 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   linksFileMentions: true,
   unlistedChatModel: resolveDshUnlistedChatModel,
   listedSelection: dshListedModelSelection,
+  modelSwitchFailure: dshModelSwitchFailure,
   unknownModelOption: (error) => /^unknown model option(?::|$)/i.test(dshErrorDetail(error)),
   sessionInOtherFolder: (error) => /session cwd does not match/i.test(dshErrorMessage(error)),
   reopenRefusedKeepSession: (error) =>

@@ -20,7 +20,12 @@ export function acpPromptErrorDetail(dialect: AcpDialect, error: AcpAgentError):
   if (error instanceof AcpSignInPromptError) {
     return ''
   }
-  return dialect.promptErrorDetail?.(error) ?? acpErrorDataWords(error.data) ?? error.message
+  return (
+    dialect.modelSwitchFailure?.(error) ??
+    dialect.promptErrorDetail?.(error) ??
+    acpErrorDataWords(error.data) ??
+    error.message
+  )
 }
 
 export function acpAuthenticationRequired(dialect: AcpDialect, error: unknown): boolean {

@@ -2259,6 +2259,13 @@
         "all": "All",
         "count_one": "{{count}} run",
         "count_other": "{{count}} runs"
+      },
+      "rename": {
+        "unavailable": "Open a saved chat on an updated host to rename it.",
+        "description": "Rename this chat or use auto to name it from the full conversation",
+        "failed": "Could not rename this chat. Check your connection and try again.",
+        "empty": "Enter a chat name.",
+        "update": "Update the chat host to use /rename auto."
       }
     },
     "hostOfflineBanner": {

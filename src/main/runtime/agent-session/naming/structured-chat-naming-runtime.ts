@@ -80,6 +80,8 @@ export function structuredChatNamingDeps(
       const host = getStructuredAgentSessionHost()
       return host ? host.reads.namingPrompt(sessionId) : ''
     },
+    readConversation: async (sessionId) =>
+      (await getStructuredAgentSessionHost()?.reads.namingConversation(sessionId)) ?? [],
     readOwnTitle: async (sessionId) =>
       (await getStructuredAgentSessionHost()?.deps.adapter.readOwnTitle?.(sessionId)) ?? null,
     workerTaskTitle: runtime.workerTaskTitle,
@@ -101,7 +103,7 @@ export function structuredChatNamingDeps(
           ))
       )
     },
-    generate: async (record, firstPrompt, shouldExecute) => {
+    generate: async (record, firstPrompt, shouldExecute, conversation = false) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
       if (record.location.wslDistro !== null) {
         return null
@@ -135,6 +137,9 @@ export function structuredChatNamingDeps(
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
           if (!generateText) {
+            if (conversation) {
+              return null
+            }
             throw new Error('Native naming is unavailable')
           }
           if (!recipe.commandInputTemplate?.trim()) {
@@ -143,7 +148,7 @@ export function structuredChatNamingDeps(
           const output = await generateText({
             agent: record.provider,
             accountHome: record.accountHome,
-            prompt: renderConversationNamePrompt({ firstPrompt }, recipe),
+            prompt: renderConversationNamePrompt({ firstPrompt, conversation }, recipe),
             // Turning it off stops a run that hasn't sent its prompt yet.
             shouldExecute:
               record.provider === 'antigravity'
@@ -195,6 +200,15 @@ export function structuredChatNamingDeps(
         'conversationName',
         null
       )
+      // A custom/unsupported chat agent can resolve to the global fallback. Never forward
+      // the conversation to a different agent unless the user chose it for naming.
+      if (
+        conversation &&
+        useChatAgent &&
+        (!settings.ok || settings.params.agentId !== record.provider)
+      ) {
+        return null
+      }
       if (!settings.ok) {
         logger.warn(settings.error, log)
         return { error: settings.error }
@@ -221,7 +235,7 @@ export function structuredChatNamingDeps(
         return failure
       }
       const result = await generateConversationNameFromContext(
-        { firstPrompt },
+        { firstPrompt, conversation },
         settings.params,
         { ...target, laneId: record.sessionId },
         shouldExecute

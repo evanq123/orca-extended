@@ -82,6 +82,7 @@ export type AgentSessionRecordCommand =
     }
   | {
       kind: 'name-if-current'
+      pinFromSource?: 'user' | null | undefined
       name: string | null
       expected?: string | null
       contextId: string | null
@@ -172,14 +173,17 @@ export function applyAgentSessionRecordCommand(
     }
     case 'name-if-current':
       if (
-        record.conversationNameSource === 'user' ||
+        (record.conversationNameSource ?? null) !== (command.pinFromSource ?? null) ||
         (command.expected !== undefined &&
           (record.conversationName ?? null) !== command.expected) ||
         (record.providerContextBoundary?.operationId ?? null) !== command.contextId
       ) {
         return { record, result: null }
       }
-      next = setAgentSessionRecordConversationName(record, command.name, command.now)
+      next =
+        command.pinFromSource !== undefined && command.name
+          ? setAgentSessionRecordUserName(record, command.name, 'rename', command.now).record
+          : setAgentSessionRecordConversationName(record, command.name, command.now)
       break
     case 'launch-directory':
       next = pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)

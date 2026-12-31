@@ -218,8 +218,8 @@ export function structuredAgentSessionMutationDelegates(
       sessionId: string,
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
-    regenerateConversationName: (sessionId: string): boolean =>
-      context().deps.conversationNaming?.regenerate(sessionId) ?? false,
+    regenerateConversationName: (sessionId: string, conversation?: boolean): boolean =>
+      context().deps.conversationNaming?.regenerate(sessionId, conversation) ?? false,
     setUserConversationName,
     /** Skip on an async question card: saved on the chat, so every device and the status agree.
      *  Only moves forward: a device that has not loaded the newest question cannot bring it back. */

@@ -141,5 +141,7 @@ export type CompareAndSetConversationName = (
   sessionId: string,
   name: string | null,
   expected?: string | null,
-  contextId?: string | null
+  contextId?: string | null,
+  /** An explicit /rename auto pins its result, only if the title source also still matches. */
+  pinFromSource?: 'user' | null
 ) => Promise<AgentSessionRecord | null>

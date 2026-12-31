@@ -11,6 +11,8 @@ export type MobileSessionActiveContentController = Pick<
   MobileSessionGroups,
   | 'route'
   | 'connection'
+  | 'sheets'
+  | 'closeActions'
   | 'workspace'
   | 'screenLayout'
   | 'tabState'

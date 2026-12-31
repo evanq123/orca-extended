@@ -22,12 +22,31 @@ import type { StructuredAgentSessionConversationNaming } from './agent-session-w
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
 import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
 import { createStructuredChatProviderNamer } from './conversation-naming/structured-chat-provider-name'
+import { nameConversation } from './conversation-naming/conversation-title'
 import { sleep } from '#shared/timers/sleep'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 type NamingStore = NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
+
+const contextId = (chat: AgentSessionRecord) => chat.providerContextBoundary?.operationId ?? null
+
+const generationStillCurrent = (
+  store: NamingStore,
+  record: AgentSessionRecord,
+  conversation = false
+) => {
+  const current = store.getRecord(record.sessionId)
+  return (
+    current !== null &&
+    (conversation
+      ? current.conversationNameSource === record.conversationNameSource
+      : current.conversationNameSource !== 'user') &&
+    current.conversationName === record.conversationName &&
+    contextId(current) === contextId(record)
+  )
+}
+
 export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps) {
-  const contextId = (chat: AgentSessionRecord) => chat.providerContextBoundary?.operationId ?? null
   const attempted = new Map<string, string | null>()
   const now = deps.now ?? Date.now
   const hostStartedAt = now()
@@ -53,7 +72,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     const store = deps.getStore()
     return (
       !!store &&
-      generationStillCurrent(store, request.record) &&
+      !request.superseded &&
+      generationStillCurrent(store, request.record, request.conversation) &&
       (!request.automatic || deps.getSettings().nativeChatAutoName !== false)
     )
   }
@@ -69,11 +89,12 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         firstPrompt,
         request.record.conversationName ?? '',
         request.automatic ? GENERATION_RETRY_DELAYS_MS : [],
-        () => applicable(request)
+        () => applicable(request),
+        request.conversation
       )
       const store = deps.getStore()
       if (name && store && applicable(request)) {
-        await setName(store, request.record, name)
+        await setName(store, request.record, name, request.conversation, request.onApplied)
       }
     },
     settled: (record) => {
@@ -109,13 +130,22 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     firstPrompt: string,
     forName: string,
     retryDelays: readonly number[],
-    stillCurrent: () => boolean
+    stillCurrent: () => boolean,
+    conversation = false
   ): Promise<string | null> {
-    attempted.set(record.sessionId, contextId(record))
+    if (!conversation) {
+      attempted.set(record.sessionId, contextId(record))
+    }
     for (let attempt = 0; stillCurrent(); attempt += 1) {
       let failure: NamingRunFailure
       try {
-        const result = await deps.generate(record, firstPrompt, stillCurrent)
+        const result = conversation
+          ? await nameConversation(
+              (await deps.readConversation?.(record.sessionId)) ?? [],
+              (part) => deps.generate(record, part, stillCurrent, true),
+              stillCurrent
+            )
+          : await deps.generate(record, firstPrompt, stillCurrent)
         if (!result) {
           return null
         }
@@ -145,27 +175,26 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     return null
   }
-  async function setName(store: NamingStore, record: AgentSessionRecord, name: string) {
+  async function setName(
+    store: NamingStore,
+    record: AgentSessionRecord,
+    name: string,
+    conversation = false,
+    onApplied?: NamingRequest['onApplied']
+  ) {
     const named = await store.compareAndSetConversationName(
       record.sessionId,
       name,
       record.conversationName ?? null,
-      contextId(record)
+      contextId(record),
+      conversation ? (record.conversationNameSource ?? null) : undefined
     )
     if (named) {
       forget(record.sessionId)
       providerNamer.clearAutomaticFallback(record.sessionId)
       refresh(named.location.workspaceId, named.sessionId)
+      onApplied?.(named)
     }
-  }
-  const generationStillCurrent = (store: NamingStore, record: AgentSessionRecord) => {
-    const current = store.getRecord(record.sessionId)
-    return (
-      current !== null &&
-      current.conversationNameSource !== 'user' &&
-      current.conversationName === record.conversationName &&
-      contextId(current) === contextId(record)
-    )
   }
   async function prepare(
     request: NamingRequest,
@@ -174,6 +203,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     const store = deps.getStore()
     if (!store || desiredRequest() !== request || !applicable(request)) {
       return null
+    }
+    if (request.conversation) {
+      return { ...request, firstPrompt: '' }
     }
     const { record, automatic } = request
     if (automatic && record.conversationName !== undefined) {
@@ -255,12 +287,12 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     activeSessionIds: work.activeSessionIds,
     failure,
     failureOutput,
-    regenerate: (sessionId) => {
+    regenerate: (sessionId, conversation, onApplied) => {
       const record = deps.getStore()?.getRecord(sessionId)
-      if (!record) {
+      if (!record || (conversation && (!deps.readConversation || deps.isBotHomeChat?.(record)))) {
         return false
       }
-      work.run(record, false)
+      work.run(record, false, conversation, onApplied)
       return true
     },
     setUserName: async (sessionId, name, write, onApplied, expectation) => {
@@ -275,6 +307,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         expectation
       )
       if (applied) {
+        work.cancelConversation(sessionId)
         forget(sessionId)
         providerNamer.clearAutomaticFallback(sessionId)
       }

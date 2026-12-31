@@ -26,6 +26,7 @@ export async function generateConversationName(input: {
   const result = await runGenerationRequest({
     ...input,
     prompt,
+    toolFree: context.conversation === true,
     operation: 'conversation-name'
   })
   if (!result.success) {

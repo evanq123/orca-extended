@@ -101,6 +101,13 @@ jobs:
         run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
       - name: Check budget permissions and account isolation
         run: pnpm test src/main/agent-usage/plugin-budgets.test.ts --maxWorkers=2
+      - name: Check chat naming, transcript privacy and DSH model switch recovery
+        run: >-
+          pnpm test
+          src/main/native-chat/agent-session-journal/items/journal-items-by-kind-preview-page.test.ts
+          src/main/runtime/agent-session/records/agent-session-record-store.test.ts
+          src/main/acp/acp-dialects/dsh-dialect.test.ts
+          --maxWorkers=2
       - name: Check custom agent registration, launch options and host compatibility
         run: >-
           pnpm test

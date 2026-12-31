@@ -101,9 +101,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
   // Throws on refusal so the sheet keeps the typed name and offers Retry.
   async function handleRename(
     value: string,
-    onPhase?: (phase: HostMutationPhase) => void
+    onPhase?: (phase: HostMutationPhase) => void,
+    target = renameTarget
   ): Promise<void> {
-    const target = renameTarget
     if (!target) {
       return
     }

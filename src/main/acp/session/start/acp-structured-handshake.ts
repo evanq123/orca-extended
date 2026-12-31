@@ -40,7 +40,7 @@ import { openAcpSessionReportingMcpServers } from './acp-session-open-mcp-report
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
-import { acpNoModelSelected } from '../../turns/acp-model-command'
+import { acpModelRefusal } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
 import * as cursorSync from '../../options/acp-resume-cursor-sync'
 import {
@@ -305,7 +305,7 @@ export async function initializeAcpStructuredSession(
     keepSessionAfterLoss: (error) => acpKeepsSessionAfterLoss(child, error),
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
-    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
+    modelRefusal: (error) => acpModelRefusal(spec.dialect, options, error)
   })
   void settleAcpSteering(child, asked, deps.onEvent)
   if (deferred !== undefined) {
