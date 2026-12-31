@@ -1,3 +1,4 @@
+import { readTerminalEffortRange } from '#shared/agent-session/options/model-catalog/terminal-effort-range'
 import { promisify } from 'node:util'
 import { zstdCompress, zstdDecompress } from 'node:zlib'
 import type { KeyedJsonRow } from '../../sqlite/row-cache/keyed-json-row-cache'
@@ -88,6 +89,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     : undefined
   const description = text(row.description)
   const defaultEffort = text(row.defaultEffort)
+  const terminalEffortRange = readTerminalEffortRange(row.terminalEffortRange)
   const resolvedModel = text(row.resolvedModel)
   return {
     id,
@@ -100,6 +102,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     efforts: efforts.filter((effort): effort is AgentSessionOptionChoice => effort !== null),
     ...(row.levelVariants === true ? { levelVariants: true as const } : {}),
     ...(row.terminalIgnoresEffort === true ? { terminalIgnoresEffort: true as const } : {}),
+    ...(terminalEffortRange ? { terminalEffortRange } : {}),
     ...(typeof row.supportsFastMode === 'boolean'
       ? { supportsFastMode: row.supportsFastMode }
       : {}),

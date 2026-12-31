@@ -65,6 +65,7 @@ export type CatalogModel = {
 }
 
 export type AgentSessionOptionCatalog = {
+  numericEffortArgument?: boolean
   models: CatalogModel[]
   modelApply: CatalogOptionApply
   /** Opts this agent into structured per-worker launch overrides. */

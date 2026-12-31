@@ -9,6 +9,8 @@ import type {
 import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
 import { AgentLaunchEffortColumn } from './AgentLaunchEffortColumn'
+import { TerminalEffortControl } from './TerminalEffortControl'
+import { terminalRangeForModel } from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -78,12 +80,27 @@ export function AgentLaunchSetupSelectFooter({
     )
   }
   const showOptions = installed && !searching
+  const range = draft.surface === 'terminal' && terminalRangeForModel(entry, currentModel)
+  const effort = optionRows.find((row) => row.id === 'effort')
+  const numeric =
+    range && currentModel && effort?.settable && effort.kind.type === 'select' ? (
+      <TerminalEffortControl
+        key={currentModel}
+        range={range}
+        current={draft.choices.options?.effort ?? effort.kind.currentValue}
+        disabled={Boolean(disabled || optionWriteInFlight)}
+        onPick={(value) =>
+          onEdit({ kind: 'choice', patch: { model: currentModel, options: { effort: value } } })
+        }
+      />
+    ) : null
   const optionsDocked = Boolean(effortSlot)
   const column =
     effortSlot && installed
       ? createPortal(
           <AgentLaunchEffortColumn
             options={optionRows}
+            numericControl={numeric}
             onSet={(option, value) => {
               const edit = optionEdit(entry, option, value, currentModel)
               if (edit) {
@@ -112,10 +129,11 @@ export function AgentLaunchSetupSelectFooter({
     >
       {showOptions ? (
         <>
+          {optionsDocked ? null : numeric}
           {optionsDocked ? null : (
             <AgentLaunchSetupOptionBar
               entry={entry}
-              optionRows={optionRows}
+              optionRows={numeric ? optionRows.filter((row) => row !== effort) : optionRows}
               currentModel={currentModel}
               onEdit={onEdit}
             />

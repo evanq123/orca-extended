@@ -15,8 +15,58 @@ import { parseTerminalLaunchCapabilities } from './external-model-list'
 import { modelMenuOptions } from '../view/model-menu-options'
 import { catalogModelsFromModelDiscovery } from '../../../native-chat/input/session-options/native-chat-discovered-catalog-models'
 import { agentPickerModelFromCatalogModel } from '../../../agent-launch/picker/agent-launch-picker-catalog'
+import { resolveAgentSessionOptionLaunch } from '../launch/agent-session-option-launch'
 
 describe('external harness option catalogs', () => {
+  it('keeps exact terminal arguments out of discrete ACP menus and rejects incomplete ranges', () => {
+    const range = {
+      min: 1,
+      max: 100,
+      step: 1,
+      disabled: 0,
+      default: 75,
+      presets: { none: 0, high: 75 }
+    }
+    const model = {
+      id: 'fixture',
+      reasoning: { default: 'high', options: { none: {}, high: {} }, range }
+    }
+    const exact = { ...model, numeric_terminal_effort: true }
+    const data = JSON.stringify({
+      models: [
+        exact,
+        { ...model, id: 'old' },
+        { ...exact, id: 'bad', reasoning: { ...model.reasoning, range: { ...range, step: 0 } } }
+      ]
+    })
+    for (const agent of ['openclaude', 'qwen-code', 'openmuse'] as const) {
+      const [row, old, bad] = externalAcpModels(agent, data)
+      expect(row.terminalEffortRange?.default).toBe(75)
+      expect(row.efforts.map((choice) => choice.value)).toEqual(['none', 'high'])
+      expect(old.terminalEffortRange).toBeUndefined()
+      expect(bad.terminalEffortRange).toBeUndefined()
+      for (const effort of ['0', '37', '63', '100']) {
+        const prefs = { model: 'fixture', effort }
+        expect(checkAgentLaunchModelPreferences({ agent, surface: 'terminal', ...prefs })).toEqual({
+          preferences: prefs
+        })
+        expect(resolveAgentSessionOptionLaunch(agent, prefs).args).toEqual([
+          '--model',
+          'fixture',
+          '--effort',
+          effort
+        ])
+        expect(
+          checkAgentLaunchModelPreferences({ agent, surface: 'chat', ...prefs })
+        ).toHaveProperty('refusal')
+      }
+      for (const effort of ['101', '-1', '1.5', '07']) {
+        expect(
+          checkAgentLaunchModelPreferences({ agent, surface: 'terminal', model: 'fixture', effort })
+        ).toHaveProperty('refusal')
+      }
+    }
+  })
   const sampleJson = JSON.stringify({
     selected: 'local/deepseek-v4',
     models: [

@@ -93,7 +93,8 @@ export async function preflightWorkerLaunchMode(
     args.runtime,
     args.agent,
     settled.launch.preferences,
-    args.resolvedWorktree ? `id:${args.resolvedWorktree.id}` : undefined
+    args.resolvedWorktree ? `id:${args.resolvedWorktree.id}` : undefined,
+    mode.mode === 'terminal' && !args.reopensTerminal
   )
   return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
 }

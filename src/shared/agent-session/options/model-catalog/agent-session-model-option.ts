@@ -1,4 +1,5 @@
 import type { AgentSessionOptionChoice } from '../../agent-session-wire'
+import type { TerminalEffortRange } from './terminal-effort-range'
 
 export type AgentSessionModelOption = {
   resolvedModel?: string | null
@@ -17,6 +18,7 @@ export type AgentSessionModelOption = {
   efforts: AgentSessionOptionChoice[]
   /** The installed CLI cannot open a terminal at a chosen level; its chats can. Older hosts omit this. */
   terminalIgnoresEffort?: true
+  terminalEffortRange?: TerminalEffortRange
   /** Each level is its own model id, so a switch to this model carries no level. */
   levelVariants?: true
   /** Additional structured-chat choices; never CLI effort arguments. Older hosts omit this. */

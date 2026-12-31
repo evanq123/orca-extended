@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
+import { withTerminalEffortPreference } from './terminal-effort-preference'
 import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import {
@@ -99,7 +100,10 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const editDraft = (edit: AgentPickerEdit) => {
     const current = getDraft()
     if (current) {
-      props.onDraftChange(applyAgentPickerEdit(entry, current, edit), edit.kind)
+      props.onDraftChange(
+        applyAgentPickerEdit(entry, current, withTerminalEffortPreference(entry, current, edit)),
+        edit.kind
+      )
     }
   }
   const pickModel = (edit: AgentPickerEdit) => {
@@ -109,7 +113,10 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     }
     const current = getDraft()
     if (current && props.onPickModel) {
-      props.onPickModel(applyAgentPickerEdit(entry, current, edit), takeEnterPick())
+      props.onPickModel(
+        applyAgentPickerEdit(entry, current, withTerminalEffortPreference(entry, current, edit)),
+        takeEnterPick()
+      )
     } else {
       editDraft(edit)
     }

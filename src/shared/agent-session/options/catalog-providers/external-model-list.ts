@@ -1,4 +1,8 @@
 import { asPlainRecord } from '../../../validation/plain-record'
+import {
+  readTerminalEffortRange,
+  type TerminalEffortRange
+} from '../model-catalog/terminal-effort-range'
 import { parseDshModelTuple } from '../model-catalog/dsh-model-id'
 import type { CommitMessageModel } from '../../../source-control/ai/generation/commit-message-agent-spec'
 
@@ -35,7 +39,8 @@ type RawExternalModel = {
   context_window?: unknown
   available?: unknown
   kind?: unknown
-  reasoning?: { default?: unknown; options?: Record<string, unknown> }
+  numeric_terminal_effort?: unknown
+  reasoning?: { default?: unknown; options?: Record<string, unknown>; range?: unknown }
 }
 
 export function parseTerminalLaunchCapabilities(
@@ -57,7 +62,9 @@ export function parseTerminalLaunchCapabilities(
   }
 }
 
-export function parseExternalCatalogModels(stdout: string): CommitMessageModel[] {
+type ExternalModel = CommitMessageModel & { terminalEffortRange?: TerminalEffortRange }
+
+export function parseExternalCatalogModels(stdout: string): ExternalModel[] {
   let parsed: { selected?: unknown; models?: unknown }
   try {
     const data: unknown = JSON.parse(stdout.trim())
@@ -70,7 +77,7 @@ export function parseExternalCatalogModels(stdout: string): CommitMessageModel[]
   }
   const selected = typeof parsed.selected === 'string' ? parsed.selected : ''
   const rawModels: RawExternalModel[] = Array.isArray(parsed.models) ? parsed.models : []
-  return rawModels.flatMap((item): CommitMessageModel[] => {
+  return rawModels.flatMap((item): ExternalModel[] => {
     if (
       !item ||
       typeof item.id !== 'string' ||
@@ -97,6 +104,16 @@ export function parseExternalCatalogModels(stdout: string): CommitMessageModel[]
       typeof item.reasoning?.default === 'string' && rawOptions.includes(item.reasoning.default)
         ? item.reasoning.default
         : rawOptions[0]
+    const range =
+      item.numeric_terminal_effort === true
+        ? readTerminalEffortRange(item.reasoning?.range)
+        : undefined
+    const exact =
+      range &&
+      typeof item.reasoning?.default === 'string' &&
+      range.presets[item.reasoning.default] === range.default &&
+      Object.keys(range.presets).length === rawOptions.length &&
+      Object.keys(range.presets).every((key) => rawOptions.includes(key))
     const description = [
       formatContextWindow(contextWindowTokens),
       rawOptions.length > 0 ? rawOptions.join(', ') : 'default reasoning'
@@ -107,6 +124,7 @@ export function parseExternalCatalogModels(stdout: string): CommitMessageModel[]
       {
         id,
         label,
+        ...(exact ? { terminalEffortRange: range } : {}),
         ...(item.fast_mode === true ? { supportsFastMode: true } : {}),
         ...(description ? { description } : {}),
         ...(contextWindowTokens ? { contextWindowTokens } : {}),

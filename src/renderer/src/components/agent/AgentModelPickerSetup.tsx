@@ -1,5 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { Switch } from '@/components/ui/switch'
+import { TerminalEffortControl } from './TerminalEffortControl'
+import { terminalRangeForModel } from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -331,6 +333,7 @@ export function AgentModelPickerSetup({
     }
   }
   const note = chatNote(entry, t)
+  const range = draft.surface === 'terminal' && terminalRangeForModel(entry, currentModel)
   const catalogMessage =
     !note && (unavailable || (!state.hasModels && entry.catalogRead === 'failed'))
       ? state.catalogMessage
@@ -341,7 +344,17 @@ export function AgentModelPickerSetup({
       className="flex shrink-0 flex-col px-3 py-2.5 empty:hidden"
       onKeyDownCapture={(event) => handleModelPickerSetupEnter(event, onDone)}
     >
-      {effort ? (
+      {range && currentModel && effort?.settable && effort.kind.type === 'select' ? (
+        <TerminalEffortControl
+          key={currentModel}
+          range={range}
+          current={draft.choices.options?.effort ?? effort.kind.currentValue}
+          disabled={Boolean(disabled)}
+          onPick={(value) =>
+            onEdit({ kind: 'choice', patch: { model: currentModel, options: { effort: value } } })
+          }
+        />
+      ) : effort ? (
         <Reasoning
           draftScope={draftScope}
           scope={JSON.stringify([entry.agent, currentModel, draft.surface])}

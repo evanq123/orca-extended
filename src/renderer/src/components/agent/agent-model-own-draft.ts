@@ -8,6 +8,9 @@ import {
 import { agentPickerPanelArguments } from '#shared/agent-launch/picker/agent-launch-picker-arguments'
 import { launchAgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-picker-authority'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
+import { isNumericEffort } from '#shared/agent-session/options/model-catalog/terminal-effort-range'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { withTerminalEffortPreference } from './terminal-effort-preference'
 import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import { offeredSurface } from './AgentLaunchOpenIn'
@@ -68,15 +71,31 @@ export function switchSurface(
       ...shown.options,
       model: draft.choices.model ?? shown.model
     }) ?? {}
-  return {
+  const carried = { ...options, ...draft.choices.options }
+  if (
+    surface === 'chat' &&
+    getAgentSessionOptionLaunchCatalog(entry.agent)?.numericEffortArgument &&
+    isNumericEffort(carried.effort)
+  ) {
+    delete carried.effort
+  }
+  const next = {
     ...draft,
     surface,
     choices: {
       ...draft.choices,
       ...(model ? { model } : {}),
-      options: { ...options, ...draft.choices.options }
+      options: carried
     }
   }
+  return model && surface === 'terminal' ? restoreTerminalEffort(entry, next, model) : next
+}
+
+function restoreTerminalEffort(entry: AgentPickerEntry, draft: AgentPickerDraft, model: string) {
+  const edit = withTerminalEffortPreference(entry, draft, { kind: 'choice', patch: { model } })
+  return edit.kind === 'choice' && edit.patch.options?.effort
+    ? applyAgentPickerEdit(entry, draft, edit)
+    : draft
 }
 
 /** The agent's setup, or the one a row with `patch` would start. `value` is what the form holds. */
@@ -101,7 +120,10 @@ export function ownDraft(
   const setSoFar = Object.keys(draft.choices.options ?? {}).length > 0
   // With no other model shown, what was set so far is for this one.
   if (model === undefined || shown === model || (shown === undefined && (setSoFar || !before))) {
-    return applyAgentPickerEdit(entry, draft, { kind: 'choice', patch })
+    const result = applyAgentPickerEdit(entry, draft, { kind: 'choice', patch })
+    return model && !patch.options?.effort && !result.choices.options?.effort
+      ? restoreTerminalEffort(entry, result, model)
+      : result
   }
   const start = before
     ? switchSurface(entry, launchAgentPickerDraft(entry, before), draft.surface)
@@ -117,5 +139,7 @@ export function ownDraft(
   }
   return Object.keys(rest).length
     ? applyAgentPickerEdit(entry, picked, { kind: 'choice', patch: rest })
-    : picked
+    : before
+      ? picked
+      : restoreTerminalEffort(entry, picked, model)
 }

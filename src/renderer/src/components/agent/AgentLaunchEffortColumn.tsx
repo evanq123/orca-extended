@@ -40,8 +40,10 @@ const ROW =
 /** The picker's effort column: one radio row per level, then Fast and Ultracode as switches. */
 export function AgentLaunchEffortColumn({
   options,
+  numericControl,
   onSet
 }: {
+  numericControl?: React.ReactNode
   options: readonly SessionOptionDescriptor[]
   onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
 }): React.JSX.Element {
@@ -60,11 +62,14 @@ export function AgentLaunchEffortColumn({
       <div className="px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground">
         {say('effort')}
       </div>
-      {effort ? (
-        <EffortLevels descriptor={effort} onSet={(value) => onSet(effort, value)} />
-      ) : (
-        <p className="px-2 py-1 text-xs leading-5 text-muted-foreground">{say('noEffortLevels')}</p>
-      )}
+      {numericControl ??
+        (effort ? (
+          <EffortLevels descriptor={effort} onSet={(value) => onSet(effort, value)} />
+        ) : (
+          <p className="px-2 py-1 text-xs leading-5 text-muted-foreground">
+            {say('noEffortLevels')}
+          </p>
+        ))}
       {ultracode?.kind.type === 'boolean' ? (
         <SwitchRow
           icon={<Workflow className="size-3.5" />}

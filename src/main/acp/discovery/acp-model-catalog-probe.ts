@@ -184,6 +184,14 @@ export function createAcpModelCatalogProbe(
               spec.modelConfigEfforts,
               configInput
             )
+            if (spec.agent === 'qwen-code' && models.some((row) => row.terminalEffortRange)) {
+              const settings = deps.resolveCommandSettings?.()
+              const chat = settings?.agentChatCmdOverrides?.['qwen-code']?.trim()
+              const terminal = settings?.agentCmdOverrides?.['qwen-code']?.trim() || 'qwen'
+              if (chat && chat !== terminal) {
+                models = models.map(({ terminalEffortRange: _chatOnly, ...model }) => model)
+              }
+            }
           } else if (listing.kind === 'session') {
             const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
               spec.modelConfigEfforts,

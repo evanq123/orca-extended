@@ -7,6 +7,7 @@ import type {
   AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import { switchSurface } from './agent-model-own-draft'
+import { withTerminalEffortPreference } from './terminal-effort-preference'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentModelPickerRow } from './AgentModelPickerSection'
 import { AgentModelPickerSetup } from './AgentModelPickerSetup'
@@ -95,7 +96,9 @@ export function agentModelCard({
       entry={entry}
       draft={draft}
       disabled={disabled}
-      onEdit={(edit) => onEdit(applyAgentPickerEdit(entry, draft, edit))}
+      onEdit={(edit) =>
+        onEdit(applyAgentPickerEdit(entry, draft, withTerminalEffortPreference(entry, draft, edit)))
+      }
       onSurface={(surface) => onEdit(switchSurface(entry, draft, surface))}
       onDone={onDone}
     />

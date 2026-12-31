@@ -137,6 +137,7 @@ export function mergedAgentModelCatalogModels(
     )?.declaredDefaultEffort
     const {
       defaultEffort: _own,
+      terminalEffortRange: _terminalRange,
       declaredDefaultEffort: _declaration,
       effortsKnown: _known,
       chatEfforts: _newerChatEfforts,
@@ -147,6 +148,7 @@ export function mergedAgentModelCatalogModels(
       ...rest,
       // A running chat's rows cannot say this; only the listing knows the CLI.
       ...(listed?.terminalIgnoresEffort ? { terminalIgnoresEffort: true as const } : {}),
+      ...(listed?.terminalEffortRange ? { terminalEffortRange: listed.terminalEffortRange } : {}),
       ...(chatEfforts && efforts === keptEfforts
         ? { chatEfforts, ...(ultracodeAtAnyLevel ? { ultracodeAtAnyLevel } : {}) }
         : {}),
