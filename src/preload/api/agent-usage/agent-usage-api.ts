@@ -1,4 +1,4 @@
-import type { BudgetBridge } from '../../../shared/agent-usage/gemini-budget'
+import type { BudgetBridge } from '#shared/agent-usage/provider-budget'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {
@@ -23,15 +23,13 @@ import type {
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
 import type {
   AntigravityTargetUsageRead,
-  ClaudeRateLimitResetResult,
   CodexRateLimitResetResult,
   HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
   TargetUsageReadProvider,
-  RuntimeTargetUsageRead,
-  UseClaudeResetGrantRequest
+  RuntimeTargetUsageRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type UsageProviderSnapshot = {
@@ -81,7 +79,6 @@ export type RateLimitsApi = BudgetBridge & {
   refreshOnOwnerReturn: () => Promise<void>
   refreshCodexForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
   consumeCodexResetCredit: () => Promise<CodexRateLimitResetResult>
-  useClaudeResetGrant: (request: UseClaudeResetGrantRequest) => Promise<ClaudeRateLimitResetResult>
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
   /** True on web where refreshClaudeForTarget already runs active and inactive Claude on the server. */
   claudeTargetRefreshIncludesInactive?: boolean

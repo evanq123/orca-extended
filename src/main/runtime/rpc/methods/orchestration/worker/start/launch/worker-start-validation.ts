@@ -30,7 +30,7 @@ const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>(
 function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] | null> {
   let host = HOST_DEFAULT_AGENT_DETECTION
   try {
-    host = resolveConfiguredWindowsAgentDetectionHost(runtime.requireStore())
+    host = resolveConfiguredWindowsAgentDetectionHost(runtime.parts.host.requireStore())
   } catch {
     host = HOST_DEFAULT_AGENT_DETECTION
   }
@@ -138,6 +138,7 @@ export async function prepareLocalWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
+  listedEfforts?: readonly string[] | null
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
@@ -164,6 +165,9 @@ export async function prepareLocalWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    serviceTier: params.serviceTier,
+    thinking: params.thinking,
+    listedEfforts: args.listedEfforts,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
@@ -204,6 +208,8 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    serviceTier: params.serviceTier,
+    thinking: params.thinking,
     missingAgentMessage:
       'A configured --agent is required when federated worker-start creates a terminal.'
   })
@@ -218,16 +224,19 @@ async function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
+  serviceTier?: 'fast'
+  thinking?: true
+  listedEfforts?: readonly string[] | null
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const agent = args.agent
     ? isTuiAgent(args.agent)
       ? args.agent
-      : args.runtime.resolveOrchestrationAgentLauncher?.(args.agent)
+      : args.runtime.parts.workers.resolveOrchestrationAgentLauncher(args.agent)
     : undefined
   if (!args.terminal && !agent) {
-    const { disabledTuiAgents } = args.runtime.getClientSettings()
+    const { disabledTuiAgents } = args.runtime.parts.host.getClientSettings()
     const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
       isTuiAgentEnabled(id, disabledTuiAgents)
     )
@@ -250,19 +259,26 @@ async function resolveWorkerStartAgent(args: {
     )
   }
   if (agent) {
-    args.runtime.validateOrchestrationAgentLauncher(agent)
-    return {
+    args.runtime.parts.workers.validateOrchestrationAgentLauncher(agent)
+    const launch = resolveWorkerLaunchPreferences({
       agent,
-      launch: resolveWorkerLaunchPreferences({
-        agent,
-        openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
-        createsWorktree: args.createsWorktree,
-        ...(args.surface ? { surface: args.surface } : {}),
-        model: args.model,
-        effort: args.effort,
-        inheritedLaunchPreferences: args.inheritedLaunchPreferences
-      })
-    }
+      deferTerminalWrapperCheck: true,
+      openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
+      createsWorktree: args.createsWorktree,
+      ...(args.surface ? { surface: args.surface } : {}),
+      model: args.model,
+      effort: args.effort,
+      serviceTier: args.serviceTier,
+      thinking: args.thinking,
+      listedEfforts: args.listedEfforts,
+      inheritedLaunchPreferences: args.inheritedLaunchPreferences
+    })
+    // The command builder needs the listing that admitted this effort, or it drops the flag.
+    const preferences =
+      launch.preferences?.effort && args.listedEfforts
+        ? { ...launch.preferences, listedEfforts: args.listedEfforts }
+        : launch.preferences
+    return { agent, launch: { ...launch, preferences } }
   }
   return {
     agent: undefined,

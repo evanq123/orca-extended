@@ -3,26 +3,34 @@ run-name: Fork ${{ inputs.tag }} ${{ inputs.version }} ${{ inputs.revision }} PR
 on:
   workflow_dispatch:
     inputs:
+      verify_only:
+        description: Test a release branch without packaging, signing or uploading
+        type: boolean
+        default: false
       pr:
         description: Reviewed release PR number
         type: string
         required: true
       revision:
-        description: Full merge commit
+        description: Full commit (PR head for verification, merge commit for release)
         type: string
         required: true
       tag:
         description: UTC release tag including stable upstream version
         type: string
-        required: true
+        required: false
       version:
         description: Desktop version YYYY.M.monthlyRevision
         type: string
-        required: true
+        required: false
       draft_id:
-        description: Coordinator draft ID (leave empty to check without uploading)
+        description: Release draft ID (leave empty to check without uploading)
         type: string
         default: ''
+      publish_hosted:
+        description: Publish a dedicated x64-only draft without the Apple silicon runner
+        type: boolean
+        default: false
 
 concurrency:
   group: fork-release
@@ -38,10 +46,166 @@ env:
   TAG: ${{ inputs.tag }}
   PR: ${{ inputs.pr }}
   DRAFT_ID: ${{ inputs.draft_id }}
+  PUBLISH_HOSTED: ${{ inputs.publish_hosted }}
 
 jobs:
+  verify:
+    name: Desktop verification on ${{ matrix.runner }}
+    if: >-
+      inputs.verify_only && !inputs.publish_hosted && inputs.draft_id == '' &&
+      github.repository == 'evanq123/orca-extended' &&
+      startsWith(github.ref, 'refs/heads/release/') &&
+      inputs.revision == github.sha &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2022, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      NODE_OPTIONS: --max-old-space-size=5120
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Confirm detached source
+        run: '[[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]'
+      - name: Install locked dependencies
+        run: |
+          npm install --global pnpm@12.18.0
+          pnpm install --frozen-lockfile
+          pnpm -C mobile install --frozen-lockfile
+      - name: Verify source
+        if: runner.os == 'Linux'
+        run: |
+          pnpm run typecheck
+          pnpm run verify:rpc-params-catalog
+          pnpm run verify:bundled-skill-guides
+          pnpm run verify:plugin-authoring-skill-references
+          pnpm run check:unused-export-ratchet
+      - name: Check dated release manifests and installer selection
+        run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
+      - name: Check budget permissions and account isolation
+        run: pnpm test src/main/agent-usage/plugin-budgets.test.ts --maxWorkers=2
+      - name: Check custom agent registration, launch options and host compatibility
+        run: >-
+          pnpm test
+          src/shared/acp/custom-acp-agents.test.ts
+          src/shared/agent-launch/custom-cli-agents.test.ts
+          src/main/acp/launch/custom-acp-launch-registry.test.ts
+          src/main/acp/registry/custom-acp-registry-install.test.ts
+          src/shared/agent-launch/choices/agent-launch-preferences.test.ts
+          src/shared/agent-launch/choices/chat-only-effort.test.ts
+          src/renderer/src/lib/agent-session/resume/history/paired-host-resume-settings.test.ts
+          src/renderer/src/lib/agent-session/accounts/codex/codex-session-restart.test.ts
+          --maxWorkers=2
+      - name: Check Muse and OpenMuse isolation, approval and recovery
+        run: >-
+          pnpm test
+          src/main/muse/msp/muse-msp-session.test.ts
+          src/main/muse/msp/muse-msp-recovery-and-fork.test.ts
+          src/main/muse/msp/muse-msp-approval-mode.test.ts
+          src/main/muse/muse-adoption-and-deletion.test.ts
+          src/main/mcp-servers/terminal/terminal-mcp-launch.test.ts
+          src/main/daemon/providers/adapter/daemon-pty-sleep-adoption.test.ts
+          --maxWorkers=2
+      - name: Check plugin capabilities, WSL workspace listing and worker lifecycle
+        run: >-
+          pnpm test
+          src/shared/plugins/authoring/plugin-host-call-checks.test.ts
+          src/main/plugins/workers/host-api/plugin-wsl-host-workspace-list.test.ts
+          src/main/plugins/workers/plugin-worker-manager.test.ts
+          src/main/plugins/catalog/plugin-update-approval.test.ts
+          --maxWorkers=2
+      - name: Check updater retries and restart handling
+        run: >-
+          pnpm test
+          src/shared/updater/automatic-update-mode.test.ts
+          src/main/updater/lifecycle/update-auto-downloads.test.ts
+          src/main/updater/lifecycle/update-downloads.test.ts
+          src/main/updater/mac-install/update-reopen-guard.test.ts
+          --maxWorkers=2
+      - name: Check worker launch preferences and CLI recovery
+        run: >-
+          pnpm test
+          src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.test.ts
+          src/cli/orchestration/workers/worker-start-timeout.test.ts
+          src/main/runtime/rpc/methods/agent-launch/agent-launch-windows-only-agent.test.ts
+          src/cli/arguments/args.test.ts
+          src/main/pi/rpc/rpc-turns.test.ts
+          src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-external.test.ts
+          --maxWorkers=2
+      - name: Check Antigravity ACP sign-in and launch isolation
+        run: >-
+          pnpm test
+          src/main/antigravity/antigravity-oauth-presence.test.ts
+          src/main/antigravity/antigravity-acp-auth-method.test.ts
+          src/main/antigravity/antigravity-google-listing-auth.test.ts
+          src/main/antigravity/antigravity-host-override-prepare.test.ts
+          src/main/antigravity/chat/antigravity-chat-route.test.ts
+          src/main/antigravity/acp/antigravity-discovery-home.test.ts
+          src/main/antigravity/credentials/agy-launch-credential-authority.test.ts
+          src/main/antigravity/orca-home/antigravity-cli-settings.test.ts
+          src/main/antigravity/orca-home/antigravity-agy-orca-home-launch-env.test.ts
+          --maxWorkers=2
+      - name: Check saved account switching and credential isolation
+        run: >-
+          pnpm test
+          src/main/antigravity/credentials/native-windows-launch-restore.test.ts
+          src/main/antigravity/credentials/native-linux-file-fallback.test.ts
+          src/main/antigravity/credentials/native-file-credential-recovery.test.ts
+          src/main/antigravity/login/agy-credential-presence.test.ts
+          src/main/antigravity/login/agy-stranded-login.test.ts
+          src/main/antigravity/orca-home/antigravity-agy-orca-home.test.ts
+          src/main/rate-limits/service/service-inactive-antigravity-accounts.test.ts
+          src/main/rate-limits/providers/antigravity/antigravity-inactive-account-usage.test.ts
+          src/main/providers/accounts/automatic-antigravity-account-switch.test.ts
+          src/main/antigravity/accounts/native-account-store.test.ts
+          --maxWorkers=2
+      - name: Check certificate policy and request isolation
+        run: pnpm test src/main/browser/certificate-trust src/main/browser/sessions/requests/browser-session-request-gate.test.ts src/shared/browser/navigation/browser-url-internal-hosts.test.ts --maxWorkers=2
+      - name: Exercise Chromium with a temporary HTTPS server
+        run: |
+          testdir="$RUNNER_TEMP/certificate-check"
+          pnpm exec esbuild config/scripts/release/fork/verify-browser-certificates.mjs --bundle --platform=node --external:electron --outfile="$testdir/check.cjs"
+          launch=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Ubuntu restricts unprivileged user namespaces. Allow Chromium's
+            # namespace sandbox only for this job's exact Electron executable.
+            restriction=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+            if [[ -r "$restriction" && "$(<"$restriction")" == 1 ]]; then
+              electron=$(realpath "$(node -p "require('electron')")")
+              [[ "$electron" =~ ^/[[:alnum:]@_+./=-]+/electron$ && -x "$electron" ]]
+              profile="$testdir/electron.apparmor"
+              cat > "$profile" <<EOF
+          abi <abi/4.0>,
+          profile orca-certificate-check "$electron" flags=(unconfined) {
+            userns,
+          }
+          EOF
+              sudo apparmor_parser --skip-cache --add "$profile"
+              trap 'sudo apparmor_parser --verbose --skip-cache --remove "$profile"' EXIT
+              echo "Loaded temporary Electron user namespace profile"
+            fi
+            launch=(xvfb-run -a)
+          fi
+          "${launch[@]}" pnpm exec electron --user-data-dir="$testdir/profile" "$testdir/check.cjs"
+
   prepare:
     if: >-
+      !inputs.verify_only && inputs.tag != '' && inputs.version != '' &&
+      (!inputs.publish_hosted || (inputs.draft_id != '' && inputs.revision == github.sha)) &&
       github.repository == 'evanq123/orca-extended' &&
       github.ref == 'refs/heads/fork/stable' &&
       github.event.repository.private == false &&
@@ -110,7 +274,10 @@ jobs:
           pnpm run typecheck
           pnpm run verify:rpc-params-catalog
           pnpm run verify:bundled-skill-guides
+          pnpm run verify:plugin-authoring-skill-references
           pnpm test src/main/updater/releases/fork-manifest.test.ts --maxWorkers=2
+      - name: Verify desktop certificate exceptions on this OS
+        run: pnpm test src/main/browser/certificate-trust --maxWorkers=2
       - name: Build desktop
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then pnpm run build:native; fi
@@ -137,3 +304,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node config/scripts/release/fork/upload.mjs
+
+  publish-hosted:
+    name: Verify and publish the three x64 installers
+    needs: [prepare, build]
+    if: >-
+      inputs.publish_hosted && inputs.draft_id != '' && !inputs.verify_only &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/fork/stable' && inputs.revision == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+      issues: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Recheck approval, verify downloads and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node config/scripts/release/fork/publish-hosted.mjs

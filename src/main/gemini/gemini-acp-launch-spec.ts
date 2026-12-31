@@ -1,12 +1,17 @@
+import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { GEMINI_ACP_DIALECT } from '../acp/acp-dialects/gemini-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverGeminiInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { parseGeminiModelListing } from './gemini-model-listing'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+
+const GEMINI_MINIMUM_VERSION = '0.68.0'
 
 // Chats and terminals share Gemini's session store; `--resume` also takes `latest` or a list index.
 const GEMINI_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -41,7 +46,13 @@ export const GEMINI_LAUNCH_SPEC: AcpLaunchSpec = {
   command: 'gemini',
   // No bypass flag; full access approves permission requests individually. The flag overrides a
   // saved `defaultApprovalMode`, which would otherwise approve edits while the chat shows Ask.
-  args: () => ['--acp', '--approval-mode', 'default'],
+  args: ({ model }) => [
+    '--acp',
+    '--approval-mode',
+    'default',
+    ...(model ? ['--model', model] : [])
+  ],
+  launchesWithModel: true,
   // Signed out, Gemini would otherwise open a browser on the chat host and wait for its sign-in.
   env: { NO_BROWSER: 'true' },
   dialect: GEMINI_ACP_DIALECT,
@@ -52,12 +63,18 @@ export const GEMINI_LAUNCH_SPEC: AcpLaunchSpec = {
   installDirectories: () => [],
   // 0.68.0 finishes replaying a loaded session before answering session/load; earlier releases
   // keep replaying after it, so old history could mix into the next turn.
-  minimumVersions: ['0.68.0'],
-  // Only a signed-in session lists models, and Gemini cannot delete a listing session.
+  minimumVersions: [GEMINI_MINIMUM_VERSION],
+  // Gemini cannot delete a listing session. Only probe releases known to support the JSON command.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'Gemini lists its models only inside a signed-in session'
+    kind: 'command',
+    args: ['--list-models', '--output-format', 'json'],
+    parse: parseGeminiModelListing,
+    supportsVersion: (version) => hasReachedAppVersion(version, GEMINI_MINIMUM_VERSION),
+    listingNamesConfiguredModel: false
   },
+  modelConfigFiles: ({ env, homePath }) => [
+    join(env.GEMINI_CLI_HOME || homePath, '.gemini', 'settings.json')
+  ],
   instructions: deliverGeminiInstructions,
   instructionsInWorkspace: true,
   transcriptImport: null,

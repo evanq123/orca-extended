@@ -17,7 +17,7 @@ import type {
   BrowserLoadError,
   BrowserPage as BrowserPageState
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../host-guest/recovery/browser-page-guest-recovery'
+import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
 import {
   useSshRoutedPagePortForwards,
@@ -208,8 +208,9 @@ function BrowserPageLoadFailure({
       route={sshRouted ? ssh.route : { routed: false }}
       autoRetry={{ ...autoRetry, loading: browserTab.loading }}
       expectedBrowserPageId={browserTab.id}
-      onProceedCertificate={(challengeId) =>
-        window.api.browser.proceedCertificate({ browserPageId: browserTab.id, challengeId })
+      allowCertificateScopes
+      onProceedCertificate={(challengeId, scope) =>
+        window.api.browser.proceedCertificate({ browserPageId: browserTab.id, challengeId, scope })
       }
     />
   )

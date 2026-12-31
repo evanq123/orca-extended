@@ -1,4 +1,4 @@
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import {
   FORK_VERSION,
@@ -6,8 +6,8 @@ import {
   forkDownloadFeed,
   forkReleaseUrl,
   parseForkTag
-} from '../../../shared/updater/fork-release'
-import type { ReleaseBuild } from '../../../shared/updater/release-channel'
+} from '#shared/updater/fork-release'
+import type { ReleaseBuild } from '#shared/updater/release-channel'
 
 export const forkReleaseSchema = lazyZodSchema(() =>
   z.object({

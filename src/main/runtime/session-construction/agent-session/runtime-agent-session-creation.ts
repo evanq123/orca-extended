@@ -68,6 +68,7 @@ export class RuntimeAgentSessionCreation {
     }
     const callerKey = caller.clientId?.trim() || `trusted-local:${caller.clientKind ?? 'runtime'}`
     const operationKey = `${callerKey}\0${request.clientOperationId}`
+    const extraChoices = launchOptionFingerprint(request.launchPreferences)
     const requestFingerprint = createHash('sha256')
       .update(
         JSON.stringify([
@@ -90,7 +91,8 @@ export class RuntimeAgentSessionCreation {
           request.placement?.tabId ?? null,
           request.placement?.leafId ?? null,
           request.viewMode ?? null,
-          ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : [])
+          ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : []),
+          ...extraChoices
         ])
       )
       .digest('base64url')
@@ -156,7 +158,8 @@ export class RuntimeAgentSessionCreation {
             request.placement?.tabId ?? null,
             request.placement?.leafId ?? null,
             request.viewMode ?? null,
-            ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : [])
+            ...(request.terminalKittyKeyboardProtocol === true ? ['kitty-keyboard'] : []),
+            ...extraChoices
           ])
         )
         .digest('base64url')
@@ -209,6 +212,7 @@ export class RuntimeAgentSessionCreation {
           terminalKittyKeyboardProtocol: request.terminalKittyKeyboardProtocol,
           terminalColorQueryReplies: request.terminalColorQueryReplies,
           terminalViewAttributes: request.terminalViewAttributes,
+          colorDevice: caller.colorDevice,
           cwd: startupCwd,
           ...(request.trustWorktreeId ? { trustWorktreeId: request.trustWorktreeId } : {}),
           presentation: request.presentation ?? 'background',
@@ -283,4 +287,15 @@ export class RuntimeAgentSessionCreation {
       return null
     }
   }
+}
+
+// Keep fingerprints stable for requests made before these launch options existed.
+function launchOptionFingerprint(
+  preferences: RuntimeCreateAgentSessionRequest['launchPreferences']
+) {
+  if (!preferences) {
+    return []
+  }
+  const { serviceTier, fastMode, thinking } = preferences
+  return serviceTier || fastMode || thinking ? [{ serviceTier, fastMode, thinking }] : []
 }

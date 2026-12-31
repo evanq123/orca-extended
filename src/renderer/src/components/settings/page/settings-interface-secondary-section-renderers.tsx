@@ -1,3 +1,4 @@
+import { ProviderBudgetSettings } from '../ProviderBudgetSettings'
 import { StatsPane } from '../../stats/StatsPane'
 import { AppearancePane } from '../appearance/AppearancePane'
 import { ChatSettingsSection } from '../chat/ChatSettingsSection'
@@ -191,7 +192,10 @@ export function renderStatsSettingsSection(
         <SettingsHostScopeUnavailableNotice />
       ) : (
         <SettingsGroup bodyClassName="py-4">
-          <StatsPane host={{ target: hostTarget, name: hostName }} />
+          <StatsPane
+            host={{ target: hostTarget, name: hostName }}
+            localBudget={<ProviderBudgetSettings />}
+          />
         </SettingsGroup>
       )}
     </SettingsSection>

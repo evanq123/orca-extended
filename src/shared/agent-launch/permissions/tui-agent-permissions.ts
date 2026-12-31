@@ -36,6 +36,7 @@ export const YOLO_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   // Why: Kimi Code's --yolo is Ask When Needed; --auto is its Never Ask mode.
   kimi: '--auto',
   muse: '--yolo',
+  openmuse: '--yolo',
   // Why: ZCode gates tools by collaboration mode; `yolo` is its bypass-everything mode.
   zcode: '--mode yolo',
   'mistral-vibe': '--agent auto-approve',

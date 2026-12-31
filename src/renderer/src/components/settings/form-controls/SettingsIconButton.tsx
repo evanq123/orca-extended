@@ -24,9 +24,6 @@ export function SettingsIconButton({
           type="button"
           size="icon-toolbar"
           variant="ghost-inset"
-          className={
-            destructive ? 'text-muted-foreground hover:text-destructive' : 'text-muted-foreground'
-          }
           aria-label={label}
           disabled={disabled || pending}
           aria-busy={pending || undefined}
@@ -35,7 +32,10 @@ export function SettingsIconButton({
           {pending ? (
             <Loader2 className="size-4 animate-spin" aria-hidden />
           ) : (
-            <Icon aria-hidden="true" />
+            <Icon
+              aria-hidden="true"
+              className={destructive ? 'text-destructive' : 'text-muted-foreground'}
+            />
           )}
         </Button>
       </TooltipTrigger>

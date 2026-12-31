@@ -18,7 +18,7 @@ import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems
 import { antigravityChatBillingSource } from './antigravity-chat-billing-words'
 import type { AntigravityChatAuth } from './use-antigravity-chat-auth'
 
-/** The selected non-Google method or its open form. `indent`
+/** The non-Google chat method as one row (no Switch, Active or order) or its open form. `indent`
  *  leaves the order handle's column empty so its name lines up with the accounts'. */
 export function AntigravityChatAuthMethodRow({
   owner,
@@ -88,9 +88,6 @@ export function AntigravityChatAuthMethodRow({
   return (
     <AccountCard
       title={name}
-      active={owner.kind === 'local'}
-      iconSwitch
-      accountId={owner.kind === 'local' ? method : undefined}
       orderHandle={indent ? <span hidden /> : undefined}
       detail={
         (error ?? auth.error) ? (
@@ -129,11 +126,9 @@ export function AntigravityChatAuthMethodRow({
                 ? t('accounts.antigravity.replaceKeyMenu', 'Replace key…')
                 : t('accounts.antigravity.editSettingsMenu', 'Edit settings…')}
             </DropdownMenuItem>
-            {owner.kind !== 'local' && (
-              <DropdownMenuItem onSelect={switchToGoogle}>
-                {t('accounts.antigravity.useGoogleInstead', 'Use Google account instead')}
-              </DropdownMenuItem>
-            )}
+            <DropdownMenuItem onSelect={switchToGoogle}>
+              {t('accounts.antigravity.useGoogleInstead', 'Use Google account instead')}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       }

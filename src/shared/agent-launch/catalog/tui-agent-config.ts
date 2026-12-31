@@ -73,6 +73,12 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitRetryDelayMs: 1200
   },
   opencodex: isolatedCodexConfig('opencodex'),
+  openmuse: {
+    detectCmd: 'openmuse',
+    launchCmd: 'openmuse --trust-workspace',
+    promptInjectionMode: 'stdin-after-start',
+    windowsInputRecordPasteNewline: 'alt-enter'
+  },
   autohand: { detectCmd: 'autohand', promptInjectionMode: 'stdin-after-start' },
   ante: {
     detectCmd: 'ante',
@@ -173,13 +179,15 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // The documented `qoder` dispatcher still launches the legacy CLI binary.
     detectCmdAliases: ['qoder'],
     promptInjectionMode: 'flag-prompt-interactive',
-    preflightTrust: 'qoder'
+    preflightTrust: 'qoder',
+    draftPasteReadySignal: 'qoder-composer-prompt'
   },
   'qoder-cn': {
     detectCmd: 'qoderclicn',
     detectCmdAliases: ['qodercn'],
     promptInjectionMode: 'flag-prompt-interactive',
-    preflightTrust: 'qoder-cn'
+    preflightTrust: 'qoder-cn',
+    draftPasteReadySignal: 'qoder-composer-prompt'
   },
   gemini: { detectCmd: 'gemini', promptInjectionMode: 'flag-prompt-interactive' },
   antigravity: {

@@ -4,6 +4,7 @@ import {
   discoveredModel,
   structuredModelEfforts
 } from '../../agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { isExternalHarnessAgent } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-external'
 import { createClaudeCatalogOptions } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import type {
   CatalogModel,
@@ -34,6 +35,9 @@ export function agentPickerOptions(
   surface: AgentPickerSurface
 ) {
   return sourceControlActionOptions(agent, model ?? '')
+    .filter(
+      ({ option }) => agent !== 'cursor' || option.id !== 'thinking' || model?.startsWith('claude-')
+    )
     .filter(({ route }) => route === null || route === (surface === 'chat' ? 'chats' : 'terminals'))
     .map(({ option }) => option)
 }
@@ -68,10 +72,17 @@ export function agentPickerEntryOptions(
   if (composer && !live && model) {
     return []
   }
+  const hideExternalFast =
+    isExternalHarnessAgent(entry.agent) &&
+    (!model ||
+      entry.catalog.origin === 'unknown' ||
+      entry.catalog.fastModeSupport?.supported === false ||
+      live?.supportsFastMode !== true)
   if (entry.catalog.origin === 'unknown' || !live) {
     // Options composed into the model id do nothing until there is a model.
     return options.filter(
       (option) =>
+        !(option.id === 'fastMode' && hideExternalFast) &&
         (option.kind.type !== 'select' || option.kind.choices.length > 0) &&
         (model !== undefined || !option.apply.composedIntoModel)
     )
@@ -102,6 +113,9 @@ export function agentPickerEntryOptions(
     }
   }
   return options.flatMap((option) => {
+    if (option.id === 'fastMode' && hideExternalFast) {
+      return []
+    }
     if (option.id === 'fastMode' && live.supportsFastMode !== undefined) {
       return live.supportsFastMode
         ? [

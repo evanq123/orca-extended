@@ -1,4 +1,4 @@
-import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../../../../../shared/agent-launch/catalog/acp-chat-command-display'
+import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '#shared/agent-launch/catalog/acp-chat-command-display'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentCommandOverrideInput } from '../../../agent/launch-settings/AgentCommandOverrideInput'
 import type { AgentCatalogRowProps } from './AgentCatalogRow'

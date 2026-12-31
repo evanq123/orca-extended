@@ -1,3 +1,4 @@
+import { clearPluginBudgets } from '../../agent-usage/plugin-budgets'
 import {
   PLUGIN_WORKER_IDLE_REAP_MS,
   PLUGIN_WORKER_MAX_ACTIVE_DEFAULT
@@ -28,6 +29,8 @@ import {
   nextPluginWorkerGeneration
 } from './worker-supervision/plugin-worker-generation-retention'
 import { finishPluginWorkerActivation } from './worker-supervision/plugin-worker-lifecycle'
+import { PluginWorkerRestartingError } from './worker-supervision/plugin-worker-restarting-error'
+import { PluginWorkerRefusedError } from './worker-supervision/plugin-worker-refused-error'
 import { PluginWorkerIdleClock } from './worker-supervision/plugin-worker-idle-clock'
 
 export type PluginWorkerManagerOptions = {
@@ -60,9 +63,13 @@ export class PluginWorkerManager {
   private readonly known = new Map<string, PluginWorkerAdmission>()
   private readonly generations = new Map<string, number>()
   private readonly stoppingWorkers = new Set<Promise<void>>()
+  /** Connection holders on their way out; the next worker of the same plugin waits for them. */
+  private readonly closing = new Map<string, { handle: PluginWorkerHandle; done: Promise<void> }>()
   private readonly slots: PluginWorkerSlots
   private readonly idleClock: PluginWorkerIdleClock
   private disposed = false
+  /** Set at quit; shortens every close, also one that a cancelled start still has to ask for. */
+  private closeWithinMs: number | undefined
 
   constructor(private readonly options: PluginWorkerManagerOptions) {
     this.slots = new PluginWorkerSlots(options.maxActive ?? PLUGIN_WORKER_MAX_ACTIVE_DEFAULT)
@@ -76,6 +83,10 @@ export class PluginWorkerManager {
 
   runState(pluginKey: string): PluginRunState {
     return this.supervisor.getState(pluginKey)
+  }
+
+  refusal(pluginKey: string): string | null {
+    return this.supervisor.refusal(pluginKey)
   }
 
   restartCount(pluginKey: string): number {
@@ -99,7 +110,10 @@ export class PluginWorkerManager {
       throw new Error('plugin workers are shut down')
     }
     if (this.supervisor.getState(spec.pluginKey) === 'errored') {
-      throw new Error(`plugin ${spec.pluginKey} is errored after repeated failures`)
+      throw new Error(
+        this.refusal(spec.pluginKey) ??
+          `plugin ${spec.pluginKey} is errored after repeated failures`
+      )
     }
     for (;;) {
       // Removal may finish while a stale revision waits for its worker to stop.
@@ -111,6 +125,13 @@ export class PluginWorkerManager {
         break
       }
       if (pluginWorkerSpawnSpecsEqual(activeSpec, spec) && !pending?.controller.signal.aborted) {
+        if (
+          !existing &&
+          spec.holdsConnection &&
+          this.supervisor.getState(spec.pluginKey) === 'restarting'
+        ) {
+          throw new PluginWorkerRestartingError(spec.pluginKey)
+        }
         return existing?.handle ?? pending!.task
       }
       // Refresh may replace a dev manifest mid-activation, and an aborted activation must not be joined; cancel and recheck.
@@ -153,6 +174,10 @@ export class PluginWorkerManager {
       firstRestart,
       assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
       start: async () => {
+        const predecessor = this.closing.get(spec.pluginKey)
+        if (predecessor) {
+          await predecessor.done
+        }
         const worker = await startPluginWorkerAttempt({
           spec,
           generation,
@@ -166,6 +191,8 @@ export class PluginWorkerManager {
           log,
           assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
           verifyBeforeSpawn: this.known.get(spec.pluginKey)?.verifyBeforeSpawn,
+          checkReady: spec.holdsConnection ? this.known.get(spec.pluginKey)?.checkReady : undefined,
+          close: (handle) => this.closeWorker(spec, handle),
           onExit: (record, code) => this.handleUnexpectedExit(spec.pluginKey, record, code)
         })
         this.workers.set(spec.pluginKey, worker)
@@ -179,7 +206,21 @@ export class PluginWorkerManager {
         this.options.onWorkerStateChange(spec.pluginKey)
         return worker.handle
       },
-      recordFailure: (error) => this.recordFailure(spec.pluginKey, 'worker failed to start', error),
+      recordFailure: (error) => {
+        if (spec.holdsConnection && error instanceof PluginWorkerRefusedError) {
+          this.supervisor.markRefused(spec.pluginKey, error.message)
+          log('error', error.message)
+          this.options.onWorkerStateChange(spec.pluginKey)
+          throw error
+        }
+        const decision = this.recordFailure(spec, 'worker failed to start', error)
+        if (decision.restart && spec.holdsConnection) {
+          // Why a new activation: callers waiting on this one must not sit out pauses without end.
+          void this.beginActivation(spec, generation, decision).catch(() => undefined)
+          throw new PluginWorkerRestartingError(spec.pluginKey)
+        }
+        return decision
+      },
       erroredError: (error) =>
         new Error(
           `plugin ${spec.pluginKey} is errored after repeated failures: ${errorMessage(error)}`
@@ -198,18 +239,22 @@ export class PluginWorkerManager {
     if (this.isCancelled(pluginKey, record.generation)) {
       return
     }
-    const decision = this.recordFailure(pluginKey, `worker exited unexpectedly (code ${code})`)
+    const decision = this.recordFailure(record.spec, `worker exited unexpectedly (code ${code})`)
     if (decision.restart) {
       this.beginActivation(record.spec, record.generation, decision)
     }
   }
 
   private recordFailure(
-    pluginKey: string,
+    { pluginKey, holdsConnection }: PluginWorkerSpawnSpec,
     context: string,
     error?: unknown
   ): PluginRestartDecision {
-    const decision = this.supervisor.markExited(pluginKey, { crashed: true })
+    const decision = this.supervisor.markExited(pluginKey, {
+      crashed: true,
+      alwaysRestart: holdsConnection
+    })
+    clearPluginBudgets(pluginKey)
     this.options.onWorkerStateChange(pluginKey)
     if (decision.restart) {
       this.options.log(pluginKey)(
@@ -227,11 +272,13 @@ export class PluginWorkerManager {
       return false
     }
     this.workers.delete(pluginKey)
+    clearPluginBudgets(pluginKey)
     record.lease.release()
     return true
   }
 
   async deactivate(pluginKey: string): Promise<void> {
+    clearPluginBudgets(pluginKey)
     this.nextGeneration(pluginKey)
     const activation = this.activations.get(pluginKey)
     activation?.controller.abort()
@@ -241,12 +288,31 @@ export class PluginWorkerManager {
     }
     this.supervisor.reset(pluginKey)
     this.known.delete(pluginKey)
+    const disposing = record && this.closeWorker(record.spec, record.handle)
     await Promise.all([
       activation?.task.catch(() => undefined),
-      record?.handle.dispose().catch(() => undefined)
+      disposing,
+      this.closing.get(pluginKey)?.done
     ])
     record?.lease.release()
     this.forgetGenerationIfIdle(pluginKey)
+  }
+
+  private closeWorker(
+    { pluginKey, holdsConnection }: PluginWorkerSpawnSpec,
+    handle: PluginWorkerHandle
+  ): Promise<void> {
+    const disposing = handle.dispose(this.closeWithinMs).catch(() => undefined)
+    if (!holdsConnection) {
+      return disposing
+    }
+    const done = disposing.finally(() => {
+      if (this.closing.get(pluginKey)?.done === done) {
+        this.closing.delete(pluginKey)
+      }
+    })
+    this.closing.set(pluginKey, { handle, done })
+    return done
   }
 
   reapIdle(now = Date.now()): void {
@@ -254,6 +320,7 @@ export class PluginWorkerManager {
       this.nextGeneration(pluginKey)
       this.known.delete(pluginKey)
       this.workers.delete(pluginKey)
+      clearPluginBudgets(pluginKey)
       this.supervisor.markExited(pluginKey, { crashed: false })
       this.options.log(pluginKey)('info', 'worker reaped after idle period')
       this.options.onWorkerStateChange(pluginKey)
@@ -269,11 +336,13 @@ export class PluginWorkerManager {
     }
   }
 
-  async disposeAll(): Promise<void> {
+  async disposeAll(closeWithinMs?: number): Promise<void> {
     this.disposed = true
+    this.closeWithinMs = closeWithinMs
     const pluginKeys = new Set([...this.activations.keys(), ...this.workers.keys()])
     for (const key of pluginKeys) {
       this.nextGeneration(key)
+      clearPluginBudgets(key)
     }
     const activations = [...this.activations.values()]
     for (const activation of activations) {
@@ -286,9 +355,12 @@ export class PluginWorkerManager {
     const stoppingWorkers = [...this.stoppingWorkers]
     await Promise.all([
       ...stoppingWorkers,
+      ...[...this.closing.values()].map(({ handle }) =>
+        handle.dispose(closeWithinMs).catch(() => undefined)
+      ),
       ...activations.map((activation) => activation.task.catch(() => undefined)),
       ...workers.map(async (record) => {
-        await record.handle.dispose().catch(() => undefined)
+        await record.handle.dispose(closeWithinMs).catch(() => undefined)
         record.lease.release()
       })
     ])

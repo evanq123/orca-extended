@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useAntigravitySavedAccounts } from '@/components/provider-accounts/use-antigravity-chat-auth'
 import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
 import { isAntigravityGoogleMethod } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
@@ -14,8 +15,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
 import type { NativeChatSignIn } from './native-chat-host-setup'
-
-const subscribeToNothing = (): (() => void) => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 function hasVerifiedAntigravityCredentials(
   auth: AntigravityChatAuth,
@@ -85,7 +85,8 @@ export function useNativeChatAgySignIn(
     baseline.rows === failureRows &&
     authVersion !== baseline.authVersion &&
     hasVerifiedAntigravityCredentials(view.auth, detection)
-  const shown = needsSignIn || signedInSinceFailure
+  const savedAccounts = useAntigravitySavedAccounts(needsSignIn ? target : null)
+  const shown = (needsSignIn && savedAccounts === 'supported') || signedInSinceFailure
   const signingIn = antigravityChatSignInRunning(view.flow)
   return useMemo(() => {
     if (!shown) {

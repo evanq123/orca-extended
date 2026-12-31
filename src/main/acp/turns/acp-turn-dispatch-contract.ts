@@ -1,4 +1,4 @@
-import type { observeApiChat } from '../../gemini-budget/local-activity'
+import type { observeApiChat } from './gemini-local-activity'
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -11,7 +11,8 @@ import type {
   AgentJournalAnsweredTurnIdentity,
   AgentJournalNotAnswered
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { ContentBlock } from '../generated/acp-protocol.generated'
+import type { StructuredAgentSessionOptionsReportedEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { ContentBlock, SessionConfigOption } from '../generated/acp-protocol.generated'
 
 export type AcpDispatchSettlement = { clientMessageId: string } & (
   | {
@@ -30,11 +31,18 @@ export type AcpTurnSend = {
   prompt: ContentBlock[]
   requestedAt: number
   adopted?: true
+  /** The applied OMP selection, as sent and as resolved by the agent. */
+  promptSelection?: () => AcpTurnSend['answeringFor']
+  answeringFor?: { input: string; original: string }
+  commandSelection?: (
+    options: SessionConfigOption[]
+  ) => StructuredAgentSessionOptionsReportedEvent['commandSelection']
   steerCommand?: () => ReturnType<AcpStructuredConnection['prompt']> | undefined
   /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
   rejectBeforeStart?: () => SubmissionRejectionFact | null
 }
-export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
+/** `wait` holds the send for the next prompt without cancelling the running one. */
+export type AcpSteerMode = 'mail' | 'steer' | 'cancel' | 'wait'
 
 export type AcpStructuredTurnsDeps = {
   recordApiTurn?: ReturnType<typeof observeApiChat>

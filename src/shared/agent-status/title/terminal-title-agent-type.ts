@@ -13,7 +13,6 @@ import { isCursorAgentTitle, isGeminiTerminalTitle } from './agent-title-core'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 
-export { isGeminiTerminalTitle } from './agent-title-core'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
 import { getLeadingPiStateTitleBrand } from './providers/pi-state-title-marker'
 import {
@@ -27,11 +26,11 @@ import { memoizeTitleClassification } from './terminal-title-classification-memo
 import { agentForWholeTitle } from './agent-title-name-anchoring'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
-export const CLAUDE_IDLE = '\u2733' // ✳ (eight-spoked asterisk — Claude Code idle prefix)
+const CLAUDE_IDLE = '\u2733' // ✳ (eight-spoked asterisk — Claude Code idle prefix)
 const CLAUDE_MANAGEMENT_TITLE_RE =
   /^\s*(?:"(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?"|'(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?'|(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?)\s+agents\s*$/i
 
-export function isPiAgentTitle(title: string): boolean {
+function isPiAgentTitle(title: string): boolean {
   return isLegacyPiCompatibleTitle(title)
 }
 
@@ -82,10 +81,9 @@ function computeIsClaudeAgent(title: string): boolean {
 }
 
 /** Pure in `title` — memoized so repeated selector reads skip the regex ladder. */
-export const isClaudeAgent: (title: string) => boolean =
-  memoizeTitleClassification(computeIsClaudeAgent)
+const isClaudeAgent: (title: string) => boolean = memoizeTitleClassification(computeIsClaudeAgent)
 
-export function isClaudeManagementTitle(title: string): boolean {
+function isClaudeManagementTitle(title: string): boolean {
   return CLAUDE_MANAGEMENT_TITLE_RE.test(title)
 }
 
@@ -140,6 +138,9 @@ function computeAgentLabel(title: string): string | null {
   // Prefer explicit agent tokens over Claude’s generic spinner; token boundaries exclude similarly named workspace paths.
   if (titleHasAgentName(title, 'opencodex')) {
     return 'OpenCodex'
+  }
+  if (titleHasAgentName(title, 'openmuse')) {
+    return 'OpenMuse'
   }
   if (titleHasAgentName(title, 'codex')) {
     return 'Codex'
@@ -200,7 +201,7 @@ function computeAgentLabel(title: string): string | null {
 }
 
 /** Pure in `title` — memoized so repeated selector reads skip the regex ladder. */
-export const getAgentLabel: (title: string) => string | null =
+const getAgentLabel: (title: string) => string | null =
   memoizeTitleClassification(computeAgentLabel)
 
 const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
@@ -209,6 +210,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   OpenClaude: 'openclaude',
   Codex: 'codex',
   OpenCodex: 'opencodex',
+  OpenMuse: 'openmuse',
   'Qoder CLI': 'qoder',
   'Qoder CLI CN': 'qoder-cn',
   'Qoder CLI China': 'qoder-cn',

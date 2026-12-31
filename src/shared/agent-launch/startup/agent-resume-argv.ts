@@ -114,7 +114,8 @@ export function getAgentResumeArgv(
     case 'kimi':
       return providerSession.key === 'session_id' ? ['kimi', '--session', id] : null
     case 'muse':
-      return providerSession.key === 'session_id' ? ['muse', 'resume', id] : null
+    case 'openmuse':
+      return providerSession.key === 'session_id' ? [agent, 'resume', id] : null
     case 'zcode':
       return providerSession.key === 'session_id' ? ['zcode', '--resume', id] : null
     // DSH resumes by workspace path; callers must preserve cwd.
@@ -144,11 +145,12 @@ const FORK_ARGV: Partial<
   pi: ({ transcriptPath }) => (transcriptPath ? ['pi', '--fork', transcriptPath] : null)
 }
 
-/** OpenCode2.0.14/OMP17.0.5 fork through ACP session/fork then resume the copy. Refuse without host-advertised fork; OpenCode2 chats list as opencode2. */
+/** OpenCode2.0.14/OMP17.0.5/Muse fork through native session/fork then resume the copy. Refuse without host-advertised fork; OpenCode2 chats list as opencode2. */
 const FORKS_THROUGH_CHAT: ReadonlySet<string> = new Set<ResumableTuiAgent>([
   'opencode',
   'opencode2',
-  'omp'
+  'omp',
+  'muse'
 ])
 
 /** Whether "Resume in New CLI" can open a copy of this agent's conversations at all. A row's own

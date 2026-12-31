@@ -2,18 +2,22 @@ import { homedir } from 'node:os'
 import {
   AntigravityChatAuthConfigError,
   resolveAntigravityChatAuthConfig
-} from '../../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { AGY_HOST_SELECTION } from '../../../../../antigravity/agy-account-selection'
-import { agySignsInWithPersonalGoogle } from '../../../../../antigravity/antigravity-host-acp'
+} from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AgentSessionUsageAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { AGY_HOST_SELECTION } from '../../../../../antigravity/accounts/agy-account-selection'
+import { agySignsInWithPersonalGoogle } from '../../../../../antigravity/acp/antigravity-host-acp'
 import { hostShellEnvironment } from '../../../../agent-session/environment/structured-agent-shell-environment'
+import { probeAntigravityUsageVault } from '../../../../../antigravity/accounts/native-account-vault-probe'
 import { antigravityCommandName } from '../../../../../rate-limits/providers/antigravity/antigravity-usage-command'
 import {
   buildAntigravityHostProbeEnv,
   resolveAntigravityHostProgram
 } from '../../../../../rate-limits/providers/antigravity/antigravity-usage-host-program'
-import { getAntigravityAccountService } from '../../../../../antigravity/native-account-host'
+import {
+  getAntigravityAccountService,
+  getAntigravityAccountVaultPath
+} from '../../../../../antigravity/accounts/native-account-host'
 import { isWslHostOrcadProcessAsync } from '../../../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { SessionAccountUsageReader } from './structured-agent-session-account-usage'
 
@@ -45,6 +49,18 @@ function usable(reading: ProviderRateLimits | null | undefined) {
 }
 
 async function canReadAccounts(signal: AbortSignal): Promise<boolean> {
+  const vault = await probeAntigravityUsageVault(getAntigravityAccountVaultPath())
+  if (signal.aborted || vault.status === 'error') {
+    return false
+  }
+  // Removals keep an empty vault file, which must not read agy's login before agy is found.
+  if (vault.status === 'present') {
+    const service = await getAntigravityAccountService({ runtime: 'host' })
+    const { accountIds } = await service.readSelection()
+    if (signal.aborted || accountIds.length > 0) {
+      return !signal.aborted
+    }
+  }
   const platform = process.platform
   const env = buildAntigravityHostProbeEnv(await hostShellEnvironment(), platform)
   if (signal.aborted) {
@@ -63,7 +79,7 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({
   let method
   try {
     method = resolveAntigravityChatAuthConfig(
-      runtime.requireStore().getSettings().antigravityChatAuth
+      runtime.parts.host.requireStore().getSettings().antigravityChatAuth
     ).method
   } catch (error) {
     if (error instanceof AntigravityChatAuthConfigError) {
@@ -129,8 +145,8 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({
   if (!saved && current?.unread) {
     return unavailable({ kind: 'unknown', reason: 'keychainLocked' })
   }
-  const state = await runtime
-    .getUsageRateLimits()
+  const state = await runtime.parts.host.accounts
+    .usageRateLimits()
     ?.getState()
     .catch(() => undefined)
   if (signal.aborted) {

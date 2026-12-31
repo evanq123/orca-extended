@@ -1,4 +1,3 @@
-import { GeminiBudgetSettings } from './GeminiBudgetSettings'
 import { useEffect, useState } from 'react'
 import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -30,7 +29,6 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-export { getStatsPaneSearchEntries } from './stats-search'
 
 function formatDuration(ms: number, intlLocale: string): string {
   const narrow = (value: number, unit: 'day' | 'hour' | 'minute'): string =>
@@ -123,13 +121,20 @@ function UsageAnalyticsOptionIcon({ tab }: { tab: UsageTab }): React.JSX.Element
 const LOCAL_STATS_HOST: StatsHost = { target: { kind: 'local' }, name: null }
 
 /** Stats & Usage for the host picked in Settings; this computer when none is. */
-export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): React.JSX.Element {
+export function StatsPane({
+  host = LOCAL_STATS_HOST,
+  localBudget
+}: {
+  host?: StatsHost
+  localBudget?: React.ReactNode
+}): React.JSX.Element {
   return (
     <StatsHostScope host={host}>
       {(usageSupport, view) => (
         <StatsPaneContent
           key={usageHostKey(host.target)}
           hostName={host.name}
+          localBudget={localBudget}
           usageSupport={usageSupport}
           view={view}
         />
@@ -140,10 +145,12 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
 
 function StatsPaneContent({
   hostName,
+  localBudget,
   usageSupport,
   view
 }: {
   hostName: string | null
+  localBudget?: React.ReactNode
   usageSupport: StatsHostUsageSupport
   /** The store's view of this host; a new one (contact returned) reads it again. */
   view: number
@@ -210,7 +217,7 @@ function StatsPaneContent({
         </div>
       ) : null}
 
-      {!hostName && <GeminiBudgetSettings />}
+      {!hostName && localBudget}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-foreground">

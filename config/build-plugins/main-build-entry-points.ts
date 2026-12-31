@@ -5,7 +5,6 @@ import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 /** Main-build Rollup inputs: output file name (without .js) to its source entry. */
 export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   index: resolve('src/main/index.ts'),
-  'gemini-subscriber-entry': resolve('src/main/gemini-budget/subscriber-entry.ts'),
   'runtime-environment-store-worker-entry': resolve(
     'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts'
   ),
@@ -91,7 +90,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
     'src/main/workspaces/catalog/worker/worktree-catalog-worker-entry.ts'
   ),
   // A long PDF's text extraction would freeze the window on the main thread.
-  'google-pdf-text-worker-entry': resolve('src/main/google/google-pdf-text-worker-entry.ts'),
+  'google-pdf-text-worker-entry': resolve('src/main/google/pdf/google-pdf-text-worker-entry.ts'),
+  'browser-extension-manifest-worker-entry': resolve(
+    'src/main/browser/extensions/installation/browser-extension-manifest-worker-entry.ts'
+  ),
   // Tiled screenshot decoding, stitching, and PNG encoding would otherwise stall main.
   'cdp-screenshot-stitch-worker-entry': resolve(
     'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'
@@ -113,10 +115,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // Isolate native @parcel/watcher faults from main (#7547).
   'parcel-watcher-process-entry': resolve(
-    'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts'
+    'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts'
   ),
   'worktree-stat-worker-entry': resolve(
-    'src/main/ipc/worktrees/stat-worker/worktree-stat-worker-entry.ts'
+    'src/main/workspaces/watchers/stat-worker/worktree-stat-worker-entry.ts'
   ),
   // Why: `orca serve` runs it under ELECTRON_RUN_AS_NODE so the CLI never bundles orcad prep.
   [ORCAD_LOCAL_SERVE_SELECTION_ENTRY]: resolve(

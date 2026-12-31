@@ -10,6 +10,9 @@ const selection = lazyZodSchema(() =>
   z.object({
     agent: salvagedOptional('agent', z.string().min(1).max(AGENT_TYPE_MAX_LENGTH).nullable()),
     model: salvagedOptional('model', z.string().nullable()),
+    fastMode: salvagedOptional('fastMode', z.boolean()),
+    thinking: salvagedOptional('thinking', z.boolean()),
+    serviceTier: salvagedOptional('serviceTier', z.enum(['fast', 'priority', 'default'])),
     effort: salvagedOptional('effort', z.string().nullable())
   })
 )
@@ -115,7 +118,9 @@ export function recordWorkerLaunchObservation(
   observation: unknown
 ): void {
   try {
-    db.retainWorkerLaunchObservation(dispatchId, observation)
+    db.workerDispatches.mergeWorkerStartOptions(dispatchId, (json) =>
+      mergeWorkerLaunchObservation(json, observation)
+    )
   } catch (error) {
     logWorkerLaunchObservationFailure(error)
   }

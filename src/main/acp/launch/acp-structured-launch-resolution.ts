@@ -1,10 +1,10 @@
 import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
-} from '../../antigravity/antigravity-chat-auth-environment'
+} from '../../antigravity/chat/antigravity-chat-auth-environment'
 import { antigravityLaunchOauthPresent } from '../../antigravity/antigravity-oauth-presence'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
-import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
+import { botToolsOffInstruction } from '../../bots/tools/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
@@ -20,8 +20,9 @@ import {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 // Launch from durable record values for the working directory, pinned account and resume session.
 
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { acpSessionLaunchArgs } from './acp-session-launch-args'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
@@ -79,22 +80,26 @@ async function readAcpLaunchInvocation(
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
+  const launchEnv = deps.resolveLaunchEnv?.(baseSpec.agent)
   const env: Record<string, string> = baseSpec.account.environment(
     accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
+    overlayEnvironmentVariables(base, launchEnv, process.platform)
   )
   inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
-  const settingsKey = commandSettings ? acpLaunchSettingsKey(baseSpec.agent, commandSettings) : null
+  const builtInAgent = isTuiAgent(baseSpec.agent) ? baseSpec.agent : null
+  const settingsKey =
+    commandSettings && builtInAgent ? acpLaunchSettingsKey(builtInAgent, commandSettings) : null
   const isSettingsCurrent =
-    deps.resolveCommandSettings && settingsKey !== null
-      ? () => acpLaunchSettingsKey(baseSpec.agent, deps.resolveCommandSettings!()) === settingsKey
+    deps.resolveCommandSettings && settingsKey !== null && builtInAgent
+      ? () => acpLaunchSettingsKey(builtInAgent, deps.resolveCommandSettings!()) === settingsKey
       : undefined
   const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
-  const scrubbed = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
+  const scrubbed =
+    spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth, launchEnv) ?? []
   const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
   if (auth) {
     assertStructuredAgentResolutionCurrent(deps.operation)
@@ -113,7 +118,7 @@ async function readAcpLaunchInvocation(
   let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
     invocation = {
-      ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings }),
+      ...(await resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings })),
       ...(kept ? { kept: 'running' } : {})
     }
   } catch (error) {
@@ -122,7 +127,10 @@ async function readAcpLaunchInvocation(
     }
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
-  const defaultEnv = commandSettings?.agentDefaultEnv?.[spec.agent]
+  assertStructuredAgentResolutionCurrent(deps.operation)
+  const defaultEnv = isTuiAgent(spec.agent)
+    ? commandSettings?.agentDefaultEnv?.[spec.agent]
+    : undefined
   const baseInvocation = {
     ...invocation,
     ...resolved,
@@ -205,7 +213,7 @@ export function acpStructuredLaunchPart(
     })
     const { tools, toolsOff } = mcp
     const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
-    const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
+    const own = await basis.instructions(linkedSkillsSection(linked, unloaded))
     const delivered = await acpInstructionsWithVisuals(
       spec,
       deps,
@@ -240,18 +248,10 @@ export function acpStructuredLaunchPart(
       mcp,
       { cwd, env: launched.env, envToDelete: launched.envToDelete, inherited }
     )
-    const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
-    // A load restores the conversation's own model, and a stale role there would stop the agent
-    // before it opens; resumed chats apply their model through the session instead.
-    const model = spec.launchesWithModel && !head ? record.options?.model : undefined
     const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
-    const { cliDirs: additionalDirs } = visualsPack
-    const args = [
-      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
-      ...userArgs,
-      ...(skill?.args ?? []),
-      ...(instructions?.args ?? [])
-    ]
+    const dirs = { pluginDirs: skill?.pluginDirs ?? [], additionalDirs: visualsPack.cliDirs }
+    const launchInput = { fullAccess, ...dirs }
+    const extraArgs = [userArgs, skill?.args, instructions?.args]
     return {
       launch: {
         spec: effectiveSpec,
@@ -269,7 +269,7 @@ export function acpStructuredLaunchPart(
         ...(invocation.isSettingsCurrent
           ? { isSettingsCurrent: invocation.isSettingsCurrent }
           : {}),
-        args: [...prefixArgs, ...args],
+        ...acpSessionLaunchArgs(spec, record, launchInput, prefixArgs, ...extraArgs),
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...visualsPack.fields,
@@ -282,10 +282,7 @@ export function acpStructuredLaunchPart(
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
-        ...(model ? { launchModel: model } : {}),
-        ...(record.options?.model || record.options?.effort
-          ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
-          : {}),
+        ...(record.providerHandoff ? { handoffFrom: record.providerHandoff.fromProvider } : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
         ...(launched.backgroundCompactionApplied !== undefined
           ? { backgroundCompactionApplied: launched.backgroundCompactionApplied }

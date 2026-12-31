@@ -1,6 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
-import type { CodexLoginChild, CodexLoginSpawnRequest } from './codex-login-session'
+import type { CodexLoginChild, CodexLoginSpawnRequest } from './codex-login-types'
 import type { WindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
 

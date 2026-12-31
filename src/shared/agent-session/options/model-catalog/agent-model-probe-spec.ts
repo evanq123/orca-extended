@@ -59,6 +59,20 @@ const MODEL_DISCOVERY_ONLY_SPECS: Partial<Record<TuiAgent, AgentModelProbeSpec>>
     models: [],
     defaultModelId: ''
   },
+  openmuse: {
+    id: 'openmuse',
+    label: 'OpenMuse',
+    binary: 'openmuse',
+    modelSource: 'dynamic',
+    modelDiscovery: {
+      binary: 'openmuse',
+      args: [...EXTERNAL_MODEL_LIST_ARGS],
+      parse: (stdout) =>
+        parseExternalCatalogModels(stdout).map(({ supportsFastMode: _fast, ...model }) => model)
+    },
+    models: [],
+    defaultModelId: ''
+  },
   opencodex: {
     id: 'opencodex',
     label: 'OpenCodex',

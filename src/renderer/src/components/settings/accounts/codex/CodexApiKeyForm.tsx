@@ -82,7 +82,7 @@ export function CodexApiKeyForm({
           value={key}
           disabled={busy}
           {...field.props}
-          placeholder={t('fork.CodexApiKeyForm.2cad786279', 'sk-proj-…')}
+          placeholder={t('fork.CodexApiKeyForm.apiKeyPlaceholder', 'sk-proj-…')}
           onChange={(event) => setKey(event.target.value)}
         />
         {field.hint}
@@ -140,7 +140,6 @@ export function EditCodexApiKey({ model, account }: Required<Props>) {
               size="icon-toolbar"
               variant="ghost-inset"
               aria-label={`${label} · ${account.displayName || account.email}`}
-              className="text-muted-foreground"
               disabled={model.codexAction !== 'idle'}
             >
               <Wallet aria-hidden />
@@ -151,20 +150,19 @@ export function EditCodexApiKey({ model, account }: Required<Props>) {
           {label}
         </TooltipContent>
       </Tooltip>
-      <PopoverContent
-        align="end"
-        className="scrollbar-sleek w-80 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-4"
-      >
-        {replacing ? (
-          <CodexApiKeyForm
-            model={model}
-            account={account}
-            close={() => setReplacing(false)}
-            onSaved={() => setOpen(false)}
-          />
-        ) : (
-          <CodexBillingForm accountId={account.id} onReplace={() => setReplacing(true)} />
-        )}
+      <PopoverContent align="end" className="w-80">
+        <div className="scrollbar-sleek max-h-[calc(var(--radix-popover-content-available-height)-2rem)] overflow-y-auto">
+          {replacing ? (
+            <CodexApiKeyForm
+              model={model}
+              account={account}
+              close={() => setReplacing(false)}
+              onSaved={() => setOpen(false)}
+            />
+          ) : (
+            <CodexBillingForm accountId={account.id} onReplace={() => setReplacing(true)} />
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   )

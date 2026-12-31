@@ -7,6 +7,7 @@ import type {
   CodexSystemDefaultIdentity
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { defaultProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -59,14 +60,15 @@ export class CodexAccountSelection {
 
   async snapshot(): Promise<CodexRateLimitAccountsState> {
     const settings = this.dependencies.store.getSettings()
+    const selection = targets.normalizeCodexRuntimeSelection(settings)
     return {
-      accounts: settings.codexManagedAccounts
-        .map((account) =>
+      accounts: defaultProviderAccountOrder(
+        settings.codexManagedAccounts.map((account) =>
           toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
         )
-        .sort((a, b) => b.updatedAt - a.updatedAt),
-      activeAccountId: targets.normalizeCodexRuntimeSelection(settings).host,
-      activeAccountIdsByRuntime: targets.normalizeCodexRuntimeSelection(settings),
+      ),
+      activeAccountId: selection.host,
+      activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       systemDefault: await this.dependencies.resolveSystemDefault()
     }
   }
@@ -83,34 +85,42 @@ export class CodexAccountSelection {
 
   async remove(accountId: string): Promise<CodexRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
-    const settings = this.dependencies.store.getSettings()
     if (account.authKind === 'api-key') {
       await disconnectBilling(accountId)
     }
-    const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
-    const previousSelection = targets.normalizeCodexRuntimeSelection(settings)
-    const nextSelection = targets.removeCodexAccountIdFromSelection(previousSelection, accountId)
-    const nextActiveId =
-      settings.activeCodexManagedAccountId === accountId ? null : nextSelection.host
-    const names = withManagedAccountDisplayName(
-      settings.managedAccountDisplayNames,
-      'codex',
-      accountId,
-      null
+    let settings!: GlobalSettings
+    // Saved before the home is deleted, so a stop cannot bring back a row without its login.
+    await this.dependencies.store.updateSettingsAndFlush(
+      {},
+      {
+        notifyListeners: true,
+        deriveUpdates: (current) => {
+          settings = current
+          const { codexManagedAccounts, managedAccountDisplayNames: display } = current
+          const next = targets.removeCodexAccountIdFromSelection(
+            targets.normalizeCodexRuntimeSelection(current),
+            accountId
+          )
+          const names = withManagedAccountDisplayName(display, 'codex', accountId, null)
+          return {
+            activeCodexManagedAccountId:
+              current.activeCodexManagedAccountId === accountId ? null : next.host,
+            activeCodexManagedAccountIdsByRuntime: next,
+            codexManagedAccounts: codexManagedAccounts.filter((entry) => entry.id !== accountId),
+            ...(names ? { managedAccountDisplayNames: names } : {})
+          }
+        }
+      }
     )
-
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
-    this.saveSettings({
-      codexManagedAccounts: nextAccounts,
-      activeCodexManagedAccountId: nextActiveId,
-      activeCodexManagedAccountIdsByRuntime: nextSelection,
-      ...(names ? { managedAccountDisplayNames: names } : {})
-    })
     this.dependencies.runtimeHome.syncForCurrentSelection()
     // Why: refresh blanks active usage bars, so run it only if a lane's selection changed (#24942).
+    const nextSelection = targets.normalizeCodexRuntimeSelection(
+      this.dependencies.store.getSettings()
+    )
     const selectionChanged = !isDeepStrictEqual(
-      previousSelection,
-      targets.normalizeCodexRuntimeSelection(this.dependencies.store.getSettings())
+      targets.normalizeCodexRuntimeSelection(settings),
+      nextSelection
     )
     if (account.managedHomeRuntime === 'host' && nextSelection.host === null) {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
@@ -169,7 +179,8 @@ export class CodexAccountSelection {
       if (
         requestedTarget.runtime !== normalizedAccountTarget.runtime ||
         (requestedTarget.wslDistro !== null &&
-          requestedTarget.wslDistro !== normalizedAccountTarget.wslDistro)
+          requestedTarget.wslDistro?.toLowerCase() !==
+            normalizedAccountTarget.wslDistro?.toLowerCase())
       ) {
         throw new Error('That Codex account belongs to a different runtime.')
       }
@@ -182,10 +193,7 @@ export class CodexAccountSelection {
           account.id,
           hasStoredCodexSubscription
         )
-        const matches = account.providerAccountId
-          ? identity.providerAccountId === account.providerAccountId
-          : identity.email?.toLowerCase() === account.email.toLowerCase()
-        if (!matches) {
+        if (!matchesNamedCodexIdentity(identity, account)) {
           throw new Error('The selected Codex account no longer has a subscription sign-in.')
         }
       }
@@ -201,7 +209,8 @@ export class CodexAccountSelection {
     const nextSelection = targets.setSelectedCodexAccountIdForTarget(
       targets.normalizeCodexRuntimeSelection(previousSettings),
       accountId,
-      effectiveTarget
+      effectiveTarget,
+      beforeCommit ? 'automatic' : 'person'
     )
     const patch = {
       activeCodexManagedAccountId:

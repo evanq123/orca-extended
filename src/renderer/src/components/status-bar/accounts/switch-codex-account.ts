@@ -5,7 +5,7 @@ import {
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { appStoreActions } from '@/store/actions'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
+import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { CodexStatusRuntimeTarget } from './status-bar-runtime-targets'
 import { getCodexStatusActiveId } from './status-bar-codex-accounts'
 
@@ -42,6 +42,12 @@ export async function switchCodexAccount({
         previousActiveAccountId
       ),
       nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
+      resolvePreviousAccountLabel: (launchAccountId) =>
+        resolveCodexRestartPromptAccountLabel(
+          accountState.accounts,
+          launchAccountId,
+          next.accounts
+        ),
       // Emails can coincide; IDs determine whether switching returns to the launch account.
       previousAccountId: previousActiveAccountId ?? null,
       nextAccountId: nextActiveAccountId ?? null,

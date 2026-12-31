@@ -3,6 +3,7 @@ import { Check, Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-re
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -15,7 +16,7 @@ import {
   createNativeChatComposerWorkspaceSelector,
   type NativeChatComposerWorkspaceTarget
 } from './native-chat-composer-workspace'
-import type { TurnInference } from '../../../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+import type { TurnInference } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
 import { NativeChatComposerBranchPicker } from './NativeChatComposerBranchPicker'
 import { NativeChatSlackMirrorItem } from '../../slack-mirror/NativeChatSlackMirrorItem'
 import { NativeChatCodexAuthChip } from '../../codex-auth/NativeChatCodexAuthChip'
@@ -25,6 +26,40 @@ import { NativeChatInference } from '../../usage/NativeChatInference'
 // Trim to cap height so flex centering aligns glyphs with icons; clip x only to keep descenders.
 const FOOTER_TEXT =
   'min-w-0 overflow-x-clip text-ellipsis text-2xs whitespace-nowrap [text-box:trim-both_cap_alphabetic]'
+
+function useComposerWorkspace(
+  terminalTabId: string,
+  structuredTransport?: NativeChatComposerWorkspaceTarget,
+  pendingCreationId?: string
+) {
+  const { worktreeId, runtimeEnvironmentId } = structuredTransport ?? {}
+  const creationId = pendingCreationId ?? structuredTransport?.pendingCreationId
+  const hasTransport = structuredTransport !== undefined
+  const selector = useMemo(
+    () =>
+      createNativeChatComposerWorkspaceSelector(
+        terminalTabId,
+        hasTransport
+          ? { worktreeId, runtimeEnvironmentId: runtimeEnvironmentId ?? null }
+          : undefined,
+        creationId
+      ),
+    [terminalTabId, worktreeId, runtimeEnvironmentId, hasTransport, creationId]
+  )
+  const workspace = useAppStore(useShallow(selector))
+  const { hostId, machine } = workspace
+  const parsedHost = hostId ? parseExecutionHostId(hostId) : null
+  const probedMachineName = useRuntimeHostStatusSelector(
+    parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null,
+    (entry) => entry?.status?.machineName?.trim() || null
+  )
+  const displayedMachine =
+    parsedHost?.kind === 'runtime' && machine === parsedHost.environmentId
+      ? (probedMachineName ?? machine)
+      : machine
+
+  return { workspace, parsedHost, displayedMachine, creationId }
+}
 
 export function NativeChatComposerWorkspace({
   terminalTabId,
@@ -42,40 +77,12 @@ export function NativeChatComposerWorkspace({
   inference?: TurnInference
 }): React.JSX.Element {
   const t = useTranslate()
-  const { worktreeId, runtimeEnvironmentId } = structuredTransport ?? {}
-  const creationId = pendingCreationId ?? structuredTransport?.pendingCreationId
-  const hasTransport = structuredTransport !== undefined
-  const selector = useMemo(
-    () =>
-      createNativeChatComposerWorkspaceSelector(
-        terminalTabId,
-        hasTransport
-          ? { worktreeId, runtimeEnvironmentId: runtimeEnvironmentId ?? null }
-          : undefined,
-        creationId
-      ),
-    [terminalTabId, worktreeId, runtimeEnvironmentId, hasTransport, creationId]
+  const { workspace, parsedHost, displayedMachine, creationId } = useComposerWorkspace(
+    terminalTabId,
+    structuredTransport,
+    pendingCreationId
   )
-  const {
-    worktreeId: rowWorktreeId,
-    repoId,
-    hostId,
-    machine,
-    checkout,
-    path,
-    branch,
-    head
-  } = useAppStore(useShallow(selector))
-  const parsedHost = hostId ? parseExecutionHostId(hostId) : null
-  const probedMachineName = useRuntimeHostStatusSelector(
-    parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null,
-    (entry) => entry?.status?.machineName?.trim() || null
-  )
-  const displayedMachine =
-    parsedHost?.kind === 'runtime' && machine === parsedHost.environmentId
-      ? (probedMachineName ?? machine)
-      : machine
-
+  const { worktreeId: rowWorktreeId, repoId, hostId, checkout, path, branch, head } = workspace
   const identity = getWorktreeGitIdentityDisplay({ branch, head })
   const label =
     identity?.kind === 'branch'
@@ -94,7 +101,6 @@ export function NativeChatComposerWorkspace({
     toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
   }
   const identityCopy = useClipboardTextCopyFeedback(identityCopyValue ?? '', { onCopyError })
-  const checkoutCopy = useClipboardTextCopyFeedback(checkout ?? '', { onCopyError })
   const copiedLabel = t('components.native-chat.copyMessage.copied', 'Copied')
   const copyIdentityButton =
     identity && label ? (
@@ -139,7 +145,7 @@ export function NativeChatComposerWorkspace({
       {hostId && (
         <span
           className={
-            identity
+            identity || (creationId && !rowWorktreeId)
               ? 'hidden min-w-0 max-w-40 shrink items-center gap-1 @lg:flex'
               : 'hidden min-w-0 max-w-40 shrink items-center gap-1 @sm:flex'
           }
@@ -157,38 +163,22 @@ export function NativeChatComposerWorkspace({
       {checkout && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className={
-                identity
-                  ? 'hidden h-5.5 min-w-0 max-w-56 shrink justify-start @sm:flex'
-                  : 'h-5.5 min-w-0 max-w-56 shrink justify-start'
-              }
-              aria-label={t(
-                'components.native-chat.composerWorkspace.copyIdentity',
-                'Copy {{value0}}',
-                { value0: checkout }
+            <span
+              tabIndex={0}
+              className={cn(
+                'h-5.5 min-w-0 max-w-56 items-center gap-1 rounded-md px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                identity ? 'hidden @sm:flex' : 'flex'
               )}
-              onClick={() => void checkoutCopy.copyText()}
             >
-              {checkoutCopy.status === 'copied' ? (
-                <Check className="size-3 text-status-success" aria-hidden />
-              ) : (
-                <Folder className="size-3" aria-hidden />
-              )}
+              <Folder className="size-3 shrink-0" aria-hidden />
               <span className={FOOTER_TEXT}>{checkout}</span>
-            </Button>
+            </span>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
-            {path}
+            {path ?? checkout}
           </TooltipContent>
         </Tooltip>
       )}
-      <span role="status" className="sr-only">
-        {checkoutCopy.status === 'copied' && copiedLabel}
-      </span>
       <span role="status" className="sr-only">
         {identityCopy.status === 'copied' && copiedLabel}
       </span>

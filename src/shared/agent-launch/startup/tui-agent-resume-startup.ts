@@ -10,7 +10,11 @@ import type {
 } from '../../agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
-import { resolveAgentLaunchCommand, withAgentTerminalInputArgs } from './tui-agent-launch-command'
+import {
+  launchesStockMuse,
+  resolveAgentLaunchCommand,
+  withAgentTerminalInputArgs
+} from './tui-agent-launch-command'
 import { startupUpdatePromptSuppression } from './agent-startup-update-prompt'
 import type { AgentStartupPlan } from './tui-agent-startup'
 import {
@@ -55,6 +59,7 @@ export function buildAgentResumeStartupPlan(requested: {
   agentCommand?: string | null
   ompResumeFilePath?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
+  listedEfforts?: readonly string[]
   sessionOptionsOverrideAgentArgs?: boolean
   /** Session options replace the recorded command's and the session's own choices (worker follow-up); cold restores leave it unset so picker changes keep the saved launch. */
   sessionOptionsOverrideRecordedCommand?: boolean
@@ -65,6 +70,8 @@ export function buildAgentResumeStartupPlan(requested: {
   launchCwd?: string | null
   /** Open a copy of the conversation instead of re-entering it; null for agents that cannot. */
   fork?: boolean
+  /** Claude only: a resume the user starts keeps their --fork-session, so an open conversation gets a copy, not a second writer. */
+  keepForkArg?: boolean
   /** Claude only: the session this pane's fork opened from, replayed so a transcript-less fork can reopen it (#72389). */
   forkParentSessionId?: string | null
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
@@ -118,6 +125,13 @@ export function buildAgentResumeStartupPlan(requested: {
       ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
       : args
   const resolvedAgentCommand = recorded.agentCommand?.trim()
+  if (
+    args.agent === 'openmuse' &&
+    resolvedAgentCommand &&
+    launchesStockMuse(resolvedAgentCommand, shell)
+  ) {
+    return null
+  }
   const peeled =
     resolvedAgentCommand && overridesSession
       ? peelRecordedAgentCommand(resolvedAgentCommand, recorded.agentArgs, shell)
@@ -171,6 +185,7 @@ export function buildAgentResumeStartupPlan(requested: {
           shell,
           agentArgs: overrideAgentArgs,
           sessionOptions: args.sessionOptions,
+          listedEfforts: args.listedEfforts,
           sessionOptionsOverrideAgentArgs: peeled ? true : args.sessionOptionsOverrideAgentArgs,
           isRemote: args.isRemote,
           agentHostPlatform: args.agentHostPlatform
@@ -203,7 +218,15 @@ export function buildAgentResumeStartupPlan(requested: {
   // Last step on the agent line, so the head-parsing steps above see the program, not `&`.
   const agentLaunch = withPowerShellCallOperator(
     withoutBlockedFullAccessSpawn(
-      { command: buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell) },
+      {
+        command: buildAgentResumeLaunchCommand(
+          args.agent,
+          suppressedCommand,
+          argv,
+          shell,
+          args.keepForkArg
+        )
+      },
       { agent: args.agent, platform: args.platform, shell }
     ).command,
     args.shell

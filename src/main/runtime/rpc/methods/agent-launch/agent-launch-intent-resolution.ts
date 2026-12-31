@@ -1,3 +1,7 @@
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
+import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
+import { admitTerminalWrapper } from '../../../../agent-launch/terminal-wrapper-preflight'
+import { assertExternalFastMode } from './external-fast-preflight'
 import { decideAgentLaunchIntentMode } from '../../../../agent-launch/agent-launch-intent-mode'
 /** Resolve selectors and validate terminal reuse without creating a surface. */
 
@@ -7,6 +11,10 @@ import type {
   AgentLaunchModeReceipt
 } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
+import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
+import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
@@ -22,12 +30,12 @@ type ResolvedAgentLaunchIntent = Omit<AgentLaunchIntent, 'sessionOptions'> & {
  * Use launch scope: floating workspaces have no Git worktree record, and folder rows are synthetic. */
 async function agentLaunchTarget(
   params: AgentLaunchParams,
-  runtime: Pick<OrcaRuntimeService, 'showTerminalWorkspaceLaunchScope'>
+  catalog: Pick<WorkspaceLookupsPart, 'showTerminalWorkspaceLaunchScope'>
 ): Promise<AgentLaunchTarget> {
   if (params.target.kind !== 'existing') {
     return { kind: params.target.kind, create: { ...params.target.create } }
   }
-  const workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
+  const workspace = await catalog.showTerminalWorkspaceLaunchScope(params.target.worktree)
   return {
     kind: 'existing',
     worktree: workspace.id,
@@ -45,7 +53,7 @@ async function agentLaunchIntent(
   const paneKey = publishedPaneKey ?? params.paneKey
   return {
     agent: params.agent,
-    target: await agentLaunchTarget(params, runtime),
+    target: await agentLaunchTarget(params, runtime.parts.catalog),
     ...(params.prompt ? { prompt: params.prompt } : {}),
     ...(params.sessionOptions ? { sessionOptions: params.sessionOptions } : {}),
     ...(params.chatOptions ? { chatOptions: params.chatOptions } : {}),
@@ -66,10 +74,13 @@ async function agentLaunchIntent(
 
 async function validateReusedTerminal(
   intent: AgentLaunchIntent,
-  runtime: Pick<
-    OrcaRuntimeService,
-    'showTerminal' | 'isTerminalRunningAgent' | 'isTerminalLaunchStarting'
-  >
+  runtime: {
+    parts: {
+      records: Pick<TerminalRecordsPart, 'isTerminalLaunchStarting'>
+      agents: Pick<PaneAgentsPart, 'isTerminalRunningAgent'>
+      queries: Pick<TerminalQueriesPart, 'showTerminal'>
+    }
+  }
 ): Promise<void> {
   if (!intent.reuseTerminal) {
     return
@@ -77,14 +88,14 @@ async function validateReusedTerminal(
   if (intent.target.kind !== 'existing') {
     throw new Error('agent_launch_reuse_requires_existing_workspace')
   }
-  const terminal = await runtime.showTerminal(intent.reuseTerminal.handle)
+  const terminal = await runtime.parts.queries.showTerminal(intent.reuseTerminal.handle)
   if (terminal.worktreeId !== intent.target.worktree) {
     throw new Error('agent_launch_terminal_worktree_mismatch')
   }
   const { handle } = intent.reuseTerminal
   if (
-    !runtime.isTerminalLaunchStarting(handle, intent.agent) &&
-    !(await runtime.isTerminalRunningAgent(handle))
+    !runtime.parts.records.isTerminalLaunchStarting(handle, intent.agent) &&
+    !(await runtime.parts.agents.isTerminalRunningAgent(handle))
   ) {
     throw new Error('agent_launch_terminal_not_running_agent')
   }
@@ -101,13 +112,13 @@ export async function resolveUnlaunchedIntent(
   if (!params.reuseTerminal) {
     assertTuiAgentLaunchEnabled(
       params.agent,
-      runtime.requireStore().getSettings().disabledTuiAgents
+      runtime.parts.host.requireStore().getSettings().disabledTuiAgents
     )
   }
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)
   await validateReusedTerminal(intent, runtime)
   const preflight = decideAgentLaunchIntentMode({ intent, runtime, ...modeOptions })
-  const decidedMode =
+  let decidedMode =
     intent.target.kind === 'existing'
       ? await resolveAgentLaunchModeOnHost(
           runtime,
@@ -123,6 +134,37 @@ export async function resolveUnlaunchedIntent(
           }
         )
       : preflight
+  const options = intent.sessionOptions ?? intent.chatOptions
+  if (needsTerminalWrapperCheck(intent.agent, options)) {
+    const repo =
+      params.target.kind === 'create-worktree'
+        ? worktreeCreateRepoSelector(params.target.create)
+        : undefined
+    if (repo && decidedMode.mode === 'structured') {
+      const selector = typeof repo === 'string' ? repo : `id:${(await runtime.showRepo(repo)).id}`
+      decidedMode = await resolveAgentLaunchModeOnHost(
+        runtime,
+        decidedMode,
+        { repoSelector: selector },
+        intent.agent,
+        undefined,
+        { phase: 'before-effects', agent: intent.agent }
+      )
+    }
+    if (decidedMode.mode === 'terminal' && !intent.reuseTerminal) {
+      intent.sessionOptions = await admitTerminalWrapper(runtime, intent.agent, options, {
+        repo,
+        worktree: intent.target.kind === 'existing' ? `id:${intent.target.worktree}` : undefined,
+        cwd: intent.cwd
+      })
+    }
+  }
   assertTerminalLaunchAdmissible(intent, decidedMode.mode)
+  await assertExternalFastMode(
+    runtime,
+    intent.agent,
+    intent.sessionOptions,
+    intent.target.kind === 'existing' ? `id:${intent.target.worktree}` : undefined
+  )
   return { intent, decidedMode }
 }

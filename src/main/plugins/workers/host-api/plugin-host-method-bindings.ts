@@ -1,3 +1,4 @@
+import { PLUGIN_USAGE_HANDLERS } from './plugin-host-usage'
 import { z } from 'zod'
 import {
   isPluginHostMethodName,
@@ -39,6 +40,7 @@ import {
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import type { PluginWslHosts } from './plugin-wsl-hosts'
 import type {
   PluginActionConfirmation,
   PluginConfirmationSubject
@@ -120,6 +122,8 @@ export type PluginHostServices = {
   runtimeRpc?: PluginRuntimeRpc | null
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
+  /** This computer's WSL hosts, which `workspace.list` also reads; absent outside the desktop app. */
+  wslHosts?: PluginWslHosts | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).
    *  Re-checks the plugin's approval once the person answers. */
   confirm?: PluginDesktopFrameServices['confirm'] | null
@@ -272,6 +276,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
     return { status: saved ? ('saved' as const) : ('cancelled' as const) }
   }),
   ...PLUGIN_PANEL_BRIDGE_HANDLERS,
+  ...PLUGIN_USAGE_HANDLERS,
   ...PLUGIN_STATUS_BAR_HANDLERS,
   ...PLUGIN_WORKSPACE_ACTION_HANDLERS,
   ...PLUGIN_PROJECT_VISIBILITY_HANDLERS,

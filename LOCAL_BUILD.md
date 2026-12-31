@@ -34,6 +34,8 @@ Install Node 24+ and pnpm matching `packageManager` in `package.json`, then run:
 3. Leave the enrolled Mac awake with the coordinator user logged in and build storage mounted. Its LaunchAgent scans closed PRs and replays label history, including merges missed while offline. It reserves an unpublished draft for the exact merge commit and dispatches the hosted x64 and separate private Apple silicon workflows. Monitor Actions and the Mac coordinator log. Keep the draft, title and assets intact during recovery.
 4. After all four installers pass verification, the Mac publishes once, checks the tag and latest release and downloads all eight public assets again. Confirm completion in its log and on the [release page](https://github.com/evanq123/orca-extended/releases). A failed check leaves work pending for inspection. For a hosted outage, inspect the run and rerun failed jobs only. The coordinator resumes that run.
 
+For verification before merging, dispatch **Fork release** on the PR’s `release/` branch with `verify_only=true`, the PR number and the full current head SHA for `revision`. Leave the tag, version and draft ID empty. Confirm all four verification jobs pass and packaging and publication jobs are skipped. A new push needs a fresh run.
+
 For a hosted build rehearsal, select **Actions → Fork release → Run workflow** on `fork/stable`. Supply the approved PR number, full merge SHA, tag and desktop version from the coordinator dry run. Leave the draft ID empty. This builds without uploading. Only the coordinator supplies a draft ID. The public workflow never publishes or accesses the signing account. Keep automated publication disabled while rehearsing a qualifying PR.
 
 ### Tags, versions and downloads
@@ -44,19 +46,55 @@ The UTC reservation date and daily iteration identify a release, for example `v2
 
 Fork builds default to notifying before downloading. Turn off checks for local experiments you want to keep. Linux x64 AppImage updates use the Linux updater. Install manually on Windows and macOS. The Windows x64 installer is unsigned. The Intel image uses ad-hoc signing and Apple silicon uses a persistent self-signed identity. Apple has not notarized either Mac build. Keep OS security protections enabled.
 
+### Hosted x64 release when Apple silicon is unavailable
+
+This is an explicit exception for Linux x64, Windows x64 and Intel macOS. The normal coordinator still requires all four installers. Leave Apple silicon users on the last signed release and link it in the new release notes.
+
+1. Verify the release PR as usual. Confirm the coordinator has no active transaction or draft and pause its automatic pickup before the owner merges with the `release` label. Keep it paused until publication has been verified.
+2. As the owner, create an unpublished, stable draft targeting the full merge commit on `fork/stable`. Use the same date and version rules above. Name it `Orca <version> (<tag>, PR #<number>)`. Start the body with `**Hosted x64 release.**` and describe available installers, signing and the previous Apple silicon release.
+3. Run **Fork release** manually on that exact stable revision with the PR, merge commit, tag, version, draft ID and `publish_hosted` enabled. Keep `verify_only` off. Only this mode publishes from GitHub Actions. The workflow checks the owner merge, draft, three build jobs and assets, creates a three-entry manifest and checksums, then verifies all six public downloads.
+4. On failure, inspect the release and the failed job before retrying. Reuse the original run and draft for unpublished assets. Never overwrite mismatched files. If the release is already public, recheck the public downloads separately. Resume normal coordination once the release points to the approved merge and all checks pass.
+
 ## External Harness & Model Catalog Contract
 
-Orca supports custom isolated harness wrappers without hardcoding any specific gateway tool:
+In **Settings → Agents**, use upstream custom ACP or CLI registration for additional programs. Use the dedicated OpenClaude, OpenCodex and OpenMuse entries for launcher catalog discovery, provider-specific permissions and session recovery. A custom ACP entry discovers models through a session and cannot replace an existing provider’s saved identity.
+
+These launcher contracts work with any compatible configured endpoint.
 
 - **`openclaude` and `opencodex`**:
-  - Model discovery: `<cmd> --orca-models-json` returning `{ selected?: string, models: [{ id, name?, context_window?, available?, kind?, reasoning?: { default?, options? } }] }`.
-  - Native ACP chat: `<cmd> --acp [--model <id>]`.
+  - Model discovery: `<cmd> --orca-models-json` returning `{ selected?: string, models: [{ id, name?, context_window?, available?, kind?, fast_mode?, reasoning?: { default?, options? } }] }`.
+  - Native ACP chat: `<cmd> --acp [--model <id>] [--fast]`.
+  - For Fast mode, advertise `fast_mode: true` only on eligible models. The launcher must support `--fast` for both terminal and ACP starts and recheck the selected model before forwarding. Missing or malformed capabilities leave Fast unavailable. Older launchers still work without this flag.
+  - Run `orca agent models --agent opencodex --json` on the execution host and look for `supportsFastMode: true`. Supply the exact ID with `--model` when requesting `--fast`. Model availability, billing and actual speed depend on the provider. `--effort` selects reasoning independently.
   - Config/home env vars: `OPENCLAUDE_HOME` (default `~/.openclaude`), `OPENCODEX_HOME` (default `~/.opencodex`), `OPENCLAUDE_PLUGINS` (platform path-delimiter-separated local plugin directories), `OPENCODEX_INSTRUCTIONS`.
 - **DeepSeek Harness** uses `dsh acp` for native chat. Local wrappers must forward trailing `--patch` arguments to the ACP profile.
 - **Mistral Vibe**:
   - Uses native `vibe-acp` and `VIBE_HOME` (default `~/.vibe`).
 - **Optional external catalog override for ACP harnesses** (`opencode`, `opencode2`, `qwen-code`, `hermes`, `dsh`, `mistral-vibe`):
   - Set `ORCA_MODEL_CATALOG_FILE=/path/to/catalog.json` (and optionally `ORCA_EXTERNAL_CATALOG_AGENTS=opencode,dsh,...` to scope to specific agents) to probe those wrappers with `--orca-models-json` and watch the catalog file for refreshes.
+
+### OpenMuse
+
+OpenMuse is a separate provider for a configured model endpoint. Install `openmuse` on each execution host, run `openmuse install` and confirm that `openmuse --orca-models-json` lists the intended routes. Select **OpenMuse** in Settings → Agents. Leave the official Muse provider configured separately. OpenMuse runs `openmuse serve` for native MSP Chat and `openmuse` for Terminal. No ACP installation or Meta login is required. On remote hosts, update the host before launching or resuming OpenMuse.
+
+Use `orca agent models --agent openmuse --json` to check the picker. Model and effort overrides use `--model` and `--effort`. Use exact visible generation IDs from the configured endpoint. The launcher does not filter catalog entries by license. The wrapper owns its installation, credentials and isolated session home. An official Muse session cannot be resumed as OpenMuse.
+
+### Terminal overrides for DeepSeek Harness and OpenCode 2
+
+Stock `dsh` and `opencode2` support model selection in Chat. DSH accepts the native `default` and `none` effort choices. Supply the exact model ID from the picker, including any JSON tuple. OpenCode 2 requires `--model` with `--effort`. The separate `opencode` agent keeps its native CLI and configuration overlay behavior.
+
+To use `--model` or `--effort` in a fresh terminal, set **Command** on the execution host to a compatible wrapper, for example `harness-dsh tui .` or `opencode2 --standalone`. Enable external catalogs for the intended wrappers, for example with `ORCA_EXTERNAL_CATALOG_AGENTS=dsh,opencode2`. Use a PATH name or a quoted absolute executable path. Leave shell pipelines and extra routing logic in a dedicated script that forwards the listing and launch arguments.
+
+Orca checks the terminal executable with `--orca-models-json` when an override is requested. The optional top-level capability uses two booleans. Each requested flag must be explicitly enabled.
+
+```json
+{
+  "capabilities": { "terminal_launch": { "model": true, "effort": true } },
+  "models": [{ "id": "[\"llm\",\"example\"]", "name": "Example" }]
+}
+```
+
+A separate **Chat executable** can supply the picker without enabling terminal flags. Missing, malformed or unsupported capabilities leave ordinary Chat and Terminal launches available. For remote launches, use an updated Orca server running on the execution host. A local probe cannot authorize flags in an SSH or WSL terminal running elsewhere.
 
 ### Separate Qwen and DeepSeek Chat from terminal commands
 

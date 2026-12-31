@@ -4,7 +4,7 @@ import {
   EXTERNAL_MODEL_LIST_ARGS,
   externalAcpModels,
   isExternalAcpAgent
-} from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
+} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
 import { acpListingNeedsChatFolder } from '../../../acp/discovery/acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import type { AcpModelCatalogProbeDeps } from '../../../acp/discovery/acp-model-catalog-probe'
@@ -74,6 +74,7 @@ export function claudeModelCatalogDiscovery(
 ): AgentModelCatalogDiscovery {
   const probeDeps: ClaudeModelCatalogProbeDeps = {
     ...claudeListingDeps(context),
+    ...(context.deps.claudeCliFlags ? { cliFlags: context.deps.claudeCliFlags } : {}),
     resolveLaunchArgs: () => context.deps.resolveLaunchArgs('claude')
   }
   return {
@@ -90,25 +91,20 @@ export function claudeModelCatalogDiscovery(
   }
 }
 
-function externalCatalogOverrideAgents(env: NodeJS.ProcessEnv = process.env): string[] | null {
+export function externalCatalogEnabled(
+  agent: string,
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
   const configured = env.ORCA_EXTERNAL_CATALOG_AGENTS?.trim()
-  if (configured) {
-    return configured
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter(Boolean)
+  if (!configured) {
+    return !!env.ORCA_MODEL_CATALOG_FILE?.trim()
   }
-  return env.ORCA_MODEL_CATALOG_FILE?.trim() ? ['*'] : null
+  return configured.split(',').some((name) => name.trim() === agent || name.trim() === '*')
 }
 
 function listingSpec(spec: AcpLaunchSpec): AcpLaunchSpec {
   const agent = spec.agent
-  const overrideAgents = externalCatalogOverrideAgents(process.env)
-  if (
-    !overrideAgents ||
-    !isExternalAcpAgent(agent) ||
-    (!overrideAgents.includes('*') && !overrideAgents.includes(agent))
-  ) {
+  if (!isExternalAcpAgent(agent) || !externalCatalogEnabled(agent)) {
     return spec
   }
   const catalogFile = process.env.ORCA_MODEL_CATALOG_FILE?.trim()
@@ -144,7 +140,6 @@ export function acpModelCatalogDiscovery(
   }
   const probeDeps: AcpModelCatalogProbeDeps = {
     resolveEnvironment: environment.resolveBaseEnvironment,
-    resolveSavedEnvironment: () => environment.resolveBaseEnvironment(true),
     refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
     dataDirectory: deps.stateDirectory,
     ...(deps.resolveAgentLaunchEnv ? { resolveLaunchEnv: deps.resolveAgentLaunchEnv } : {}),

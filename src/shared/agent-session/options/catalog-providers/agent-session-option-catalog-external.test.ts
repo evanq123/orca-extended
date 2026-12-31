@@ -10,6 +10,8 @@ import {
   externalLaunchCatalog,
   parseExternalCatalogModels
 } from './agent-session-option-catalog-external'
+import { checkAgentLaunchModelPreferences } from '../../../agent-launch/choices/agent-launch-model-preferences'
+import { parseTerminalLaunchCapabilities } from './external-model-list'
 import { modelMenuOptions } from '../view/model-menu-options'
 import { catalogModelsFromModelDiscovery } from '../../../native-chat/input/session-options/native-chat-discovered-catalog-models'
 import { agentPickerModelFromCatalogModel } from '../../../agent-launch/picker/agent-launch-picker-catalog'
@@ -100,6 +102,63 @@ describe('external harness option catalogs', () => {
     expect(pickerRows[1].defaultEffort).toBe('high')
     expect(pickerRows[2].efforts.map((e) => e.value)).toEqual(['none', 'thinking'])
     expect(pickerRows[2].defaultEffort).toBe('thinking')
+  })
+
+  it('keeps terminal flags separate from model rows and refuses incomplete or mistyped capabilities', () => {
+    const flags = { model: true, effort: false }
+    const parse = (terminal_launch: unknown) =>
+      parseTerminalLaunchCapabilities(
+        JSON.stringify({
+          models: [{ id: 'item', terminal_launch: flags }],
+          capabilities: { terminal_launch }
+        })
+      )
+    expect(parse(undefined)).toBeNull()
+    expect(parse({ model: true })).toBeNull()
+    expect(parse({ model: true, effort: 'false' })).toBeNull()
+    expect(parse(flags)).toEqual({ model: true, effort: false })
+    expect(parseTerminalLaunchCapabilities('not JSON')).toBeNull()
+  })
+
+  it('keeps native Chat choices out of unverified terminal commands', () => {
+    const model = '["llm","local/deepseek-v4"]'
+    for (const effort of ['none', 'default']) {
+      expect(
+        checkAgentLaunchModelPreferences({ agent: 'dsh', surface: 'chat', model, effort })
+      ).toEqual({
+        preferences: { model, effort }
+      })
+    }
+    expect(checkAgentLaunchModelPreferences({ agent: 'opencode2', effort: 'high' })).toMatchObject({
+      refusal: { code: 'invalid_argument' }
+    })
+    expect(
+      checkAgentLaunchModelPreferences({
+        agent: 'opencode2',
+        model: 'llm/model',
+        effort: 'default',
+        surface: 'chat'
+      })
+    ).toEqual({ preferences: { model: 'llm/model', effort: 'default' } })
+  })
+
+  it('accepts only an explicit Fast capability on available generation models', () => {
+    const listing = JSON.stringify({
+      models: [
+        { id: 'plain' },
+        { id: 'malformed', fast_mode: 'true' },
+        { id: 'disabled', available: false, fast_mode: true },
+        { id: 'fast', fast_mode: true }
+      ]
+    })
+    const models = externalAcpModels('opencodex', listing)
+    expect(models.filter((row) => row.supportsFastMode).map((row) => row.id)).toEqual(['fast'])
+    const choices = OPENCLAUDE_SESSION_OPTION_CATALOG.listModels!.parse(listing)
+    expect(
+      choices.flatMap((row) =>
+        row.options.map((option) => [row.id, option.id, option.apply.launchArgs?.(true)])
+      )
+    ).toEqual([['fast', 'fastMode', ['--fast']]])
   })
 
   it('serializes CLI launch args for custom clients', () => {

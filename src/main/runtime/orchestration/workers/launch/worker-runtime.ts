@@ -29,7 +29,10 @@ export function bindWorkerRuntime(sessionId: string, existingDb: () => Orchestra
       return
     }
     const owner = () => {
-      const owners = db.getActiveDispatchMailboxOwners(identity.handle, identity.paneKey)
+      const owners = db.dispatchLookup.getActiveDispatchMailboxOwners(
+        identity.handle,
+        identity.paneKey
+      )
       return owners.length === 1 && isDispatchAssignee(owners[0], identity.handle, identity.paneKey)
         ? owners[0].id
         : undefined
@@ -47,7 +50,10 @@ export function bindWorkerRuntime(sessionId: string, existingDb: () => Orchestra
           last?.db === db &&
           last.dispatchId === dispatchId &&
           last.runtime?.model === runtime?.model &&
-          last.runtime?.effort === runtime?.effort
+          last.runtime?.effort === runtime?.effort &&
+          last.runtime?.serviceTier === runtime?.serviceTier &&
+          last.runtime?.fastMode === runtime?.fastMode &&
+          last.runtime?.thinking === runtime?.thinking
         ) {
           return
         }

@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { terminalWrapperFor } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   checkAgentLaunchModelPreferences,
@@ -6,34 +6,45 @@ import {
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
+import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../../../orchestration/mailbox/agent-mail-part'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { structuredWorkerSession } from '../../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 
 export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
   model: string | null
   effort: string | null
+  serviceTier?: string
+  fastMode?: boolean
+  thinking?: boolean
 }
 
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
+  /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
+  effectiveSource?: 'session' | 'unavailable'
 }
 
 export function createWorkerLaunchReceipt(args: {
+  fastMode?: true
   agent: TuiAgent | null
   model?: string
   effort?: string
+  serviceTier?: 'fast'
+  thinking?: true
 }): OrchestrationWorkerLaunchReceipt {
   const selection = {
     agent: args.agent,
     model: args.model ?? null,
-    effort: args.effort ?? null
+    effort: args.effort ?? null,
+    ...(args.serviceTier ? { serviceTier: args.serviceTier } : {}),
+    ...(args.fastMode ? { fastMode: true } : {}),
+    ...(args.thinking ? { thinking: true } : {})
   }
   return { requested: selection, effective: { ...selection } }
 }
@@ -46,44 +57,51 @@ export function structuredWorkerLaunchReceipt(
   return {
     ...receipt,
     effective: {
-      ...(receipt.effective ?? receipt.requested),
+      agent: (receipt.effective ?? receipt.requested).agent,
       model: options?.model ?? null,
-      effort: options?.effort ?? null
+      effort: options?.effort ?? null,
+      ...(options?.serviceTier ? { serviceTier: options.serviceTier } : {}),
+      ...(options?.fastMode !== undefined ? { fastMode: options.fastMode === 'true' } : {}),
+      ...(options?.thinking !== undefined ? { thinking: options.thinking === 'true' } : {})
     }
   }
 }
 
-/** A reuse start launches nothing; the agent already running there is its effective agent, so
- *  mail from a start that never binds still names it. */
+/** A reuse start launches nothing: what already runs there is its effective launch, so mail from a
+ *  start that never binds still names it. A terminal's model can change unseen, so it is unavailable. */
 export function reusedWorkerLaunchReceipt(
-  runtime: Pick<OrcaRuntimeService, 'orchestrationSenderNames'>,
+  mail: Pick<AgentMailPart, 'orchestrationSenderNames'>,
   receipt: OrchestrationWorkerLaunchReceipt,
   party: AgentMessageSender['party']
 ): OrchestrationWorkerLaunchReceipt {
-  if (receipt.effective?.agent) {
-    return receipt
+  const liveAgent = mail.orchestrationSenderNames.liveAgentOf(party)
+  const session = party.orcaSessionId
+    ? structuredWorkerSession({ sessionId: party.orcaSessionId })
+    : undefined
+  const running = session?.kind === 'here' ? session.record : undefined
+  return {
+    ...receipt,
+    effective: {
+      agent: receipt.effective?.agent ?? (isTuiAgent(liveAgent) ? liveAgent : null),
+      model: running?.options?.model ?? null,
+      effort: running?.options?.effort ?? null
+    },
+    effectiveSource: running ? 'session' : 'unavailable'
   }
-  const running = runtime.orchestrationSenderNames.liveAgentOf(party)
-  return isTuiAgent(running)
-    ? {
-        ...receipt,
-        effective: { ...(receipt.effective ?? receipt.requested), agent: running }
-      }
-    : receipt
 }
 
-export function createPendingWorkerLaunchReceipt(args: {
-  agent: TuiAgent | null
-  model?: string
-  effort?: string
-}): OrchestrationWorkerLaunchReceipt {
-  return {
-    requested: {
-      agent: args.agent,
-      model: args.model ?? null,
-      effort: args.effort ?? null
-    },
-    effective: null
+export function createPendingWorkerLaunchReceipt(
+  args: Parameters<typeof createWorkerLaunchReceipt>[0]
+): OrchestrationWorkerLaunchReceipt {
+  return { requested: createWorkerLaunchReceipt(args).requested, effective: null }
+}
+
+export function assertWorkerOptionsSupported(supported: boolean): void {
+  if (!supported) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'Update the connected Orca server to use these launch options.'
+    )
   }
 }
 
@@ -120,6 +138,7 @@ export function settleWorkerLaunchPreferencesForMode(
     !agent ||
     mode === 'structured' ||
     !isStructuredOnlyWorkerLaunchPreferences(agent) ||
+    terminalWrapperFor(launch.preferences)?.agent === agent ||
     (!launch.preferences?.model && !launch.preferences?.effort)
   ) {
     return { launch, warning }
@@ -137,22 +156,23 @@ export function settleWorkerLaunchPreferencesForMode(
   }
 }
 
-export function resolveWorkerLaunchPreferences(args: {
-  agent: TuiAgent
-  openCodeModelLaunchSupported?: boolean
-  createsWorktree?: boolean
-  surface?: AgentLaunchSurface
-  model?: string
-  effort?: string
-  inheritedLaunchPreferences?: boolean
-}): {
+export function resolveWorkerLaunchPreferences(
+  args: Parameters<typeof checkAgentLaunchModelPreferences>[0] & {
+    inheritedLaunchPreferences?: boolean
+  }
+): {
   preferences: AgentLaunchPreferences | undefined
   receipt: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
   const checked = checkAgentLaunchModelPreferences(args)
   if ('refusal' in checked) {
-    if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
+    if (
+      !args.serviceTier &&
+      !args.thinking &&
+      args.inheritedLaunchPreferences &&
+      (args.model || args.effort)
+    ) {
       return {
         preferences: undefined,
         receipt: createWorkerLaunchReceipt({ agent: args.agent }),
@@ -161,7 +181,7 @@ export function resolveWorkerLaunchPreferences(args: {
     }
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
   }
-  const { preferences } = checked
+  const preferences = checked.preferences
   return {
     preferences,
     receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences })
@@ -172,7 +192,15 @@ export function assertWorkerLaunchPreferencesCreateTerminal(args: {
   terminal?: string
   model?: string
   effort?: string
+  serviceTier?: 'fast'
+  thinking?: true
 }): void {
+  if (args.terminal && (args.serviceTier || args.thinking)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--fast and --thinking cannot reuse --terminal.'
+    )
+  }
   if (args.terminal && (args.model || args.effort)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -203,11 +231,15 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     agent?: string
     model?: string
     effort?: string
+    serviceTier?: 'fast'
+    thinking?: true
     inheritedLaunchPreferences?: boolean
   }
   createsWorktree: boolean
+  surface?: AgentLaunchSurface
   capabilities?: readonly string[]
   serverName: string
+  listedEfforts?: readonly string[]
 }): {
   model: string | undefined
   effort: string | undefined
@@ -218,15 +250,27 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   let { model, effort } = params
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
-  if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
+  let requestedOptions: AgentLaunchPreferences | undefined
+  if (
+    (model || effort || params.serviceTier || params.thinking) &&
+    tuiAgent &&
+    (tuiAgent !== 'opencode' || createsWorktree)
+  ) {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
+      deferTerminalWrapperCheck: true,
       createsWorktree,
+      ...(args.surface ? { surface: args.surface } : {}),
       model,
-      effort
+      effort,
+      serviceTier: params.serviceTier,
+      thinking: params.thinking,
+      listedEfforts: args.listedEfforts
     })
-    if ('refusal' in checked) {
-      if (!params.inheritedLaunchPreferences) {
+    if ('preferences' in checked) {
+      requestedOptions = checked.preferences
+    } else {
+      if (params.serviceTier || params.thinking || !params.inheritedLaunchPreferences) {
         throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
       }
       warning = formatDroppedInheritedLaunchWarning({ model, effort }, checked.refusal.message)
@@ -251,7 +295,14 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   return {
     model,
     effort,
-    requestedLaunch: createPendingWorkerLaunchReceipt({ agent: tuiAgent, model, effort }),
+    requestedLaunch: createPendingWorkerLaunchReceipt({
+      agent: tuiAgent,
+      model,
+      effort,
+      serviceTier: requestedOptions?.fastMode ? undefined : params.serviceTier,
+      fastMode: requestedOptions?.fastMode,
+      thinking: params.thinking
+    }),
     ...(warning ? { warning } : {})
   }
 }
@@ -267,55 +318,4 @@ export function resolveFederatedWorkerLaunchReceipt(
   return remoteReady
     ? { requested: requested.requested, effective: { ...requested.requested } }
     : requested
-}
-
-const RecordedStartOptions = lazyZodSchema(() =>
-  z.looseObject({
-    agent: z.string().nullish(),
-    resolvedWorktreeId: z.string().nullish(),
-    launch: z
-      .looseObject({
-        requested: z
-          .looseObject({
-            agent: z.string().nullish(),
-            model: z.string().nullish(),
-            effort: z.string().nullish()
-          })
-          .nullish()
-      })
-      .nullish()
-  })
-)
-
-export type RecordedWorkerLaunchOptions = {
-  agent?: string
-  requestedAgent?: string
-  model?: string
-  effort?: string
-  resolvedWorktreeId?: string
-}
-
-const nonEmptyOption = (value: string | null | undefined): string | undefined =>
-  value?.trim() || undefined
-
-export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLaunchOptions {
-  let decoded: unknown
-  try {
-    decoded = JSON.parse(raw)
-  } catch {
-    return {}
-  }
-  const parsed = RecordedStartOptions.safeParse(decoded)
-  if (!parsed.success) {
-    return {}
-  }
-  const requested = parsed.data.launch?.requested
-  const requestedAgent = nonEmptyOption(requested?.agent)
-  return {
-    agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
-    requestedAgent,
-    model: nonEmptyOption(requested?.model),
-    effort: nonEmptyOption(requested?.effort),
-    resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
-  }
 }

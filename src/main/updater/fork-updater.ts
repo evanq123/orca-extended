@@ -1,10 +1,10 @@
-import { mapSettledWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { app } from 'electron'
-import { rememberManagedUpdate, matchesLinuxAsset } from './releases/fork-linux'
+import { readLinuxPackageType } from './linux-package/linux-update-package-type'
+import { matchesLinuxAsset, rememberManagedUpdate } from './releases/fork-linux'
 import { parse } from 'yaml'
-import { FORK_REPO, forkReleaseUrl } from '../../shared/updater/fork-release'
-import type { ReleaseBuild, ReleaseChannel } from '../../shared/updater/release-channel'
-import type { UpdateCheckOptions, UpdateStatus } from '../../shared/updater/update-status-types'
+import { FORK_REPO, forkReleaseUrl } from '#shared/updater/fork-release'
+import type { ReleaseBuild, ReleaseChannel } from '#shared/updater/release-channel'
 import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
 import { getMainHttpClient } from '../network/http-client'
 import { UpdaterSetup } from './lifecycle/updater-setup'
@@ -13,7 +13,7 @@ import { AUTO_UPDATE_CHECK_INTERVAL_MS, ReleaseFeedPreflightError } from './life
 import { compareVersions } from './releases/updater-fallback'
 import { releaseSelectionPolicy } from './releases/updater-release-policy'
 import { toDelayedUpdate } from './releases/updater-release-delay'
-import { forkReleaseSchema, resolveForkRelease } from './releases/fork-manifest'
+import { forkReleaseSchema, resolveForkRelease, type ForkManifest } from './releases/fork-manifest'
 import { downloadForkInstaller } from './releases/fork-download'
 
 const api = `https://api.github.com/repos/${FORK_REPO}/releases`
@@ -36,36 +36,11 @@ async function loadJson(url: string): Promise<unknown> {
 }
 
 export class ForkUpdater extends UpdaterSetup {
-  protected override async checkForUpdateNudge(): Promise<void> {
-    // Upstream campaigns target the official builds only.
-  }
-  protected override scheduleUpdateNudgeCheck(): void {
-    // Only the normal daily timer is used.
-  }
-  override getRemoteServerUpdateSupport(): ReturnType<
-    UpdaterSetup['getRemoteServerUpdateSupport']
-  > {
-    return {
-      installMode: this.updateInstallMode,
-      automatic: false,
-      reason: 'manual-service-update-required'
-    }
-  }
+  offer: ForkManifest | null = null
 
-  override checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
-    if (
-      options?.targetTag ||
-      options?.localBuild ||
-      (options?.channel && options.channel !== 'stable')
-    ) {
-      this.sendStatus({
-        state: 'error',
-        userInitiated: true,
-        message: 'Only the latest stable fork release is supported.'
-      })
-      return
-    }
-    super.checkForUpdatesFromMenu({ ignoreUpdateDelay: options?.ignoreUpdateDelay })
+  constructor() {
+    super()
+    this.updater.feed.fork = this
   }
 
   override async listAvailableReleaseBuilds(
@@ -84,9 +59,9 @@ export class ForkUpdater extends UpdaterSetup {
     )
   }
 
-  protected override async pinDefaultReleaseFeed(): Promise<'ready' | 'not-available'> {
-    const attempt = this.checkAttempts.activeId
-    const team = this.getTeamUpdatePolicy?.()
+  async pin(ignoreDelay: boolean): Promise<'ready' | 'not-available'> {
+    const attempt = this.updater.check.attempts.activeId
+    const team = this.updater.settings.teamPolicy()
     const current = app.getVersion()
     const { delayDays, minimumVersion } = releaseSelectionPolicy({
       version: current,
@@ -94,11 +69,10 @@ export class ForkUpdater extends UpdaterSetup {
       variant: 'default',
       includePrerelease: false,
       memberChannel: null,
-      ignoreDelay: this.ignoreUpdateDelayOnce,
-      getUpdateDelayDays: this.getUpdateDelayDays
+      ignoreDelay,
+      getUpdateDelayDays: this.updater.settings.updateDelayDays
     })
-    this.ignoreUpdateDelayOnce = false
-    this.delayedUpdate = null
+    this.updater.check.recordDelayedUpdate(null)
     const release = await resolveForkRelease(
       forkReleaseSchema.parse(await loadJson(`${api}/latest`)),
       process.platform,
@@ -115,7 +89,7 @@ export class ForkUpdater extends UpdaterSetup {
       compareVersions(build.version, current) <= 0 ||
       (minimumVersion && compareVersions(build.version, minimumVersion) < 0) ||
       attempt === null ||
-      !this.checkAttempts.isActive(attempt)
+      !this.updater.check.attempts.isActive(attempt)
     ) {
       return 'not-available'
     }
@@ -125,11 +99,11 @@ export class ForkUpdater extends UpdaterSetup {
       delayDays
     )
     if (delay && delayDays > 0 && Date.parse(delay.availableAt) > Date.now()) {
-      this.delayedUpdate = { ...delay, releaseUrl: build.releaseUrl }
+      this.updater.check.recordDelayedUpdate({ ...delay, releaseUrl: build.releaseUrl })
       return 'not-available'
     }
     if (native) {
-      if (!process.env.APPIMAGE) {
+      if (!process.env.APPIMAGE || (await readLinuxPackageType()) !== 'non-root') {
         return 'not-available'
       }
       const doc = parse(await (await load(`${feed}/latest-linux.yml`)).text(), { maxAliasCount: 0 })
@@ -137,35 +111,34 @@ export class ForkUpdater extends UpdaterSetup {
         throw new Error('Linux update metadata does not match the fork release.')
       }
     }
-    if (!this.checkAttempts.isActive(attempt)) {
+    if (!this.updater.check.attempts.isActive(attempt)) {
       return 'not-available'
     }
     // Team approval compares against the verified monthly revision.
-    this.pinTeamApprovedReleaseFeed(feed, team, [version])
-    this.forkOffer = manifest
+    this.updater.teamRules.pinApprovedFeed(feed, team, [version])
+    this.offer = manifest
     return 'ready'
   }
 
-  protected override async launchUpdateCheck(attempt: number): Promise<unknown> {
+  async launch(attempt: number): Promise<unknown> {
     if (native) {
-      return super.launchUpdateCheck(attempt)
+      return this.updater.check.launch(attempt)
     }
-    if (!this.forkOffer || !this.checkAttempts.isActive(attempt)) {
+    if (!this.offer || !this.updater.check.attempts.isActive(attempt)) {
       return undefined
     }
-    const { version, upstream } = this.forkOffer
-    this.clearBackgroundCheckLaunchPending()
-    this.userInitiatedCheck = false
-    this.backgroundCheckPromotedToUserInitiated = false
-    this.recordCompletedUpdateCheck()
-    this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
-    if (this.holdUpdateForTeamPolicy(version)) {
+    const { version, upstream } = this.offer
+    this.updater.check.endLaunch()
+    this.updater.check.releaseFromUser()
+    this.updater.schedule.recordCompletedCheck()
+    this.updater.schedule.scheduleIn(AUTO_UPDATE_CHECK_INTERVAL_MS)
+    if (this.updater.teamRules.hold(version)) {
       return undefined
     }
-    this.availableVersion = version
-    const releaseUrl = forkReleaseUrl(this.forkOffer.tag)
-    this.availableReleaseUrl = releaseUrl
-    this.sendStatus({
+    this.updater.available.offer(version)
+    const releaseUrl = forkReleaseUrl(this.offer.tag)
+    this.updater.available.setReleaseUrl(releaseUrl)
+    this.updater.status.send({
       state: 'available',
       version,
       releaseUrl,
@@ -181,69 +154,51 @@ export class ForkUpdater extends UpdaterSetup {
     return undefined
   }
 
-  protected override sendStatus(status: UpdateStatus, options?: { force?: boolean }): void {
-    // Download progress and install retries may arrive after the renderer lost its changelog.
+  async prepareLinuxDownload(version: string): Promise<void> {
+    const { available, teamRules } = this.updater
+    const offer = this.offer
     if (
-      (status.state === 'downloading' ||
-        status.state === 'downloaded' ||
-        status.state === 'error') &&
-      this.availableReleaseUrl &&
-      (status.version === undefined || status.version === this.availableVersion)
+      !native ||
+      !offer ||
+      offer.version !== version ||
+      available.releaseUrl !== forkReleaseUrl(offer.tag) ||
+      !(await rememberManagedUpdate(offer)) ||
+      this.offer !== offer ||
+      available.version !== version ||
+      !teamRules.allows(version)
     ) {
-      super.sendStatus({ ...status, releaseUrl: this.availableReleaseUrl }, options)
-      return
+      throw new Error('Cannot verify the fork update or save its receipt.')
     }
-    super.sendStatus(status, options)
   }
 
-  override downloadUpdate(automatic = false): void {
-    if (native) {
-      if (
-        this.downloadInFlight ||
-        !this.forkOffer ||
-        this.availableVersion !== this.forkOffer.version ||
-        this.availableReleaseUrl !== forkReleaseUrl(this.forkOffer.tag)
-      ) {
-        return
-      }
-      const offer = this.forkOffer
-      this.downloadInFlight = true
-      void rememberManagedUpdate(offer).then((recorded) => {
-        this.downloadInFlight = false
-        if (this.forkOffer !== offer || this.availableVersion !== offer.version || !recorded) {
-          this.sendStatus({
-            state: 'error',
-            userInitiated: !automatic,
-            message: 'Cannot verify the fork update or save its receipt.'
-          })
-          return
-        }
-        super.downloadUpdate(automatic)
-      })
-      return
-    }
-    const offer = this.forkOffer
+  downloadInstaller(automatic: boolean): void {
+    const { available, status: publisher } = this.updater
+    const offer = this.offer
     if (
       automatic ||
-      this.downloadInFlight ||
+      available.isDownloadInFlight ||
       !offer ||
-      this.currentStatus.state !== 'available' ||
-      this.currentStatus.version !== offer.version ||
-      this.currentStatus.releaseUrl !== forkReleaseUrl(offer.tag) ||
-      this.holdUpdateForTeamPolicy(offer.version)
+      publisher.current.state !== 'available' ||
+      publisher.current.version !== offer.version ||
+      publisher.current.releaseUrl !== forkReleaseUrl(offer.tag) ||
+      this.updater.teamRules.hold(offer.version)
     ) {
       return
     }
-    const status = this.currentStatus
+    const status = publisher.current
     const { version } = offer
-    this.downloadInFlight = true
+    available.beginDownload(version, false)
     const progress = (percent: number): void =>
-      this.sendStatus({ state: 'downloading', version, percent })
+      this.updater.status.send({ state: 'downloading', version, percent })
     progress(0)
-    void downloadForkInstaller(offer, progress, () => this.allowsCurrentTeamUpdate(version))
-      .then(() => this.sendStatus(status))
+    void downloadForkInstaller(
+      offer,
+      progress,
+      () => this.offer === offer && this.updater.teamRules.allows(version)
+    )
+      .then(() => this.updater.status.send(status))
       .catch(() =>
-        this.sendStatus({
+        this.updater.status.send({
           state: 'error',
           version,
           userInitiated: true,
@@ -253,7 +208,7 @@ export class ForkUpdater extends UpdaterSetup {
         })
       )
       .finally(() => {
-        this.downloadInFlight = false
+        available.endDownload()
       })
   }
 }

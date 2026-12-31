@@ -64,6 +64,13 @@ export function nativeChatStopSendsSecondEscape(agent: string | null | undefined
   return resolveNativeChatTranscriptAgent(agent) === 'opencode'
 }
 
+// Sharing a decoder does not grant access to another agent's session store.
+export function resolveNativeChatTranscriptFormat(
+  agent: string | null | undefined
+): NativeChatTranscriptAgent | null {
+  return agent === 'openmuse' ? 'muse' : resolveNativeChatTranscriptAgent(agent)
+}
+
 export function resolveNativeChatTranscriptAgent(
   agent: string | null | undefined
 ): NativeChatTranscriptAgent | null {

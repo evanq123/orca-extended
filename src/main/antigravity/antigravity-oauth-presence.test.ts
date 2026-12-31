@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
 const presence = vi.hoisted(() => vi.fn())
-vi.mock('./agy-credential-presence', () => ({ agyCredentialPresence: presence }))
+vi.mock('./login/agy-credential-presence', () => ({ agyCredentialPresence: presence }))
 
 const {
   antigravityLaunchOauthPresent,
@@ -31,21 +31,43 @@ it('treats only a confirmed Google login as present', async () => {
   )
 })
 
-it('reuses a recent presence answer instead of spawning agy again', async () => {
-  presence.mockResolvedValue('present')
-  const now = vi.fn(() => 1_000)
-  await expect(
-    antigravityOauthCredentialPresent('/home/me', { PATH: '/usr/bin' }, now)
-  ).resolves.toBe(true)
-  await expect(
-    antigravityOauthCredentialPresent('/home/me', { PATH: '/usr/bin' }, now)
-  ).resolves.toBe(true)
-  expect(presence).toHaveBeenCalledTimes(1)
-  now.mockReturnValue(12_000)
-  await expect(
-    antigravityOauthCredentialPresent('/home/me', { PATH: '/usr/bin' }, now)
-  ).resolves.toBe(true)
-  expect(presence).toHaveBeenCalledTimes(2)
+it('never carries a confirmed login across credential stores or unified login slots', async () => {
+  presence
+    .mockResolvedValueOnce('present')
+    .mockResolvedValueOnce('absent')
+    .mockResolvedValueOnce('locked')
+  const probe = (env: Record<string, string>) => antigravityOauthCredentialPresent('/home/me', env)
+  expect(await probe({ AGY_UNIFIED_LOGIN: 'true' })).toBe(true)
+  expect(await probe({ AGY_UNIFIED_LOGIN: 'false' })).toBe(false)
+  expect(await probe({ AGY_UNIFIED_LOGIN: 'true', AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' })).toBe(
+    false
+  )
+})
+
+it('discards invalidated login probes without clearing or overwriting a replacement', async () => {
+  const probe = () => antigravityOauthCredentialPresent('/home/me', {}, () => 1_000)
+  const first = Promise.withResolvers<string>()
+  const second = Promise.withResolvers<string>()
+  const latest = Promise.withResolvers<string>()
+  presence
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+    .mockReturnValueOnce(latest.promise)
+    .mockResolvedValue('present')
+  const oldest = probe()
+  forgetAntigravityOauthPresence()
+  const middle = probe()
+  forgetAntigravityOauthPresence()
+  const fresh = probe()
+  first.resolve('present')
+  expect(await oldest).toBe(false)
+  const concurrent = probe()
+  latest.resolve('absent')
+  expect(await fresh).toBe(false)
+  expect(await concurrent).toBe(false)
+  second.resolve('present')
+  expect(await middle).toBe(false)
+  expect(await probe()).toBe(false)
 })
 
 it('asks for presence only on personal Google launches', async () => {

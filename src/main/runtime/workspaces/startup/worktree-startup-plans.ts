@@ -58,6 +58,7 @@ export class WorktreeStartupPlans {
       draft,
       originalAgent: inputs?.createdWithAgent ?? requestedAgent,
       agentArgs: inputs?.startupAgentArgs,
+      launchPreferences: inputs?.startupLaunchPreferences,
       sessionOptions:
         inputs?.startupSessionOptions ?? toAgentSessionOptions(inputs?.startupLaunchPreferences),
       ...(requestedAgent ? { requestedAgent } : {}),

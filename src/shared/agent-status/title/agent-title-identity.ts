@@ -110,6 +110,9 @@ function computeAgentLabel(title: string): string | null {
     return 'Pi'
   }
 
+  if (titleHasAgentName(title, 'openmuse')) {
+    return 'OpenMuse'
+  }
   if (titleHasAgentName(title, 'codex')) {
     return 'Codex'
   }

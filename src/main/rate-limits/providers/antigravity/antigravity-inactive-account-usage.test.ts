@@ -1,9 +1,8 @@
 import { chmod, lstat, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fetchInactiveAntigravityAccountUsage } from './antigravity-inactive-account-usage'
-import { ANTIGRAVITY_USAGE_ARGS } from './antigravity-usage-command'
 import type { HostAntigravityRunner } from './antigravity-usage-host-program'
 
 const VALID_USAGE_STDOUT =
@@ -47,7 +46,7 @@ const probeResult = (stdout: string, code = 0, stderr = '') => ({
 
 function makeRunner(
   run: HostAntigravityRunner['run'],
-  verifiedVersion = '1.5.21'
+  verifiedVersion = '1.5.22'
 ): HostAntigravityRunner & { verifiedVersion: string } {
   return {
     homePath: realHome,
@@ -55,8 +54,11 @@ function makeRunner(
       PATH: '/usr/bin',
       HOME: realHome,
       AGY_ADC_AUTH: '1',
+      AGY_UNIFIED_LOGIN: '0',
       AGY_ACP_FORCE_FILE_STORAGE: '1',
       GEMINI_API_KEY: 'secret-key',
+      AGY_LLM_GATEWAY_API_KEY: 'gateway-key',
+      GOOGLE_GEMINI_BASE_URL: 'https://gateway.invalid',
       GOOGLE_APPLICATION_CREDENTIALS: '/tmp/adc.json',
       GEMINI_HOME: '/tmp/custom-gemini',
       GEMINI_DIR: '/tmp/custom-gemini-dir',
@@ -79,7 +81,24 @@ function makeRunner(
 }
 
 describe('antigravity-inactive-account-usage', () => {
-  it('runs with unmodified args, private HOME + AGY_CLI_FORCE_FILE_TOKEN_STORAGE, scrubbed env, 0600 token, copied installation_id, cleanup', async () => {
+  it('never exposes an inactive login to print mode, Keychain or Credential Manager', async () => {
+    for (const [platform, version] of [
+      ['linux', '1.5.21'],
+      ['darwin', '1.6.3'],
+      ['win32', '1.6.3']
+    ] as const) {
+      const runner = makeRunner(async () => probeResult(VALID_USAGE_STDOUT), version)
+      expect(
+        await fetchInactiveAntigravityAccountUsage(
+          { id: 'acct-a', credentials: makeCredential() },
+          { ...runner, platform },
+          { usageRootDir: usageRoot }
+        )
+      ).toEqual({ kind: 'skipped' })
+    }
+  })
+
+  it('runs with silent usage args, private HOME + AGY_CLI_FORCE_FILE_TOKEN_STORAGE, scrubbed env, 0600 token, copied installation_id, cleanup', async () => {
     const cred = makeCredential()
 
     let observedPrivateHome = ''
@@ -106,8 +125,7 @@ describe('antigravity-inactive-account-usage', () => {
     )
 
     expect(result.kind).toBe('ok')
-    expect(observedArgs).toEqual(ANTIGRAVITY_USAGE_ARGS)
-    expect(observedArgs).not.toContain('--disable-slash-commands')
+    expect(observedArgs).toEqual(['usage', '--output-format', 'json'])
     expect(observedPrivateHome.startsWith(usageRoot)).toBe(true)
     expect(observedEnv.USERPROFILE).toBe(observedPrivateHome)
     for (const key of [
@@ -115,6 +133,8 @@ describe('antigravity-inactive-account-usage', () => {
       'AGY_ACP_FORCE_FILE_STORAGE',
       'AGY_ADC_AUTH',
       'GEMINI_API_KEY',
+      'AGY_LLM_GATEWAY_API_KEY',
+      'GOOGLE_GEMINI_BASE_URL',
       'GOOGLE_APPLICATION_CREDENTIALS',
       'GEMINI_HOME',
       'GEMINI_DIR',
@@ -132,6 +152,7 @@ describe('antigravity-inactive-account-usage', () => {
       expect(observedEnv[key]).toBeUndefined()
     }
     expect(observedEnv.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
+    expect(observedEnv.AGY_UNIFIED_LOGIN).toBe('1')
     expect(observedEnv.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
     if (process.platform !== 'win32') {
       expect(observedTokenMode).toBe(0o600)
@@ -142,7 +163,7 @@ describe('antigravity-inactive-account-usage', () => {
     await expect(lstat(observedPrivateHome)).rejects.toThrow()
   })
 
-  it('returns refreshed token when agy updates the private token file and deletes private home', async () => {
+  it('hands off the renewed login before deleting the private home', async () => {
     const oldCred = makeCredential()
     const newCred = makeCredential({
       token: {
@@ -161,20 +182,25 @@ describe('antigravity-inactive-account-usage', () => {
       return probeResult(VALID_USAGE_STDOUT)
     })
 
+    let saved = false
     const result = await fetchInactiveAntigravityAccountUsage(
       { id: 'acct-b', credentials: oldCred },
       runner,
-      { usageRootDir: usageRoot, now: () => 1_700_000_000_000 }
+      {
+        usageRootDir: usageRoot,
+        saveRenewal: async (input) => {
+          await stat(privateHome)
+          saved = input.refreshedCredentials === newCred
+        }
+      }
     )
 
     expect(result.kind).toBe('ok')
-    if (result.kind === 'ok') {
-      expect(result.refreshedCredentials).toBe(newCred)
-    }
+    expect(saved).toBe(true)
     await expect(lstat(privateHome)).rejects.toThrow()
   })
 
-  it('cleans up private home even when runner throws and skips win32 and darwin', async () => {
+  it('cleans up the private home on failure and skips missing installation IDs', async () => {
     let privateHome = ''
     const runner = makeRunner(async (_a, _t, opts) => {
       privateHome = opts?.env?.HOME ?? ''
@@ -188,21 +214,16 @@ describe('antigravity-inactive-account-usage', () => {
       )
     ).rejects.toThrow('process died mid-step')
     await expect(lstat(privateHome)).rejects.toThrow()
-    const skipSpy = vi.fn()
-    for (const platform of ['win32', 'darwin'] as const) {
-      expect(
-        await fetchInactiveAntigravityAccountUsage(
-          { id: `acct-${platform}`, credentials: makeCredential() },
-          { ...makeRunner(skipSpy), platform },
-          { usageRootDir: usageRoot }
-        )
-      ).toEqual({ kind: 'skipped' })
-    }
     await rm(installIdPath())
     const noId = { id: 'acct-no-id', credentials: makeCredential() }
     const opts = { usageRootDir: usageRoot }
-    const missingId = await fetchInactiveAntigravityAccountUsage(noId, makeRunner(skipSpy), opts)
+    const missingId = await fetchInactiveAntigravityAccountUsage(
+      noId,
+      makeRunner(async () => {
+        throw new Error('missing installation ID')
+      }),
+      opts
+    )
     expect(missingId).toEqual({ kind: 'skipped' })
-    expect(skipSpy).not.toHaveBeenCalled()
   })
 })

@@ -40,7 +40,6 @@ const PLAIN_NODE_ENTRY_NAMES: readonly string[] = [
   'parcel-watcher-process-entry',
   // Utility process on desktop, forked child in orcad.
   'stt-worker',
-  'gemini-subscriber-entry',
   'utility-worker-host-entry',
   'session-scanner-service-entry',
   'computer-sidecar',
@@ -229,6 +228,11 @@ export function createPlainNodeEntryGuardPlugin(
       }
     },
     async closeBundle() {
+      // electron-vite dev builds main once without --watch, so watchMode stays false (#72649).
+      if (process.env.NODE_ENV_ELECTRON_VITE === 'development') {
+        outputs.length = 0
+        return
+      }
       for (const { outputDir, entries, hostChunks } of outputs.splice(0)) {
         const cliNames = entries.filter((name) => cliEntries.has(name))
         // Rollup's import lists omit deferred CommonJS edges like require(require.resolve(...)).
@@ -243,8 +247,7 @@ export function createPlainNodeEntryGuardPlugin(
         if (entries.includes('daemon-entry')) {
           await smokeLoadDaemonEntry(outputDir, smokeTimings)
         }
-        // electron-vite dev builds main once without --watch, so watchMode stays false (#72649).
-        if (cliNames.length && process.env.NODE_ENV_ELECTRON_VITE !== 'development') {
+        if (cliNames.length) {
           await smokeLoadCliEntriesPreserveEnv(outputDir, cliNames, smokeTimings)
         }
       }

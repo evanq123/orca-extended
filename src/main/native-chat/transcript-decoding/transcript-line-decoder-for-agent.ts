@@ -1,6 +1,6 @@
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatLineDecoder } from './transcript-decoded-line'
-import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
+import { resolveNativeChatTranscriptFormat } from '../../../shared/native-chat/native-chat-agent-support'
 import { decodeClaudeChatTranscriptLine } from './transcript-line-decoders-claude'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
 import { decodeCopilotTranscriptLine } from './transcript-line-decoders-copilot'
@@ -10,7 +10,7 @@ import { decodeOmpChatTranscriptLine } from './transcript-line-decoders-omp'
 
 // Keep worker-transcript-capability's agent set in step with these decoders.
 export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineDecoder | null {
-  const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
+  const transcriptAgent = resolveNativeChatTranscriptFormat(agent)
   if (transcriptAgent === 'claude') {
     return decodeClaudeChatTranscriptLine
   }

@@ -1,4 +1,4 @@
-import type { TurnInference } from '../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+import type { TurnInference } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
 
 /** Client-side rates are useful only for an uninterrupted, streamed model response. */
 export class InferenceTiming {

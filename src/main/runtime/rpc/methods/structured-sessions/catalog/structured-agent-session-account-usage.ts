@@ -99,7 +99,7 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
   const record = accountHome ? { ...saved, accountHome } : saved
   try {
     // Codex's subscription RPC cannot report API usage. Only show a reading for this chat's actual launch home.
-    const settings = runtime.requireStore().getSettings()
+    const settings = runtime.parts.host.requireStore().getSettings()
     const selected = settings.codexManagedAccounts?.find(
       (account) =>
         account.authKind === 'api-key' &&
@@ -112,7 +112,7 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
           requireLegacyAgentSessionAccountHome(record.accountHome).path
         )
     ) {
-      const state = await runtime.getUsageRateLimits()?.getState()
+      const state = await runtime.parts.host.accounts.usageRateLimits()?.getState()
       const limits = state?.codex
       if (limits?.apiSpend && limits.usageMetadata?.attemptedAccount?.accountId === selected.id) {
         const { account } = sessionAccountUsageOffer(record, settings, state)
@@ -132,8 +132,8 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
     const result = await read
     const offer = sessionAccountUsageOffer(
       record,
-      runtime.requireStore().getSettings(),
-      await runtime.getUsageRateLimits()?.getState()
+      runtime.parts.host.requireStore().getSettings(),
+      await runtime.parts.host.accounts.usageRateLimits()?.getState()
     )
     return {
       status: 'ok',
@@ -189,6 +189,8 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
     name: 'agentSession.accountUsage',
     permission: 'workspace',
     share: 'not-shared',
+    // `/usage` in a Codex chat; phones offer it where the host advertises agent-session.account-usage.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async ({ sessionId }, ctx): Promise<AgentSessionAccountUsage> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getReleaseNotesUrlForVersion } from '../../../shared/updater/release-channel'
+import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import { matchesLinuxAsset } from './fork-linux'
 import { forkReleaseSchema, parseForkManifest, resolveForkRelease } from './fork-manifest'
 import { fetchChangelog } from './updater-changelog'

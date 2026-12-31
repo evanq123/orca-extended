@@ -26,6 +26,7 @@ import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
+import { useAntigravitySavedAccounts } from '@/components/provider-accounts/use-antigravity-chat-auth'
 import { openAntigravitySignInSettings } from '@/components/provider-accounts/open-antigravity-sign-in-settings'
 import type {
   AntigravityAccountState,
@@ -92,6 +93,7 @@ export function AntigravityChatSwitcherMenu({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [owner] = useState(chatAction.target)
+  const supported = useAntigravitySavedAccounts(owner) === 'supported'
   const distro = useAppStoreKey('runtimeEnvironments', (environments) =>
     wslHostDistroForTarget(owner, environments)
   )
@@ -125,7 +127,10 @@ export function AntigravityChatSwitcherMenu({
   const [switching, setSwitching] = useState(false)
   const focusHandoff = useStatusBarMenuFocusHandoff()
   const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
-    useAgyAccountList(owner, HOST, { follow: true })
+    useAgyAccountList(owner, HOST, { follow: supported })
+  if (!supported) {
+    return null
+  }
 
   const select = async (accountId: string): Promise<void> => {
     if (switching) {

@@ -1,0 +1,127 @@
+// Runtime metadata for Muse Code over native MSP (`muse serve`).
+
+import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  resumeInvocationAfterMarker,
+  resumeInvocationFromOptions,
+  titleSearchResumeAsTargetless,
+  type StructuredAgentResumeInvocation
+} from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { supportsSupervisedProviderChildLocation } from '../../../provider-process/supervised-provider-child-location'
+import {
+  MUSE_MSP_BASE_ENV,
+  MUSE_MSP_MINIMUM_VERSIONS,
+  resolveMuseAccountDir,
+  resolveMuseMspInvocation,
+  resolveMuseMspCommandAsync
+} from '../../../muse/msp/msp-launch'
+import { activeMuseManagedAccountEnv } from '../../../muse/muse-managed-account-env'
+import { resolveOpenMuseHome } from '../../../muse/openmuse-environment'
+import { MUSE_MSP_AGENT, OPENMUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
+import { MUSE_TRANSCRIPT_IMPORT } from '../../../muse/muse-transcript-import'
+import { lazyModelCatalogProbe } from '../model-catalog/lazy-model-catalog-probe'
+import type { StructuredAgentRuntimeMetadata } from './structured-agent-runtime-registration-types'
+
+// `muse resume` accepts a UUID or session name; `muse exec --session-id` resumes headlessly.
+export function parseMuseResumeArgs(
+  args: readonly string[]
+): StructuredAgentResumeInvocation | null {
+  if (args[0] === 'exec') {
+    return resumeInvocationFromOptions(args.slice(1), {
+      targetless: [],
+      markers: ['--session-id']
+    })
+  }
+  // Global flags may precede `resume`; any other first word is another command or prose.
+  if (args[0] !== 'resume' && !args[0]?.startsWith('-')) {
+    return null
+  }
+  return titleSearchResumeAsTargetless(resumeInvocationAfterMarker(args, ['resume']))
+}
+
+function mspModelCatalog(
+  agent: 'muse' | 'openmuse'
+): StructuredAgentRuntimeMetadata['modelCatalog'] {
+  return (context) => ({
+    kind: 'probe',
+    listingNamesConfiguredModel: true,
+    probe: lazyModelCatalogProbe(
+      async () =>
+        (await import('../../../muse/msp/msp-model-catalog')).createMuseMspModelCatalogProbe({
+          agent,
+          resolveEnvironment: (status) =>
+            context.environment.resolveAgentEnvironment(agent, status),
+          refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
+          ...(context.deps.resolveAgentCommandSettings
+            ? { resolveCommandSettings: context.deps.resolveAgentCommandSettings }
+            : {})
+        }),
+      { legacy: false }
+    )
+  })
+}
+
+export const MUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
+  definition: MUSE_MSP_AGENT,
+  modelCatalog: mspModelCatalog('muse'),
+  transcriptImport: MUSE_TRANSCRIPT_IMPORT,
+  sessionHistory: {
+    rowAgents: ['muse'],
+    rowSessionId: (link) => link.handle.nativeId,
+    parseResumeArgs: parseMuseResumeArgs
+  },
+  supportsLocation: supportsSupervisedProviderChildLocation,
+  launchCheck: {
+    resolveLaunch: async (shellEnv, commandSettings) => {
+      const env = { ...shellEnv, ...MUSE_MSP_BASE_ENV }
+      return { ...(await resolveMuseMspCommandAsync(env, commandSettings)), env }
+    },
+    minimumVersions: MUSE_MSP_MINIMUM_VERSIONS
+  },
+  chatProgram: {
+    resolve: async (shellEnv, commandSettings) => {
+      const env = { ...shellEnv, ...MUSE_MSP_BASE_ENV }
+      return { ...(await resolveMuseMspCommandAsync(env, commandSettings)), env }
+    }
+  },
+  resolveAccountHome: async ({ launchEnv }) =>
+    agentSessionAccountHome(
+      MUSE_MSP_AGENT,
+      activeMuseManagedAccountEnv().XDG_DATA_HOME ?? resolveMuseAccountDir(launchEnv)
+    )
+}
+
+const resolveOpenMuseProgram: NonNullable<
+  StructuredAgentRuntimeMetadata['chatProgram']
+>['resolve'] = (env, commandSettings) =>
+  resolveMuseMspInvocation({
+    agent: 'openmuse',
+    accountDir: resolveOpenMuseHome(env),
+    resolveEnvironment: async () => env,
+    commandSettings
+  })
+
+export const OPENMUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
+  definition: OPENMUSE_MSP_AGENT,
+  modelCatalog: mspModelCatalog('openmuse'),
+  transcriptImport: null,
+  sessionHistory: {
+    rowAgents: [],
+    resumeAgents: ['openmuse'],
+    rowSessionId: (link) => link.handle.nativeId,
+    parseResumeArgs: parseMuseResumeArgs
+  },
+  supportsLocation: supportsSupervisedProviderChildLocation,
+  launchCheck: {
+    resolveLaunch: resolveOpenMuseProgram,
+    minimumVersions: MUSE_MSP_MINIMUM_VERSIONS
+  },
+  chatProgram: { resolve: resolveOpenMuseProgram },
+  resolveAccountHome: async ({ launchEnv }, services) => {
+    const hostEnv = await services.hostLaunchEnvironment('openmuse')
+    return agentSessionAccountHome(
+      OPENMUSE_MSP_AGENT,
+      resolveOpenMuseHome({ ...hostEnv, ...launchEnv })
+    )
+  }
+}

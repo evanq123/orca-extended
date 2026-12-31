@@ -1,10 +1,8 @@
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import {
-  hasReachedAppVersion,
-  parseCliVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { parseAntigravityCliVersion } from '../../../antigravity/antigravity-cli-version'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'
+import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
 
 // agy 1.5.22+ `usage` uses silent auth only; print mode can fall back to browser OAuth (#65208).
 
@@ -14,8 +12,6 @@ export const ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS: readonly string[] = [
   'json'
 ]
 
-// Keep the old export for callers that previously selected print mode.
-export const ANTIGRAVITY_USAGE_ARGS = ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
 export function antigravityUsageArgsForVersion(_version: string): readonly string[] {
   return ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
 }
@@ -60,9 +56,9 @@ export function antigravityCommandName(): string {
 
 // Windows uses Credential Manager; macOS agy can still read Keychain with no account identity in usage output (#68348).
 export function supportsInactiveAntigravityUsageOnPlatform(
-  _platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform
 ): boolean {
-  return false
+  return platform !== 'win32' && platform !== 'darwin'
 }
 
 export function parseAntigravityVersionOutput(run: {
@@ -73,7 +69,7 @@ export function parseAntigravityVersionOutput(run: {
   timedOut: boolean
 }): string | null {
   return run.code === 0 && !run.timedOut && !run.signal
-    ? parseCliVersion(run.stdout.trim() ? run.stdout : run.stderr)
+    ? parseAntigravityCliVersion(run.stdout, run.stderr)
     : null
 }
 

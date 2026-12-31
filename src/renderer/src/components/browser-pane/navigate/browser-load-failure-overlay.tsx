@@ -7,6 +7,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   BrowserCertificateFailure,
+  BrowserCertificateScope,
   BrowserCertificateProceedFailureReason,
   BrowserCertificateProceedResult,
   BrowserLoadError
@@ -38,7 +39,11 @@ type BrowserLoadFailureOverlayProps = {
   onOpenExternal?: (url: string) => void
   certificateFailure?: BrowserCertificateFailure | null
   expectedBrowserPageId?: string | null
-  onProceedCertificate?: (challengeId: string) => Promise<BrowserCertificateProceedResult>
+  allowCertificateScopes?: boolean
+  onProceedCertificate?: (
+    challengeId: string,
+    scope?: BrowserCertificateScope
+  ) => Promise<BrowserCertificateProceedResult>
   /** Set for SSH-routed pages: connection failures usually mean the SSH host cannot reach the site. */
   sshRoutedHint?: boolean
   /** Set when the page's SSH host carries a persisted "Try anyway": undoes it so the connection check runs again. */
@@ -92,6 +97,7 @@ export function BrowserLoadFailureOverlay({
   onOpenExternal,
   certificateFailure,
   expectedBrowserPageId,
+  allowCertificateScopes,
   onProceedCertificate,
   sshRoutedHint,
   onRecheckSshRoute,
@@ -130,7 +136,7 @@ export function BrowserLoadFailureOverlay({
     }
   }, [matchingCertificateFailure?.challengeId])
 
-  const proceedCertificate = (): void => {
+  const proceedCertificate = (scope?: BrowserCertificateScope): void => {
     if (!matchingCertificateFailure || !onProceedCertificate || actionsDisabled) {
       return
     }
@@ -146,7 +152,7 @@ export function BrowserLoadFailureOverlay({
         )
       }, 200)
     }
-    void onProceedCertificate(challengeId)
+    void onProceedCertificate(challengeId, scope)
       .then((result) => {
         if (connectingTimerRef.current?.challengeId === challengeId) {
           clearTimeout(connectingTimerRef.current.timer)
@@ -201,22 +207,14 @@ export function BrowserLoadFailureOverlay({
       ) : null}
       {retryButton}
       {matchingCertificateFailure ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="w-48"
-          disabled={actionsDisabled}
-          onClick={proceedCertificate}
-        >
-          {activeProceedAttempt?.state === 'submitting' && activeProceedAttempt.showConnecting ? (
-            <>
-              <Loader2 className="animate-spin" />
-              {t('browser.loadFailure.connecting', 'Connecting…')}
-            </>
-          ) : (
-            t('browser.loadFailure.proceedUnsafe', 'Proceed Anyway (Unsafe)')
-          )}
-        </Button>
+        <CertificateApproval
+          key={matchingCertificateFailure.challengeId}
+          failure={matchingCertificateFailure}
+          allowCertificateScopes={allowCertificateScopes}
+          actionsDisabled={actionsDisabled}
+          proceedCertificate={proceedCertificate}
+          connecting={actionsDisabled && activeProceedAttempt.showConnecting}
+        />
       ) : null}
     </>
   )
@@ -268,5 +266,97 @@ export function BrowserLoadFailureOverlay({
         </div>
       </div>
     </SecuritySurface>
+  )
+}
+
+function CertificateApproval({
+  failure,
+  allowCertificateScopes,
+  actionsDisabled,
+  proceedCertificate,
+  connecting
+}: {
+  failure: BrowserCertificateFailure
+  allowCertificateScopes?: boolean
+  actionsDisabled: boolean
+  proceedCertificate: (scope?: BrowserCertificateScope) => void
+  connecting: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <details className="basis-full mt-2 text-sm">
+      <summary className="cursor-pointer text-destructive">
+        {t('browser.loadFailure.proceedUnsafe', 'Proceed Anyway (Unsafe)')}
+      </summary>
+      <p className="my-2">
+        {t(
+          'browser.certificate.verify',
+          'Verify this SHA-256 fingerprint with the site administrator before continuing. A false certificate could expose your passwords.'
+        )}
+      </p>
+      <p className="font-mono text-xs break-all select-text">{failure.origin}</p>
+      <p className="my-2 font-mono text-xs break-all select-text">
+        {failure.leafCertificateSha256?.toUpperCase().match(/../g)?.join(':')}
+      </p>
+      {allowCertificateScopes && failure.leafCertificateSha256 ? (
+        <>
+          <p className="my-2 text-xs text-muted-foreground">
+            {t(
+              'browser.certificate.scope',
+              'Once allows this page load only. Longer approvals apply to every tab in this browser profile on this device. Remove them in Settings → Browser.'
+            )}
+          </p>
+          <p className="my-2 text-xs text-muted-foreground">
+            {t(
+              'browser.certificate.connections',
+              'Finishing a one-time load or revoking trust may interrupt other connections in this profile.'
+            )}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={actionsDisabled}
+              onClick={() => proceedCertificate('once')}
+            >
+              {t('browser.certificate.once', 'Proceed once')}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={actionsDisabled}
+              onClick={() => proceedCertificate('session')}
+            >
+              {t('browser.certificate.session', 'Trust for this session')}
+            </Button>
+            {failure.canPersist ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={actionsDisabled}
+                onClick={() => proceedCertificate('persistent')}
+              >
+                {t('browser.certificate.save', 'Always trust this certificate')}
+              </Button>
+            ) : null}
+          </div>
+        </>
+      ) : (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={actionsDisabled}
+          onClick={() => proceedCertificate()}
+        >
+          {t('browser.certificate.session', 'Trust for this session')}
+        </Button>
+      )}
+      {connecting ? (
+        <span className="flex items-center gap-2">
+          <Loader2 className="size-4 animate-spin" />
+          {t('browser.loadFailure.connecting', 'Connecting…')}
+        </span>
+      ) : null}
+    </details>
   )
 }

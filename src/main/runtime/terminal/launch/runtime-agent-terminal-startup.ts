@@ -1,3 +1,4 @@
+import { verifyTerminalWrapper } from '../../../agent-launch/terminal-wrapper-preflight'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -23,7 +24,7 @@ import {
 } from './agent-launch-typed-line-shell'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/orca-home/antigravity-cli-settings'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
 import { terminalShellOverrideRefusal } from './terminal-shell-override-host-support'
 import { resolvePlainTerminalProjectRuntime } from '../../../workspaces/execution-host/local-project-runtime-resolution'
@@ -178,6 +179,22 @@ async function buildRuntimeAgentTerminalStartupOptions(
   if (opts.startupPrompt && !forceLine && !agentPromptRidesLaunchCommand(agent)) {
     throw new Error(`Agent ${agent} does not take a startup prompt on its launch command.`)
   }
+  const requested = sessionOptions ?? host.toSessionOptions(opts.launchPreferences)
+  const terminalWrapper = await verifyTerminalWrapper(
+    agent,
+    requested,
+    () => {
+      const hostId = workspace.folderWorkspace?.executionHostId ?? workspace.repo?.executionHostId
+      return !isRemote &&
+        (!hostId || hostId === 'local') &&
+        runtime.platform === process.platform &&
+        host.store &&
+        !resolveLocalLaunchRuntime(opts, workspace, host.store, runtime).wsl
+        ? settings
+        : undefined
+    },
+    opts.launchPreferences
+  )
   const scope = {
     inputs: resolveWslHostAgentLaunchInputs(
       await withAntigravityAgentViewOnStart(
@@ -189,7 +206,9 @@ async function buildRuntimeAgentTerminalStartupOptions(
           ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
           ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
           shell: agentLaunchQuotingShell(runtime),
-          sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
+          sessionOptions: requested,
+          terminalWrapper,
+          listedEfforts: opts.launchPreferences?.listedEfforts,
           ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
         })
       ),

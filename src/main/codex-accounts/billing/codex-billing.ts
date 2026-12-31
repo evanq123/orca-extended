@@ -4,10 +4,10 @@ import { dirname, join } from 'node:path'
 import type {
   CodexBillingStatus,
   CodexBillingRequest
-} from '../../../shared/agent-accounts/managed-account-types'
-import type { ProviderApiSpend } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getSecretStore } from '../../../shared/secure-storage/secret-store'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+} from '#shared/agent-accounts/managed-account-types'
+import type { ProviderApiSpend } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { readCodexHomeFile } from '../../codex/structured/launch/codex-configured-launch-defaults'
@@ -205,7 +205,7 @@ export async function manageBilling(
     } catch {
       throw new BillingError('storage')
     }
-    return rememberPoll(path, async () => ({
+    return await rememberPoll(path, async () => ({
       storage: request.remember ? 'protected' : 'session',
       reading
     }))

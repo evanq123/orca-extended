@@ -1,5 +1,6 @@
 // agent.launch shares desktop/mobile policy; absent --surface uses the host's Chat | CLI choice for the agent.
 
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { randomUUID } from 'node:crypto'
 import type {
   AgentLaunchPrompt,
@@ -9,6 +10,7 @@ import {
   AGENT_LAUNCH_SURFACES,
   type AgentLaunchSurface
 } from '#shared/agent-launch/contracts/agent-launch-surface'
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
@@ -17,23 +19,33 @@ import {
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  type AgentLaunchPreferences,
+  parseAgentSessionOperationTimestamp
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalPromptFlag,
-  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { withMemberSelectionCheck } from '../workspaces/worktree-create-capabilities'
+import {
+  readStatusCapabilities,
+  withMemberSelectionCheck
+} from '../workspaces/worktree-create-capabilities'
 import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
 
 type Flags = Map<string, string | boolean>
@@ -46,7 +58,7 @@ export type CliAgentLaunchTarget =
 export type CliAgentLaunch = {
   agent: TuiAgent
   prompt?: AgentLaunchPrompt
-  sessionOptions?: Record<string, string>
+  sessionOptions?: AgentLaunchPreferences
   operationId?: string
   surface?: AgentLaunchSurface
 }
@@ -70,24 +82,34 @@ export function parseCliAgent(value: string): TuiAgent {
   return value
 }
 
+function checkModelPreferences(args: Parameters<typeof checkAgentLaunchModelPreferences>[0]) {
+  const checked = checkAgentLaunchModelPreferences(args)
+  if ('refusal' in checked) {
+    throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
+  }
+  return checked
+}
+
 export function readCliAgentLaunch(
   flags: Flags,
   agent: TuiAgent,
   target: { createsWorktree: boolean }
 ): CliAgentLaunch {
   const surface = readSurfaceFlag(flags)
-  const checked = checkAgentLaunchModelPreferences({
+  const checked = checkModelPreferences({
     agent,
     surface,
-    model: getOptionalStringFlag(flags, 'model'),
-    effort: getOptionalStringFlag(flags, 'effort'),
+    model: getPresentNonBlankStringFlag(flags, 'model'),
+    effort: getPresentNonBlankStringFlag(flags, 'effort'),
+    serviceTier: flags.get('fast') === true ? 'fast' : undefined,
+    thinking: flags.get('thinking') === true ? true : undefined,
     createsWorktree: target.createsWorktree,
     // The execution host verifies an OpenCode model itself before it starts one.
-    openCodeModelLaunchSupported: true
+    openCodeModelLaunchSupported: true,
+    deferTerminalWrapperCheck: true,
+    // It also checks an Antigravity effort against its own listing.
+    listedEfforts: agent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
   })
-  if ('refusal' in checked) {
-    throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
-  }
   const prompt = getOptionalPromptFlag(flags)
   const operationId = flags.has('retry-launch')
     ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
@@ -100,12 +122,65 @@ export function readCliAgentLaunch(
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
-    ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
+    ...(checked.preferences ? { sessionOptions: checked.preferences } : {})
   }
 }
 
-export function hasLaunchModelFlags(flags: Flags): boolean {
-  return flags.has('model') || flags.has('effort')
+function modelOptionsCheck(
+  launch: CliAgentLaunch,
+  capabilities: readonly string[],
+  params: unknown
+): RuntimeCallOptions | undefined {
+  const options = launch.sessionOptions
+  const needsSupport =
+    options?.serviceTier ||
+    options?.fastMode ||
+    options?.thinking ||
+    (options?.effort && !options.model)
+  const needsWrapper = launch.surface !== 'chat' && needsTerminalWrapperCheck(launch.agent, options)
+  if (!needsSupport && !needsWrapper) {
+    return undefined
+  }
+  function check(host: readonly string[] | null): void {
+    const missingWrapper =
+      needsWrapper && !host?.includes(AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY)
+    if (
+      !missingWrapper &&
+      (!needsSupport || host?.includes(AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY))
+    ) {
+      return
+    }
+    if (launch.operationId) {
+      throw new RuntimeClientError(
+        'agent_session_operation_unknown',
+        'This host cannot replay these launch options. Check the original execution host and keep the same --retry-launch ID.',
+        { requestSent: false, operationId: launch.operationId, launchOutcome: 'unknown' }
+      )
+    }
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      missingWrapper
+        ? 'This host cannot verify terminal wrapper flags. Update Orca on the execution host or pass --surface chat.'
+        : 'This host cannot apply --fast, --thinking or a standalone --effort. Update Orca on the execution host.',
+      {
+        requestSent: false,
+        effectsApplied: false,
+        requires: missingWrapper
+          ? AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY
+          : AGENT_LAUNCH_MODEL_OPTIONS_RUNTIME_CAPABILITY
+      }
+    )
+  }
+  check(capabilities)
+  // A host can restart between the probe and dispatch.
+  return {
+    requestSelection: {
+      paramsForStatus(raw) {
+        check(readStatusCapabilities(raw))
+        return params
+      }
+    }
+  }
 }
 
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.
@@ -115,7 +190,7 @@ export const SURFACE_UNSUPPORTED_MESSAGE =
 export async function getAgentLaunchCapabilities(
   client: RuntimeClient
 ): Promise<readonly string[] | null> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   const capabilities = status.result.capabilities ?? []
   return capabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY) ? capabilities : null
 }
@@ -163,6 +238,23 @@ export async function callAgentLaunch(
       'This Orca host cannot start DeepSeek Harness on a chosen model. Update Orca on the execution host, or omit --model.'
     )
   }
+  if (
+    launch.agent === 'opencode2' &&
+    launch.sessionOptions &&
+    !capabilities.includes(AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot start OpenCode 2 on a chosen model. Update Orca on the execution host, or omit --model.'
+    )
+  }
+  if (
+    launch.agent === 'antigravity' &&
+    !capabilities.includes(AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY)
+  ) {
+    // An older host drops a level outside the built-in list without a word.
+    checkModelPreferences({ agent: launch.agent, ...launch.sessionOptions })
+  }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
@@ -178,13 +270,14 @@ export async function callAgentLaunch(
     ...(operationId ? { operationId } : {}),
     launchSource: 'cli'
   }
+  const options = modelOptionsCheck(launch, capabilities, params)
   const result = await withCliAgentLaunchRecovery(
-    client.call<AgentLaunchResult>(
+    client.call<RpcResultByMethod['agent.launch' | 'agent.launchReplay']>(
       operationId ? 'agent.launchReplay' : 'agent.launch',
       params,
       request.target.kind === 'create-worktree'
-        ? withMemberSelectionCheck(request.target.create, params)
-        : undefined
+        ? withMemberSelectionCheck(request.target.create, params, options)
+        : options
     ),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )

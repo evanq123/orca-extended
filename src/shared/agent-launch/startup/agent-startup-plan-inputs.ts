@@ -1,3 +1,4 @@
+import type { TerminalWrapperLaunch } from '../choices/terminal-wrapper-launch'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -33,6 +34,8 @@ export type AgentStartupPlanInputs = {
   shell: AgentStartupShell | undefined
   isRemote: boolean
   sessionOptions?: Record<string, SessionOptionValue>
+  listedEfforts?: readonly string[]
+  terminalWrapper?: TerminalWrapperLaunch
   sessionOptionsOverrideAgentArgs: boolean
   suppressStartupUpdatePrompt?: boolean
   /** The host's agy settings open Agent View on Start for this launch on a local, non-Windows host. */
@@ -52,6 +55,9 @@ export function resolveAgentStartupPlanInputs(args: {
   /** Pass the actual PTY shell; omission is valid only when the Settings shell is what the PTY receives. */
   shell: AgentStartupShell | undefined
   sessionOptions?: Readonly<Record<string, SessionOptionValue>> | undefined
+  /** `AgentLaunchPreferences.listedEfforts`, which admitted the requested effort. */
+  listedEfforts?: readonly string[]
+  terminalWrapper?: TerminalWrapperLaunch
   sessionOptionsYieldToAgentArgs?: boolean
   /** Orca types into this launch after start (worker, automation, handoff), not a user. */
   suppressStartupUpdatePrompt?: boolean
@@ -85,6 +91,8 @@ export function resolveAgentStartupPlanInputs(args: {
     isRemote,
     sessionOptionsOverrideAgentArgs: false,
     ...options,
+    ...(args.terminalWrapper ? { terminalWrapper: args.terminalWrapper } : {}),
+    ...(args.listedEfforts ? { listedEfforts: args.listedEfforts } : {}),
     ...(args.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
   }
 }

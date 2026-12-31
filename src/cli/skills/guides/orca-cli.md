@@ -30,7 +30,7 @@ ORCA orchestration send --to <handle or orca_session_id:<id>> --type handoff --s
 The first makes a new worktree, the second starts an agent in one that exists, the third reaches an agent that is already running. Use one of them, once.
 
 - Leave out `--base-branch` unless the user asks for stacked work, "branch from current" or a named base. Put branch context in the prompt.
-- Add `--model <id>` and `--effort <level>` only when the user named them; `--effort` needs `--model`.
+- Pass `--model <id>`, `--effort <level>`, `--fast` or `--thinking` only when the user asks. Codex and Claude accept `--effort` and `--fast` independently without a model override. Cursor needs a base `--model` for these options. Only Cursor Claude models take `--thinking`. OpenClaude and OpenCodex require a listed model that supports Fast mode for `--fast`. OpenMuse (`openmuse`) accepts `--model` and `--effort` independently and does not support `--fast`. See `ORCA agent models --agent openmuse --json`.
 - When the user names no agent, use the one with `default: true` in `ORCA agent installed --json`. Add `--worktree <selector>` to `agent installed` to check where that workspace runs agents.
 - The user's setting decides between a chat and a terminal. Pass `--surface chat|terminal` only when the user asked for one. `terminal create` is for shells, not agents.
 - Read `result.launch`: `outcome.kind` (`structured` is a chat, or `terminal`), `outcome.handle` (the agent's one handle), `receipt.detail` (why) and `prompt.outcome`. An older host gives only `result.agentTerminalHandle`: report it, say the prompt is unconfirmed, and do not launch again.
@@ -77,6 +77,7 @@ ORCA worktree rm --worktree id:<repoId>::<path> --json
 - Name a workspace with `id:<repoId>::<path>`, `name:<name>`, `path:<path>`, `branch:<branch>`, `issue:<number>`, `identity:<key>`, `folder:<folderId>`, or `active` for the one you are in. Quote it.
 - Removing a workspace can also stop the agents working in it. `worktree rm` needs an exact selector, not `active`. If it refuses, for example over uncommitted work, stop and tell the user; `--force` throws that work away, so add it only when the user agrees to lose it.
 - Removing the workspace you run in ends your session, so report first. `removing: true` with `stopsCaller: true` means it started, not that it finished.
+- Every worktree of a repository shares one `git stash`: set work aside with a WIP commit instead. Never run a bare `git stash pop`, `drop` or `clear`; restore your own entry with `git stash apply <sha>`.
 - `--setup run|skip` overrides the project's setup policy. Pass `--activate` or `--run-hooks` only when the user asked to switch the view. Do not close extra tabs unless you have checked they are unused shells.
 - After a restart or `terminal_handle_stale`, list again and use only the new handle; never send to both.
 - Run `ORCA workspace cleanup` or change its rules only when the user explicitly asks.

@@ -1,12 +1,18 @@
 import type { Session } from 'electron'
+import { allowsCertificateRequest } from '../../certificate-trust/browser-certificate-request-guard'
 
 import {
   getProxySessionApplicationReadiness,
   isProxySessionApplicationReady
 } from '../../../network/proxy-settings'
 import { onProxySessionReadinessChanged } from '../../../network/proxy-session-readiness-listeners'
-import { answerBrowserSessionBeforeRequest } from './browser-session-request-decisions'
 import {
+  answerBrowserSessionBeforeRequest,
+  holdBrowserSessionHeadersReceived
+} from './browser-session-request-decisions'
+import { acquireBrowserSessionFilePageGate } from './browser-session-file-page-cors'
+import {
+  fileLoadKey,
   fileUrlFolder,
   isAllowedBrowserFileRequest,
   resolveLocalRootForFileUrl
@@ -55,13 +61,6 @@ const pendingUserFileLoadByGuest = new WeakMap<
 
 // Latest user-started load per guest: an older load's slower stat must not replace a newer entry.
 const userFileLoadSequenceByGuest = new WeakMap<Electron.WebContents, number>()
-
-// Matches a commit to its request across a fragment, a directory's trailing slash and Windows case.
-function fileLoadKey(url: string): string {
-  const hash = url.indexOf('#')
-  const key = (hash === -1 ? url : url.slice(0, hash)).replace(/\/+$/, '')
-  return process.platform === 'win32' ? key.toLowerCase() : key
-}
 
 /** Folder a file page in this guest may link within; null when the guest is not on a file page. */
 export function readGuestLocalFileRoot(guest: Electron.WebContents): string | null {
@@ -162,9 +161,9 @@ function listen(session: Session): () => void {
     // Rechecked after every wait: a newer policy can start applying before the held request leaves.
     const proceed = (): void => {
       const readiness = getProxySessionApplicationReadiness(session)
-      if (readiness === true) {
+      if (readiness === true && allowsCertificateRequest(session, details)) {
         answerBrowserSessionBeforeRequest(session, details, callback)
-      } else if (readiness === false) {
+      } else if (typeof readiness === 'boolean') {
         callback({ cancel: true })
       } else {
         void readiness.then((ready) => (ready ? proceed() : callback({ cancel: true })))
@@ -275,15 +274,17 @@ export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents):
   let fileLoadPending = false
   const acquire = (): void => {
     if (!releaseHold && !guest.isDestroyed() && guest.session) {
-      releaseHold = holdBrowserSessionRequestGate(guest.session)
+      releaseHold = acquireBrowserSessionFilePageGate(
+        guest.session,
+        holdBrowserSessionRequestGate,
+        holdBrowserSessionHeadersReceived
+      )
     }
   }
   const release = (): void => {
-    if (releaseHold) {
-      const done = releaseHold
-      releaseHold = null
-      done()
-    }
+    const done = releaseHold
+    releaseHold = null
+    done?.()
   }
   if (!guest.isDestroyed()) {
     committedUrlByGuest.set(guest, guest.getURL())
@@ -312,7 +313,7 @@ export function attachGuestFileProtocolRequestGate(guest: Electron.WebContents):
     }
     // Only a load the user or Orca started moves the root; a page can never widen its own.
     const pending = pendingUserFileLoadByGuest.get(guest)
-    if (pending && pending.key === fileLoadKey(url)) {
+    if (pending?.key === fileLoadKey(url)) {
       pendingUserFileLoadByGuest.delete(guest)
       if (pending.root) {
         localRootByGuest.set(guest, pending.root)

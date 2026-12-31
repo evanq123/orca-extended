@@ -58,6 +58,15 @@ running as when the worker shares your execution host. Otherwise, such as a
 different SSH/WSL host or `--on`, ask the user. `worker-start` does not check
 that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 
+- Use `--fast` only when requested. It may cost more. Codex and Claude can use
+  the configured model. Cursor needs a base `--model` and takes `--thinking`
+  on Claude models. OpenClaude and OpenCodex need an explicit model listed as
+  Fast-capable by the execution host. Repeat these flags on fresh retries.
+- Use `--effort` for reasoning. It can stand alone when the agent has an
+  independent effort flag. Cursor and OpenCode need a base model for variants.
+  Gemini takes `--model` only. OpenMuse (`openmuse`) accepts `--model` and
+  `--effort` independently and does not support `--fast`. Check
+  `agent models --agent <agent> --json`.
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
   another, so start each group from one shell command: load

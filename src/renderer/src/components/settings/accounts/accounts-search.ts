@@ -59,6 +59,16 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => [
+  {
+    title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
+    keywords: searchKeywords([
+      ['auto.components.settings.accounts.search.06662af91e', 'account'],
+      ['auto.components.settings.accounts.search.5b3f18ef4a', 'switch']
+    ])
+  }
+])
+
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.accounts.search.54c541fc6e', 'Codex accounts'),
@@ -67,10 +77,10 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
       'Switch Codex accounts and check live rate limits.'
     ),
     keywords: [
-      translate('fork.accounts.search.8b7d1a3187', 'OpenAI'),
-      translate('fork.accounts.search.16f0ee47f9', 'API key'),
-      translate('fork.accounts.search.a10442b669', 'monthly budget'),
-      translate('fork.accounts.search.9b009d7d02', 'OpenAI billing'),
+      translate('fork.accounts.search.openAi', 'OpenAI'),
+      translate('fork.accounts.search.apiKey', 'API key'),
+      translate('fork.accounts.search.monthlyBudget', 'monthly budget'),
+      translate('fork.accounts.search.openAiBilling', 'OpenAI billing'),
       ...searchKeywords([
         ['auto.components.settings.accounts.search.70d1b8def5', 'codex'],
         ['auto.components.settings.accounts.search.06662af91e', 'account'],
@@ -254,8 +264,12 @@ const getAccountsPaneSearchEntriesWithZcodeCli = createLocalizedCatalog(() =>
 
 export function getAccountsPaneSearchEntries(options?: {
   includeZcodeCliSetup?: boolean
+  includeAutomaticSwitching?: boolean
 }): SettingsSearchEntry[] {
-  return options?.includeZcodeCliSetup
-    ? getAccountsPaneSearchEntriesWithZcodeCli()
-    : getAccountsPaneSearchEntriesWithoutZcodeCli()
+  return [
+    ...(options?.includeAutomaticSwitching ? getAutomaticSwitchingSearchEntries() : []),
+    ...(options?.includeZcodeCliSetup
+      ? getAccountsPaneSearchEntriesWithZcodeCli()
+      : getAccountsPaneSearchEntriesWithoutZcodeCli())
+  ]
 }

@@ -5,6 +5,7 @@ export type TuiAgent =
   | 'openclaude'
   | 'codex'
   | 'opencodex'
+  | 'openmuse'
   | 'autohand'
   | 'opencode'
   | 'opencode2' // OpenCode 2 beta

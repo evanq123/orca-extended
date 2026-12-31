@@ -1,4 +1,4 @@
-// Use agent.launch for surface/model/effort; older hosts fall back to the create startup terminal.
+// Older hosts can fall back to the startup terminal only when it honors the requested launch.
 
 import {
   folderSetupUnsupportedWarning,
@@ -9,14 +9,11 @@ import {
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import type {
-  RuntimeWorktreeCreateResult,
-  RuntimeWorktreeRecord
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import {
   callAgentLaunch,
   formatAgentLaunch,
-  hasLaunchModelFlags,
   getAgentLaunchCapabilities,
   type CliAgentLaunch,
   SURFACE_UNSUPPORTED_MESSAGE
@@ -35,23 +32,22 @@ import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { withCliAgentLaunchRecovery } from '../agents/agent-launch-recovery'
 
 type WorktreeAgentLaunchResult = Pick<
-  RuntimeWorktreeCreateResult,
+  ShownWorktree,
   'lineage' | 'workspaceLineage' | 'crossStoreLineage'
 > & {
   /** Absent only when the host could not show the worktree it just created. */
-  worktree?: RuntimeWorktreeRecord
+  worktree?: ShownWorktree
   launch: AgentLaunchResult
 }
 
 export async function createWorktreeWithAgent(args: {
   client: RuntimeClient
-  flags: Map<string, string | boolean>
   create: Record<string, unknown>
   launch: CliAgentLaunch
   json: boolean
   rawArgs?: readonly string[]
 }): Promise<void> {
-  const { client, flags, create, launch, json, rawArgs } = args
+  const { client, create, launch, json, rawArgs } = args
   const capabilities = await getAgentLaunchCapabilities(client)
   // Report unsupported selection before launch recovery would mark the outcome unknown.
   if (create.selectedGitMemberIds !== undefined) {
@@ -70,10 +66,10 @@ export async function createWorktreeWithAgent(args: {
         'This host cannot replay the earlier launch. Return to the original execution host; do not retry without --retry-launch.'
       )
     }
-    if (hasLaunchModelFlags(flags)) {
+    if (launch.sessionOptions) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Orca host cannot start an agent on a chosen model or effort. Update Orca on the execution host, or omit --model and --effort.'
+        'This Orca host cannot apply the requested launch options. Update Orca on the execution host, or omit --model, --effort, --fast and --thinking.'
       )
     }
     if (launch.surface) {
@@ -87,7 +83,7 @@ export async function createWorktreeWithAgent(args: {
     }
     const response = await withSetupDecisionRecovery(
       withCliAgentLaunchRecovery(
-        client.call<RuntimeWorktreeCreateResult>(
+        client.call<RpcResultByMethod['worktree.create']>(
           'worktree.create',
           params,
           withMemberSelectionCheck(create, params)
@@ -154,9 +150,9 @@ export async function createWorktreeWithAgent(args: {
 async function showLaunchedWorktree(
   client: RuntimeClient,
   worktreeId: string
-): Promise<RuntimeWorktreeRecord | undefined> {
+): Promise<ShownWorktree | undefined> {
   try {
-    const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const shown = await client.call('worktree.show', {
       worktree: `id:${worktreeId}`
     })
     return shown.result.worktree

@@ -1,4 +1,4 @@
-import type { BrowserCertificateFailure } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCertificateFailure } from '#shared/browser/workspaces/browser-workspace-types'
 import { SUPPORTED_CERTIFICATE_ERROR_CODE } from './browser-certificate-identity'
 
 export const CERTIFICATE_CHALLENGE_TTL_MS = 5 * 60_000
@@ -28,6 +28,8 @@ export type BrowserCertificateTrustControllerDependencies = {
 export type PendingCertificateChallenge = {
   challengeId: string
   guestWebContentsId: number
+  session: Electron.Session
+  canPersist: boolean
   browserPageId: string | null
   navigationSequence: number
   navigationUrl: string
@@ -66,6 +68,8 @@ export function toBrowserCertificateFailure(
 ): BrowserCertificateFailure {
   return {
     challengeId: challenge.challengeId,
+    leafCertificateSha256: challenge.leafCertificateSha256,
+    canPersist: challenge.canPersist,
     browserPageId: challenge.browserPageId ?? '',
     errorCode: challenge.errorCode,
     error: challenge.error,

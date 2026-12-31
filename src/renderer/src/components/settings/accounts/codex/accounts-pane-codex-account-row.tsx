@@ -1,5 +1,5 @@
 import { EditCodexApiKey } from './CodexApiKeyForm'
-import { formatApiSpend } from '../../../../../../shared/agent-usage/display/api-spend-format'
+import { formatApiSpend } from '#shared/agent-usage/display/api-spend-format'
 import {
   formatApiSpendText,
   openAiBillingDetails
@@ -84,6 +84,7 @@ export function renderCodexAccountRow(
   })
   const { reading } = login
   const signedOut = !api && login.signedOut
+  const signedOutLabel = signedOut ? t('accounts.codex.usageSignInLabel', 'Signed out') : undefined
   const needsSignIn = !api && login.needsSignIn
   const canSelect = api || login.canSelect
   const plan = api
@@ -154,7 +155,10 @@ export function renderCodexAccountRow(
             onCancel={clearRenameTarget}
             onSave={(displayName) => {
               clearRenameTarget()
-              void renameAccount(renameTargetFor('codex', account, accountRuntimeView), displayName)
+              return renameAccount(
+                renameTargetFor('codex', account, accountRuntimeView),
+                displayName
+              )
             }}
           />
         ) : (
@@ -170,13 +174,12 @@ export function renderCodexAccountRow(
           {accountRuntimeView.runtime === 'wsl' ? (
             <AccountCardTag tone="runtime">{copy.runtimeLabel}</AccountCardTag>
           ) : null}
-          {signedOut ? (
-            <AccountCardTag tone="attention">
-              {t('accounts.codex.usageSignInLabel', 'Signed out')}
-            </AccountCardTag>
+          {signedOutLabel ? (
+            <AccountCardTag tone="attention">{signedOutLabel}</AccountCardTag>
           ) : null}
         </>
       }
+      stateLabel={signedOutLabel}
       active={isActive}
       paused={isPaused}
       editing={isEditing}
@@ -240,10 +243,6 @@ export function renderCodexAccountRow(
             }}
             menu={{
               accountLabel: copy.menuLabel,
-              reapply:
-                isActive && selectAccount
-                  ? { disabled: isBusy || isEditing, onSelect: selectAccount }
-                  : undefined,
               rename: {
                 disabled: isRemoving,
                 pending: isRenaming,

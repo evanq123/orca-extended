@@ -1,42 +1,100 @@
-import { randomUUID } from 'node:crypto'
+import { BrowserCertificateChallenges } from './browser-certificate-challenges'
 import type {
-  BrowserCertificateFailure,
+  BrowserCertificateScope,
+  BrowserCertificateException,
   BrowserCertificateProceedResult
-} from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   isEligibleLocalCertificateHost,
   toSecureCertificateEndpoint
-} from '../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
+import type { PendingCertificateChallenge } from './browser-certificate-challenge'
 import {
-  certificateChallengeIdentityMatches,
-  CERTIFICATE_CHALLENGE_TTL_MS,
-  MAX_PENDING_CERTIFICATE_CHALLENGES,
-  toBrowserCertificateFailure,
-  type BrowserCertificateTrustControllerDependencies,
-  type PendingCertificateChallenge
-} from './browser-certificate-challenge'
-import {
-  getLeafCertificateSha256,
-  getSupportedCertificateErrorCode,
+  inspectCertificate,
   SUPPORTED_CERTIFICATE_ERROR,
   SUPPORTED_CERTIFICATE_ERROR_CODE
 } from './browser-certificate-identity'
-import { normalizeCertificateError } from '../../../shared/browser/certificate-trust/browser-certificate-errors'
+import { normalizeCertificateError } from '#shared/browser/certificate-trust/browser-certificate-errors'
 import { BrowserSessionCertificateDecisions } from './browser-session-certificate-decisions'
+import { guardCertificateEndpoint } from './browser-certificate-request-guard'
 import {
+  holdBrowserSessionRequestGate,
   installBrowserSessionRequestGate,
   removeBrowserSessionRequestGate
 } from '../sessions/requests/browser-session-request-gate'
 
-export class BrowserCertificateTrustController {
-  private readonly pendingByGuestId = new Map<number, PendingCertificateChallenge>()
-  private readonly navigationSequenceByGuestId = new Map<number, number>()
-  private readonly expiryTimerByGuestId = new Map<number, ReturnType<typeof setTimeout>>()
+export class BrowserCertificateTrustController extends BrowserCertificateChallenges {
   private readonly decisions = new BrowserSessionCertificateDecisions()
   // Sessions whose certificate exceptions Orca answers; others keep Chromium's default denial.
   private readonly sessions = new Set<Electron.Session>()
 
-  constructor(private readonly dependencies: BrowserCertificateTrustControllerDependencies) {}
+  private readonly once = new Map<number, PendingCertificateChallenge>()
+
+  configure(directory: string): Promise<void> {
+    return this.decisions.configure(directory)
+  }
+
+  list(): BrowserCertificateException[] {
+    return this.decisions.list()
+  }
+
+  async revoke(id: string): Promise<boolean> {
+    const affected = await this.decisions.revoke(id, this.sessions)
+    if (!affected) {
+      return false
+    }
+    await Promise.all(affected.map((session) => session.closeAllConnections()))
+    return true
+  }
+
+  private loadOnce(guest: Electron.WebContents, challenge: PendingCertificateChallenge): void {
+    const id = guest.id
+    const session = guest.session
+    let mainRequestId: number | undefined
+    const release = guardCertificateEndpoint(
+      holdBrowserSessionRequestGate,
+      session,
+      challenge.secureEndpoint,
+      (request) => {
+        if (this.once.get(id) !== challenge || request.webContentsId !== id) {
+          return false
+        }
+        if (request.resourceType !== 'mainFrame') {
+          return mainRequestId !== undefined
+        }
+        if (mainRequestId !== undefined) {
+          return mainRequestId === request.id
+        }
+        if (request.url.split('#')[0] !== challenge.navigationUrl.split('#')[0]) {
+          return false
+        }
+        mainRequestId = request.id
+        return true
+      }
+    )
+    this.once.set(id, challenge)
+    let finished = false
+    const finish = (): void => {
+      if (finished) {
+        return
+      }
+      finished = true
+      clearTimeout(timer)
+      if (this.once.get(id) === challenge) {
+        this.once.delete(id)
+      }
+      void session.closeAllConnections().then(release, () => {
+        console.error('[browser] Could not clear one-time connection. Endpoint remains blocked.')
+      })
+    }
+    const timer = setTimeout(finish, 60000)
+    timer.unref?.()
+    try {
+      void guest.loadURL(challenge.navigationUrl).then(finish, finish)
+    } catch {
+      finish()
+    }
+  }
 
   installSessionRequestGuard(session: Electron.Session): void {
     this.sessions.add(session)
@@ -68,15 +126,28 @@ export class BrowserCertificateTrustController {
       const context = this.dependencies.resolveManagedGuestContext(args.webContents.id)
       const parsed = new URL(args.url)
       const endpoint = toSecureCertificateEndpoint(args.url)
-      const digest = getLeafCertificateSha256(args.certificate)
+      const leaf = inspectCertificate(args.certificate, parsed.hostname, this.now())
       const error = normalizeCertificateError(args.error)
-      if (!context || !endpoint || !digest) {
+      if (
+        !context ||
+        !endpoint ||
+        !leaf ||
+        error !== SUPPORTED_CERTIFICATE_ERROR ||
+        parsed.username ||
+        parsed.password
+      ) {
         answer(false)
         return
       }
+      const digest = leaf.digest
       const identity = { secureEndpoint: endpoint, leafCertificateSha256: digest, error }
       const session = args.webContents.session
-      if (this.sessions.has(session) && this.decisions.trusts(session, identity)) {
+      const once = this.once.get(args.webContents.id)
+      const singleLoad =
+        once?.session === session &&
+        once.secureEndpoint === endpoint &&
+        once.leafCertificateSha256 === digest
+      if (this.sessions.has(session) && (singleLoad || this.decisions.trusts(session, identity))) {
         args.event.preventDefault()
         answer(true)
         return
@@ -84,12 +155,13 @@ export class BrowserCertificateTrustController {
       if (
         args.isMainFrame &&
         parsed.protocol === 'https:' &&
-        error === SUPPORTED_CERTIFICATE_ERROR &&
-        isEligibleLocalCertificateHost(parsed.hostname) &&
-        this.sessions.has(session) &&
-        this.decisions.canOffer(session, identity)
+        (context.owner === 'desktop-webview' || isEligibleLocalCertificateHost(parsed.hostname)) &&
+        this.sessions.has(session)
       ) {
         this.recordPendingChallenge({
+          session,
+          validUntil: leaf.validUntil,
+          canPersist: this.decisions.canPersist(session),
           webContentsId: args.webContents.id,
           browserPageId: context.browserPageId,
           navigationUrl: args.url,
@@ -108,54 +180,11 @@ export class BrowserCertificateTrustController {
     }
   }
 
-  onGuestRegistered(webContentsId: number, browserPageId: string): void {
-    const pending = this.pendingByGuestId.get(webContentsId)
-    if (!pending) {
-      return
-    }
-    pending.browserPageId = browserPageId
-    this.emitFailure(pending)
-  }
-
-  onGuestRetired(webContentsId: number): void {
-    try {
-      this.clearPending(webContentsId, true)
-    } finally {
-      this.navigationSequenceByGuestId.delete(webContentsId)
-    }
-  }
-
-  onMainFrameNavigationStarted(webContentsId: number): void {
-    this.navigationSequenceByGuestId.set(
-      webContentsId,
-      (this.navigationSequenceByGuestId.get(webContentsId) ?? 0) + 1
-    )
-    this.clearPending(webContentsId, true)
-  }
-
-  hasFailureForGuest(webContentsId: number): boolean {
-    const pending = this.pendingByGuestId.get(webContentsId)
-    if (!pending) {
-      return false
-    }
-    if (pending.expiresAt <= this.now()) {
-      this.clearPending(webContentsId, true)
-      return false
-    }
-    return true
-  }
-
-  getFailure(browserPageId: string): BrowserCertificateFailure | null {
-    this.pruneExpired()
-    for (const pending of this.pendingByGuestId.values()) {
-      if (pending.browserPageId === browserPageId) {
-        return toBrowserCertificateFailure(pending)
-      }
-    }
-    return null
-  }
-
-  proceed(browserPageId: string, challengeId: string): BrowserCertificateProceedResult {
+  async proceed(
+    browserPageId: string,
+    challengeId: string,
+    scope?: BrowserCertificateScope
+  ): Promise<BrowserCertificateProceedResult> {
     const webContentsId = this.dependencies.resolveWebContentsIdForPage(browserPageId)
     if (webContentsId === null) {
       return { ok: false, reason: 'missing' }
@@ -182,126 +211,49 @@ export class BrowserCertificateTrustController {
     if (!context || context.browserPageId !== browserPageId || !guest || guest.isDestroyed()) {
       return { ok: false, reason: 'missing' }
     }
-    const granted =
-      this.sessions.has(guest.session) &&
-      this.decisions.accept(guest.session, {
+    // Existing RPC clients can only grant their original loopback session exception.
+    if (
+      !this.sessions.has(guest.session) ||
+      guest.session !== pending.session ||
+      ((!scope || context.owner !== 'desktop-webview') &&
+        !isEligibleLocalCertificateHost(new URL(pending.origin).hostname))
+    ) {
+      return { ok: false, reason: 'ineligible' }
+    }
+    if (scope === 'once') {
+      if (this.once.has(webContentsId)) {
+        return { ok: false, reason: 'changed' }
+      }
+      this.clearPending(webContentsId, true)
+      this.loadOnce(guest, pending)
+      return { ok: true }
+    }
+    const granted = await this.decisions.accept(
+      guest.session,
+      {
         secureEndpoint: pending.secureEndpoint,
         leafCertificateSha256: pending.leafCertificateSha256,
         error: pending.error
-      })
+      },
+      scope === 'persistent',
+      context.sessionProfileId ?? 'default'
+    )
     if (!granted) {
       return { ok: false, reason: 'ineligible' }
+    }
+    // A durable write may outlive the original page. Never navigate a replacement tab.
+    if (
+      this.pendingByGuestId.get(webContentsId) !== pending ||
+      guest.isDestroyed() ||
+      this.dependencies.resolveWebContentsIdForPage(browserPageId) !== webContentsId ||
+      pending.expiresAt <= this.now() ||
+      !this.sessions.has(pending.session)
+    ) {
+      return { ok: false, reason: 'changed' }
     }
     const navigationUrl = pending.navigationUrl
     this.clearPending(webContentsId, true)
     void guest.loadURL(navigationUrl).catch(() => {})
     return { ok: true }
-  }
-
-  private recordPendingChallenge(args: {
-    webContentsId: number
-    browserPageId: string | null
-    navigationUrl: string
-    origin: string
-    displayHost: string
-    secureEndpoint: string
-    leafCertificateSha256: string
-    error: string
-  }): void {
-    const navigationSequence = this.navigationSequenceByGuestId.get(args.webContentsId) ?? 0
-    const existing = this.pendingByGuestId.get(args.webContentsId)
-    if (
-      existing &&
-      certificateChallengeIdentityMatches(existing, {
-        navigationSequence,
-        secureEndpoint: args.secureEndpoint,
-        leafCertificateSha256: args.leafCertificateSha256,
-        error: args.error
-      })
-    ) {
-      return
-    }
-    this.clearPending(args.webContentsId, true)
-    const observedAt = this.now()
-    const pending: PendingCertificateChallenge = {
-      challengeId: this.dependencies.createChallengeId?.() ?? randomUUID(),
-      guestWebContentsId: args.webContentsId,
-      browserPageId: args.browserPageId,
-      navigationSequence,
-      navigationUrl: args.navigationUrl,
-      origin: args.origin,
-      displayHost: args.displayHost,
-      secureEndpoint: args.secureEndpoint,
-      leafCertificateSha256: args.leafCertificateSha256,
-      errorCode: getSupportedCertificateErrorCode(args.error),
-      error: args.error,
-      observedAt,
-      expiresAt: observedAt + CERTIFICATE_CHALLENGE_TTL_MS
-    }
-    this.pendingByGuestId.set(args.webContentsId, pending)
-    this.scheduleExpiry(pending)
-    this.enforcePendingBound()
-    this.emitFailure(pending)
-  }
-
-  private emitFailure(pending: PendingCertificateChallenge): void {
-    if (pending.browserPageId) {
-      this.dependencies.onFailureChanged(
-        pending.guestWebContentsId,
-        toBrowserCertificateFailure(pending),
-        pending.navigationUrl
-      )
-    }
-  }
-
-  private clearPending(webContentsId: number, notify: boolean): void {
-    const pending = this.pendingByGuestId.get(webContentsId)
-    this.pendingByGuestId.delete(webContentsId)
-    const timer = this.expiryTimerByGuestId.get(webContentsId)
-    if (timer) {
-      clearTimeout(timer)
-      this.expiryTimerByGuestId.delete(webContentsId)
-    }
-    if (notify && pending?.browserPageId) {
-      this.dependencies.onFailureChanged(webContentsId, null)
-    }
-  }
-
-  private scheduleExpiry(pending: PendingCertificateChallenge): void {
-    const timer = setTimeout(
-      () => {
-        if (
-          this.pendingByGuestId.get(pending.guestWebContentsId)?.challengeId === pending.challengeId
-        ) {
-          this.clearPending(pending.guestWebContentsId, true)
-        }
-      },
-      Math.max(0, pending.expiresAt - this.now())
-    )
-    timer.unref?.()
-    this.expiryTimerByGuestId.set(pending.guestWebContentsId, timer)
-  }
-
-  private pruneExpired(): void {
-    const now = this.now()
-    for (const pending of this.pendingByGuestId.values()) {
-      if (pending.expiresAt <= now) {
-        this.clearPending(pending.guestWebContentsId, true)
-      }
-    }
-  }
-
-  private enforcePendingBound(): void {
-    while (this.pendingByGuestId.size > MAX_PENDING_CERTIFICATE_CHALLENGES) {
-      const oldest = this.pendingByGuestId.keys().next().value as number | undefined
-      if (oldest === undefined) {
-        return
-      }
-      this.clearPending(oldest, true)
-    }
-  }
-
-  private now(): number {
-    return this.dependencies.now?.() ?? Date.now()
   }
 }

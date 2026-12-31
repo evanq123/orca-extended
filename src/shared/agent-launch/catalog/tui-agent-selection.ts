@@ -28,10 +28,13 @@ export const TUI_AGENT_AUTO_PICK_ORDER: readonly TuiAgent[] = [
   'codex',
   'antigravity',
   'opencodex',
+  'openmuse',
   'grok',
   'copilot',
   'opencode2',
   'opencode',
+  'pi',
+  'omp',
   'mimo-code',
   'minimax-code',
   'ante',
@@ -42,8 +45,6 @@ export const TUI_AGENT_AUTO_PICK_ORDER: readonly TuiAgent[] = [
   'qoder',
   'qoder-cn',
   'zcode',
-  'pi',
-  'omp',
   'prime-agent',
   'gemini',
   'aider',
@@ -93,6 +94,10 @@ export function pickTuiAgent(
     !disabledSet.has(preferred)
   ) {
     return preferred
+  }
+  // An unavailable isolated launcher must never select a different account.
+  if (preferred === 'openmuse') {
+    return null
   }
   for (const agent of TUI_AGENT_AUTO_PICK_ORDER) {
     if (detectedSet.has(agent) && !disabledSet.has(agent)) {

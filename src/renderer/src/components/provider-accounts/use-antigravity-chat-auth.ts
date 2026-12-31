@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import {
   refreshAntigravityChatAuthDetection,
@@ -7,6 +8,7 @@ import {
 import { callAntigravityChatAuthConfig } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import {
+  ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY
 } from '../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
@@ -16,6 +18,17 @@ import {
   resolveAntigravityChatAuthConfig,
   type AntigravityChatAuthConfig
 } from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+
+export function useAntigravitySavedAccounts(owner: RuntimeClientTarget | null) {
+  const desktop = owner?.kind === 'local' && !isWebClientLocation()
+  const support = useStructuredAgentSessionHostCapabilityState(
+    desktop ? null : owner,
+    ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
+    false,
+    true
+  )
+  return desktop ? 'supported' : support
+}
 
 export type AntigravityChatAuthMethod = AntigravityChatAuthConfig['method']
 

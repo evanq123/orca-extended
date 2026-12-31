@@ -1,6 +1,6 @@
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { allowedAgentCommandPlan } from '../../../shared/agent-launch/startup/allowed-agent-command-plan'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { allowedAgentCommandPlan } from '#shared/agent-launch/startup/allowed-agent-command-plan'
 import type { StructuredAgentCommandSettings } from './structured-agent-command-resolution'
 
 export type CommandSettings = StructuredAgentCommandSettings & { literalExecutable?: string }

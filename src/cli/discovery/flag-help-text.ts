@@ -36,6 +36,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   focus: '--focus                Reveal the created terminal session in Orca',
   headless:
     '--headless             On a server or SSH host, open the tab in its own headless browser',
+  'on-this-device':
+    "--on-this-device       Open the tab in the Orca desktop here, on this computer's network",
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
@@ -63,7 +65,9 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--member <id-or-name>  Git repository member to include in a Multi-Repo Project workspace; repeat for several',
   mode: '--mode <mode>          Mode such as edit, diff, or both',
   model: '--model <id>          Provider model id for a new agent launch',
-  effort: '--effort <level>      Reasoning effort for the selected model',
+  effort: '--effort <level>      Reasoning effort for the selected or configured model',
+  fast: '--fast                 Request Fast mode on a supported model',
+  thinking: '--thinking             Enable Thinking for a Cursor Claude base model',
   'mouse-button': '--mouse-button <btn>   Mouse button: left, right, or middle',
   modifiers: '--modifiers <chord>  Modifier keys held only for this click',
   name: '--name <name>          Name for the new worktree or automation',

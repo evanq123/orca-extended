@@ -5,7 +5,7 @@ import {
   type AcpModelCatalogSessionConnection
 } from '../acp/discovery/acp-listing-session-models'
 import type { AcpSessionStartOptions } from '../acp/protocol/acp-session-setup'
-import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './acp/antigravity-acp-launch-spec'
 
 const INITIALIZED: InitializeResponse = {
   protocolVersion: 1,
@@ -40,24 +40,17 @@ function listingConnection() {
 
 it('authenticates personal Google discovery only when a stored login is confirmed', async () => {
   const signedIn = listingConnection()
-  await readSessionModels(
-    ANTIGRAVITY_LAUNCH_SPEC,
-    { kind: 'session', listingNamesConfiguredModel: false },
-    signedIn.connection,
-    '/repo',
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
+  await readSessionModels({
+    spec: ANTIGRAVITY_LAUNCH_SPEC,
+    listing: { kind: 'session', listingNamesConfiguredModel: false },
+    connection: signedIn.connection,
+    workspace: '/repo',
+    authContext: {
       env: { HOME: '/home/me' },
       antigravityChatAuth: { method: 'oauth-personal' },
       oauthPresent: true
     }
-  )
+  })
   expect(signedIn.start).toHaveBeenCalledWith(
     expect.objectContaining({
       authMethodId: 'oauth-personal',
@@ -68,23 +61,16 @@ it('authenticates personal Google discovery only when a stored login is confirme
 
 it('never authenticates personal Google discovery when no stored login is confirmed', async () => {
   const signedOut = listingConnection()
-  await readSessionModels(
-    ANTIGRAVITY_LAUNCH_SPEC,
-    { kind: 'session', listingNamesConfiguredModel: false },
-    signedOut.connection,
-    '/repo',
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
+  await readSessionModels({
+    spec: ANTIGRAVITY_LAUNCH_SPEC,
+    listing: { kind: 'session', listingNamesConfiguredModel: false },
+    connection: signedOut.connection,
+    workspace: '/repo',
+    authContext: {
       env: { HOME: '/home/me' },
       antigravityChatAuth: { method: 'oauth-personal' },
       oauthPresent: false
     }
-  )
+  })
   expect(signedOut.start.mock.calls[0]?.[0]?.authMethodId).toBeUndefined()
 })

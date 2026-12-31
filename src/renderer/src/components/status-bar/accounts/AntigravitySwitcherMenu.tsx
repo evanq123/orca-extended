@@ -1,6 +1,5 @@
-import { AntigravityHostMenu } from './AntigravityHostMenu'
-import type { BudgetView } from '../../../../../shared/agent-usage/gemini-budget'
 import React, { useCallback, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -18,7 +17,7 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'
-import { useOnLaterChange } from '../../settings/accounts/providers/use-on-later-change'
+import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
@@ -34,6 +33,7 @@ import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { AccountSwitchSection } from './AccountSwitchList'
+import { useAntigravitySavedAccounts } from '@/components/provider-accounts/use-antigravity-chat-auth'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountUsageGauge } from './AccountUsageGauge'
@@ -45,7 +45,6 @@ import { appStoreActions } from '@/store/actions'
 const noop = (): void => {}
 
 type AntigravitySwitcherProps = {
-  budget?: BudgetView
   antigravity: ProviderRateLimits
   ownerUsage: OwnerUsageRateLimits
   asSubmenu?: boolean
@@ -112,7 +111,8 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
 export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.JSX.Element {
   const t = useTranslate()
   const owner = props.ownerUsage.owner
-  if (!owner) {
+  const support = useAntigravitySavedAccounts(owner?.target ?? null)
+  if (!owner || support !== 'supported') {
     return (
       <ProviderDetailsMenu
         provider={props.antigravity}
@@ -126,14 +126,6 @@ export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.
     )
   }
   const runtimeTarget = resolveAntigravityTarget(owner, props.ownerUsage)
-  if (
-    owner.target.kind === 'local' &&
-    runtimeTarget.runtime === 'host' &&
-    !isWebClientLocation() &&
-    !props.antigravity.usageMetadata?.unverifiableOwner
-  ) {
-    return <AntigravityHostMenu {...props} />
-  }
   const targetKey = `${runtimeTarget.runtime}:${runtimeTarget.wslDistro ?? ''}`
   return (
     <AntigravitySwitcherForOwner
@@ -161,6 +153,7 @@ function AntigravitySwitcherForOwner({
   const [isSwitching, setIsSwitching] = useState(false)
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const openSettingsPage = appStoreActions.openSettingsPage
+  const fetchInactiveAntigravityAccountUsage = appStoreActions.fetchInactiveAntigravityAccountUsage
 
   const targetRuntime = runtimeTarget.runtime
   const darwinUsageMenu = isLocalDarwinDesktopHost(owner, runtimeTarget)
@@ -189,6 +182,21 @@ function AntigravitySwitcherForOwner({
     open ? streamActiveId : null,
     () => void refresh({ fresh: true, quiet: true }),
     darwinUsageMenu && !open
+  )
+
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean): void => {
+      setOpen(nextOpen)
+      if (
+        nextOpen &&
+        owner.target.kind === 'local' &&
+        targetRuntime === 'host' &&
+        !darwinUsageMenu
+      ) {
+        void fetchInactiveAntigravityAccountUsage()
+      }
+    },
+    [darwinUsageMenu, fetchInactiveAntigravityAccountUsage, owner.target.kind, targetRuntime]
   )
 
   const openAccountSettings = useCallback((): void => {
@@ -347,6 +355,8 @@ function AntigravitySwitcherForOwner({
       />
     ) : null
 
+  const showPanelFooter = changed || resetCreditsFooter !== null
+
   return (
     <ProviderDetailsMenu
       provider={antigravity}
@@ -359,8 +369,8 @@ function AntigravitySwitcherForOwner({
       variant="account"
       accountLabel={accountLabel}
       panelFooter={
-        changed || resetCreditsFooter ? (
-          <div className="space-y-2">
+        <Collapse open={showPanelFooter} className="-mt-3 flow-root">
+          <div className="space-y-2 pt-3">
             {resetCreditsFooter}
             {changed ? (
               <p className="text-[11px] text-muted-foreground">
@@ -371,12 +381,12 @@ function AntigravitySwitcherForOwner({
               </p>
             ) : null}
           </div>
-        ) : undefined
+        </Collapse>
       }
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={handleOpenChange}
     >
-      {rows.length > 0 ? (
+      <Collapse open={rows.length > 0}>
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={rows}
@@ -408,14 +418,13 @@ function AntigravitySwitcherForOwner({
             </AccountSwitchRowItem>
           ))}
         </AccountSwitchSection>
-      ) : (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={openAccountSettings}>
-            {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-          </DropdownMenuItem>
-        </>
-      )}
+      </Collapse>
+      <Collapse open={rows.length === 0}>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={openAccountSettings}>
+          {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+        </DropdownMenuItem>
+      </Collapse>
     </ProviderDetailsMenu>
   )
 }

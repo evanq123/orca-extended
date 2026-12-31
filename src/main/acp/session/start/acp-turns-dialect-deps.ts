@@ -1,4 +1,4 @@
-import { observeApiChat } from '../../../gemini-budget/local-activity'
+import { observeApiChat } from '../../turns/gemini-local-activity'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import { acpProcessEnvironment } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'

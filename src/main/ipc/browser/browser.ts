@@ -241,20 +241,38 @@ export function registerBrowserHandlers(
 
   registerBrowserPromptHandlers(registrar)
 
+  registrar.handle('browser:listCertificateExceptions', (event) =>
+    isTrustedBrowserRenderer(event.sender) ? browserCertificateTrustController.list() : []
+  )
+  registrar.handle(
+    'browser:revokeCertificateException',
+    (event, id: unknown) =>
+      isTrustedBrowserRenderer(event.sender) &&
+      typeof id === 'string' &&
+      browserCertificateTrustController.revoke(id)
+  )
   registrar.handle(
     'browser:proceedCertificate',
-    (
+    async (
       event,
-      args: { browserPageId?: unknown; challengeId?: unknown }
-    ): BrowserCertificateProceedResult => {
+      args: { browserPageId?: unknown; challengeId?: unknown; scope?: unknown }
+    ): Promise<BrowserCertificateProceedResult> => {
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         typeof args?.browserPageId !== 'string' ||
-        typeof args.challengeId !== 'string'
+        typeof args.challengeId !== 'string' ||
+        (args.scope !== undefined &&
+          args.scope !== 'once' &&
+          args.scope !== 'session' &&
+          args.scope !== 'persistent')
       ) {
         return { ok: false, reason: 'missing' }
       }
-      return browserCertificateTrustController.proceed(args.browserPageId, args.challengeId)
+      return browserCertificateTrustController.proceed(
+        args.browserPageId,
+        args.challengeId,
+        args.scope
+      )
     }
   )
 

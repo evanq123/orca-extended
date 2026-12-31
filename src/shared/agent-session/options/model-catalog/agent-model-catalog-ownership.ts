@@ -29,7 +29,9 @@ export function expiresAgentModelListing(agent: string): boolean {
     agent === 'opencode2' ||
     agent === 'claude' ||
     agent === 'codex' ||
+    agent === 'zcode' ||
     agent === 'opencodex' ||
+    agent === 'openmuse' ||
     agent === 'openclaude' ||
     agent === 'pi'
   )
@@ -48,6 +50,7 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'kilo' ||
     agent === 'dsh' ||
     agent === 'opencodex' ||
+    agent === 'openmuse' ||
     agent === 'openclaude' ||
     agent === 'qwen-code' ||
     agent === 'devin' ||
@@ -62,6 +65,11 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
  *  model lacks rather than running at the agent's default. */
 export function confirmsListedEffortAtSend(agent: string): boolean {
   return agent === 'kiro' || agent === 'dsh'
+}
+
+/** Custom providers name their own levels. Only the selected model's live menu can validate one. */
+export function requiresLiveEffortOption(agent: string): boolean {
+  return agent === 'minimax-code'
 }
 
 export function usesInstalledAgentModelCatalog(agent: string, coherentCatalog?: boolean): boolean {

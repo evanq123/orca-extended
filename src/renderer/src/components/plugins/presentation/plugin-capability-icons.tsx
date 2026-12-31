@@ -38,6 +38,8 @@ const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'appearance:write': Palette,
   'automation:read': Workflow,
   'automation:write': Workflow,
+  'usage:publish': Activity,
+  'usage:read': Activity,
   'history:read': History
 }
 
@@ -60,6 +62,8 @@ const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' 
   'terminal:read': 'terminals',
   'automation:read': 'automations',
   'automation:write': 'automations',
+  'usage:publish': 'data',
+  'usage:read': 'data',
   'history:read': 'history',
   'appearance:write': 'appearance',
   'notifications:show': 'notifications',

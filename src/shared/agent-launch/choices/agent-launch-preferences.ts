@@ -4,6 +4,7 @@ import type { SessionOptionValue } from '../../native-chat/input/native-chat-ses
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import {
   readLaunchPermissionChoice,
+  agentPermissionChoices,
   agentPermissionHasTerminalChoice
 } from '../permissions/tui-agent-permission-choice'
 import { isTuiAgent } from '../catalog/tui-agent-config'
@@ -13,12 +14,15 @@ import {
 } from '../../agent-session/options/launch/agent-session-option-launch'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
+import { terminalWrapperFor, verifiedTerminalWrapper } from './terminal-wrapper-launch'
 import { isChatOnlyEffort } from './chat-only-effort'
 
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
 export function toAgentLaunchPreferences(
   sessionOptions: Readonly<Record<string, unknown>> | null | undefined,
-  agent: AgentType
+  agent: AgentType,
+  /** Efforts this host's own listing admitted, which the command builder needs to keep the flag. */
+  listedEfforts?: readonly string[]
 ): AgentLaunchPreferences | undefined {
   if (!sessionOptions) {
     return undefined
@@ -31,9 +35,12 @@ export function toAgentLaunchPreferences(
       ? sessionOptions.effort.trim()
       : undefined
   const mode = readLaunchPermissionChoice(sessionOptions)
+  const wrapper = terminalWrapperFor(sessionOptions)
   const preferences: AgentLaunchPreferences = {
+    ...(wrapper ? { [verifiedTerminalWrapper]: wrapper } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(effort && listedEfforts ? { listedEfforts } : {}),
     ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {})
   }
   return Object.keys(preferences).length > 0 ? preferences : undefined
@@ -80,7 +87,7 @@ function allowedTerminalOptionKeys(agent: AgentType): ReadonlySet<string> {
   return keys
 }
 
-/** Saved options for a terminal launch, omitting unsupported keys, blank values, chat-only effort, and unsupported permissions. */
+/** Saved options for a terminal launch, omitting unsupported keys, blank values, chat-only effort, and permissions without a terminal flag except Ask. */
 export function toTerminalSessionOptionValues(
   values: Readonly<Record<string, unknown>> | undefined,
   agent: AgentType
@@ -118,7 +125,15 @@ export function toTerminalSessionOptionValues(
       filtered[key] = value
     }
   }
-  if (permission && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, permission)) {
+  // Ask without a flag still has to replace the Settings permission, or the launch gains access.
+  if (
+    permission &&
+    isTuiAgent(agent) &&
+    (agentPermissionHasTerminalChoice(agent, permission) ||
+      (permission === 'ask' &&
+        agentPermissionHasTerminalChoice(agent, 'own') &&
+        agentPermissionChoices(agent).includes('ask')))
+  ) {
     filtered.permissionMode = permission
   }
   return Object.keys(filtered).length > 0 ? filtered : undefined

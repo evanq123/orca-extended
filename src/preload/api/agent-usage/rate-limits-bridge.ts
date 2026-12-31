@@ -3,24 +3,21 @@ import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type {
   AntigravityTargetUsageRead,
-  ClaudeRateLimitResetResult,
   CodexRateLimitResetResult,
   HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
   TargetUsageReadProvider,
-  RuntimeTargetUsageRead,
-  UseClaudeResetGrantRequest
+  RuntimeTargetUsageRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { PreloadApi } from '../../api-types'
 
 export const rateLimitsApi = {
-  getGeminiBudget: () => ipcRenderer.invoke('rateLimits:geminiBudget'),
-  manageGeminiBudget: (action, config) =>
-    ipcRenderer.invoke('rateLimits:manageGeminiBudget', action, config),
-  onGeminiBudgetChanged: (listener) => subscribeToIpc('rateLimits:geminiChanged', () => listener()),
+  getProviderBudgets: () => ipcRenderer.invoke('rateLimits:providerBudgets'),
+  onProviderBudgetsChanged: (listener) =>
+    subscribeToIpc('rateLimits:budgetsChanged', () => listener()),
   get: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:get'),
   getReadings: (hostId?: string): Promise<UsageReadingsSnapshot> =>
     ipcRenderer.invoke('rateLimits:getReadings', hostId),
@@ -31,8 +28,6 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:refreshCodexForTarget', target),
   consumeCodexResetCredit: (): Promise<CodexRateLimitResetResult> =>
     ipcRenderer.invoke('rateLimits:consumeCodexResetCredit'),
-  useClaudeResetGrant: (request: UseClaudeResetGrantRequest): Promise<ClaudeRateLimitResetResult> =>
-    ipcRenderer.invoke('rateLimits:useClaudeResetGrant', request),
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshClaudeForTarget', target),
   fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean): Promise<void> =>

@@ -1,5 +1,6 @@
+import { verifyTerminalWrapper } from '../../../agent-launch/terminal-wrapper-preflight'
 import { prepareWorktreeModelStartupInputs } from './runtime-worktree-model-startup'
-import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/orca-home/antigravity-cli-settings'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
@@ -51,11 +52,34 @@ type StartupEnvironment = {
   agentArgs?: string | null
   /** An automation's saved extras, merged over the launch's arguments. */
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
+  launchPreferences?: AgentLaunchPreferences
   extraAgentArgs?: string
   /** Orca, not a user, types into this agent once it starts. */
   suppressStartupUpdatePrompt?: boolean
   /** Caller-supplied telemetry attribution, validated leniently at the host boundary. */
   launchSource?: string
+}
+
+function worktreeTerminalWrapper(
+  agent: TuiAgent,
+  environment: StartupEnvironment,
+  launch: AgentLaunchRuntime | Error,
+  options: StartupEnvironment['sessionOptions']
+) {
+  const { repo, settings } = environment
+  return verifyTerminalWrapper(
+    agent,
+    options,
+    () =>
+      !repoIsRemote(repo) &&
+      (!repo.executionHostId || repo.executionHostId === 'local') &&
+      !(launch instanceof Error) &&
+      launch.platform === process.platform &&
+      !isWslShellName(launch.pty.shellOverride)
+        ? settings
+        : undefined,
+    environment.launchPreferences
+  )
 }
 
 /** Choose requested, default or execution-host-detected agent; null means no agent. */
@@ -123,6 +147,12 @@ export async function buildWorktreeStartupForDraft(
     ...(agent === (environment.originalAgent ?? environment.requestedAgent)
       ? {
           ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
+          terminalWrapper: await worktreeTerminalWrapper(
+            agent,
+            environment,
+            launchRuntime,
+            environment.sessionOptions
+          ),
           sessionOptions: environment.sessionOptions
         }
       : {})
@@ -183,7 +213,6 @@ export async function buildWorktreeStartupForAgent(
   environment: StartupEnvironment & {
     agent: TuiAgent
     prompt?: string
-    launchPreferences?: AgentLaunchPreferences
     toSessionOptions: (
       preferences?: AgentLaunchPreferences
     ) => Parameters<typeof buildAgentStartupPlan>[0]['sessionOptions'] | undefined
@@ -203,6 +232,8 @@ export async function buildWorktreeStartupForAgent(
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
+  const sessionOptions =
+    environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
   const resolvedInputs = resolveAgentStartupPlanInputs({
     agent,
     settings,
@@ -212,8 +243,14 @@ export async function buildWorktreeStartupForAgent(
     ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
     ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
-    sessionOptions:
-      environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
+    sessionOptions,
+    terminalWrapper: await worktreeTerminalWrapper(
+      agent,
+      environment,
+      launchRuntime,
+      sessionOptions
+    ),
+    listedEfforts: environment.launchPreferences?.listedEfforts
   })
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: await withAntigravityAgentViewOnStart(resolvedInputs),

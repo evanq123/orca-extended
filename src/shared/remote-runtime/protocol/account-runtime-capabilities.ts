@@ -1,9 +1,11 @@
 export const CODEX_RESET_CREDIT_RUNTIME_CAPABILITY = 'accounts.codex-reset-credit.v1' as const
-export const CLAUDE_RESET_GRANT_RUNTIME_CAPABILITY = 'accounts.claude-reset-grant.v1' as const
 export const ACCOUNT_IMPORT_RUNTIME_CAPABILITY = 'accounts.import-host-credentials.v1' as const
 // Why: `orca account add claude` signs in to an account folder the host creates first.
 export const CLAUDE_SIGN_IN_RUNTIME_CAPABILITY = 'accounts.claude-sign-in.v1' as const
-export const ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY = 'accounts.antigravity-native.v1' as const
+// Earlier fork hosts advertised v1 even when their saved-account methods were disabled.
+// Keep serving that wire format to older clients, but require v2 before managing a login.
+const LEGACY_ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY = 'accounts.antigravity-native.v1' as const
+export const ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY = 'accounts.antigravity-native.v2' as const
 export const ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY = 'accounts.antigravity-order.v1' as const
 // Why separate: a host that serves the terminal accounts may predate the chat sign-in's methods.
 export const ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY =
@@ -41,6 +43,7 @@ export const MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY =
 export const ACCOUNT_RUNTIME_CAPABILITIES = [
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY,
+  LEGACY_ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY,
@@ -53,7 +56,6 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   DATA_ACCOUNT_RUNTIME_CAPABILITY,
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY,
   CODEX_RESET_CREDIT_RUNTIME_CAPABILITY,
-  CLAUDE_RESET_GRANT_RUNTIME_CAPABILITY,
   USAGE_CREDENTIALS_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
@@ -61,6 +63,5 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
 ] as const
 
 export const USAGE_POLLER_REQUIRED_CAPABILITIES: ReadonlySet<string> = new Set([
-  USAGE_CREDENTIALS_RUNTIME_CAPABILITY,
-  CLAUDE_RESET_GRANT_RUNTIME_CAPABILITY
+  USAGE_CREDENTIALS_RUNTIME_CAPABILITY
 ])

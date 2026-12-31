@@ -1,3 +1,6 @@
+import { AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
+import { readStatusCapabilities } from '../../workspaces/worktree-create-capabilities'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
@@ -8,18 +11,17 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
-import { formatWorkerStart, type WorkerReleaseReceipt } from './worker-output'
-import {
-  isLiveWorkerStart,
-  WORKER_START_VIEW,
-  type WorkerStartAgentReceipt
-} from './worker-start-agent-view'
+import { formatWorkerStart } from './worker-output'
+import { isLiveWorkerStart, WORKER_START_VIEW } from './worker-start-agent-view'
 import { reconcileWorkerStartTimeout } from './worker-start-timeout'
 import {
   printOrchestrationResult,
@@ -33,6 +35,24 @@ import { resolveRecipientReference } from '../../tab-reference/copied-tab-refere
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
 
+function assertWorkerCapabilities(
+  capabilities: readonly string[] | undefined | null,
+  needsOptions: boolean,
+  needsWrapper: boolean
+) {
+  if (
+    !capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY) ||
+    (needsOptions && !capabilities.includes(ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY)) ||
+    (needsWrapper && !capabilities.includes(AGENT_LAUNCH_TERMINAL_WRAPPER_RUNTIME_CAPABILITY))
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Update or restart Orca on the execution host before using these worker options.',
+      { requestSent: false }
+    )
+  }
+}
+
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
     const { flags, client, cwd, json } = ctx
@@ -41,20 +61,22 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
-    const model = getOptionalStringFlag(flags, 'model')
-    const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
-      const status = await client.call<RuntimeStatus>('status.get')
-      if (
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-        )
-      ) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          'The connected Orca runtime does not support worker model or effort overrides. Update or restart Orca and try again.'
-        )
-      }
+    const model = getPresentNonBlankStringFlag(flags, 'model')
+    const effort = getPresentNonBlankStringFlag(flags, 'effort')
+    const fast = flags.get('fast') === true
+    const thinking = flags.get('thinking') === true
+    if ((fast || thinking) && terminalFlag) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--fast and --thinking require a new worker and cannot reuse --terminal.'
+      )
+    }
+    const agent = getOptionalStringFlag(flags, 'agent')
+    const needsWrapper = needsTerminalWrapperCheck(agent, { model, effort })
+    const needsOptions = !!(fast || thinking || (effort && !model))
+    if (model || effort || needsOptions) {
+      const status = await client.call('status.get')
+      assertWorkerCapabilities(status.result.capabilities, needsOptions, needsWrapper)
     }
     const task = getPresentNonBlankStringFlag(flags, 'task')
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
@@ -90,22 +112,34 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
-      agent: getOptionalStringFlag(flags, 'agent'),
+      agent,
       model,
       effort,
+      ...(fast ? { serviceTier: 'fast' } : {}),
+      ...(thinking ? { thinking: true } : {}),
       terminal,
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
       run: getPresentNonBlankStringFlag(flags, 'run'),
-      from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
+      from: await resolveCoordinatorTerminalHandle(flags, client),
       devMode: isDevCliInvocation()
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
-    const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.workerStart']>(
       client,
       flags,
       'orchestration.workerStart',
-      params
+      params,
+      needsOptions || needsWrapper
+        ? {
+            requestSelection: {
+              paramsForStatus(raw) {
+                assertWorkerCapabilities(readStatusCapabilities(raw), needsOptions, needsWrapper)
+                return params
+              }
+            }
+          }
+        : undefined
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {
@@ -174,7 +208,7 @@ function startsInNewWorkspace(flags: Map<string, string | boolean>): boolean {
 // Every host version serves workerRetain, so older servers keep the worker open too.
 export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): Promise<string> {
   try {
-    const { result } = await client.call<WorkerReleaseReceipt>('orchestration.workerRetain', {
+    const { result } = await client.call('orchestration.workerRetain', {
       dispatch
     })
     // A retained receipt without an owned terminal kept nothing open.

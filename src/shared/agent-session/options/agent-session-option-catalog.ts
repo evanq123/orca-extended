@@ -15,7 +15,8 @@ import { MUSE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-o
 import {
   externalLaunchCatalog,
   OPENCLAUDE_SESSION_OPTION_CATALOG,
-  OPENCODEX_SESSION_OPTION_CATALOG
+  OPENCODEX_SESSION_OPTION_CATALOG,
+  OPENMUSE_SESSION_OPTION_CATALOG
 } from './catalog-providers/agent-session-option-catalog-external'
 import { OMP_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-omp'
 import { PI_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-pi'
@@ -35,6 +36,7 @@ const CATALOGS: AgentSessionOptionCatalogMap = {
   codex: CODEX_SESSION_OPTION_CATALOG,
   openclaude: OPENCLAUDE_SESSION_OPTION_CATALOG,
   opencodex: OPENCODEX_SESSION_OPTION_CATALOG,
+  openmuse: OPENMUSE_SESSION_OPTION_CATALOG,
   gemini: GEMINI_SESSION_OPTION_CATALOG,
   cursor: CURSOR_SESSION_OPTION_CATALOG,
   grok: GROK_SESSION_OPTION_CATALOG,
@@ -111,5 +113,8 @@ const LAUNCH_CATALOGS: AgentSessionOptionCatalogMap = {
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
+  if (agent === 'minimax-code' || agent === 'zcode') {
+    return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
   return LAUNCH_CATALOGS[agent] ?? getAgentSessionOptionCatalog(agent)
 }

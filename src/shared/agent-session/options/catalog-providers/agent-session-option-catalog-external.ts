@@ -1,49 +1,35 @@
+import { EFFORT_LABELS, formatEffortLabel, parseExternalCatalogModels } from './external-model-list'
+import { DSH_LAUNCH_OPTION_CATALOG } from './agent-session-option-catalog-dsh'
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
-import { parseDshModelTuple } from '../model-catalog/dsh-model-id'
-import type { CommitMessageModel } from '../../../source-control/ai/generation/commit-message-agent-spec'
+import {
+  OPENCODE2_LAUNCH_OPTION_CATALOG,
+  OPENCODE_LAUNCH_OPTION_CATALOG
+} from './agent-session-option-catalog-opencode'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
   CatalogOption
 } from './agent-session-option-catalog-types'
 
+// Only these wrappers use the ACP launcher and can opt into Fast mode.
 export type ExternalHarnessAgent = 'openclaude' | 'opencodex'
+type ExternalCatalogHarness = ExternalHarnessAgent | 'openmuse'
 
 export const EXTERNAL_MODEL_LIST_ARGS = ['--orca-models-json'] as const
 
-const EFFORT_LABELS: Record<string, string> = {
-  none: 'None',
-  off: 'Off',
-  minimal: 'Minimal',
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  xhigh: 'Extra high',
-  max: 'Max',
-  thinking: 'Thinking'
-}
-
-function formatEffortLabel(value: string): string {
-  return EFFORT_LABELS[value] ?? value.charAt(0).toUpperCase() + value.slice(1)
-}
-
-function formatContextWindow(tokens: number | undefined): string {
-  return !tokens || !Number.isFinite(tokens) || tokens <= 0
-    ? ''
-    : tokens >= 1024 * 1024
-      ? `${(tokens / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')}M ctx`
-      : tokens >= 1024
-        ? `${Math.round(tokens / 1024)}K ctx`
-        : `${tokens} ctx`
-}
+export { parseExternalCatalogModels } from './external-model-list'
 
 export function isExternalHarnessAgent(agent: string): agent is ExternalHarnessAgent {
   return agent === 'openclaude' || agent === 'opencodex'
 }
 
+export function isExternalCatalogHarness(agent: string): agent is ExternalCatalogHarness {
+  return agent === 'openmuse' || isExternalHarnessAgent(agent)
+}
+
 export function createExternalHarnessEffortOption(
-  agent: ExternalHarnessAgent,
+  agent: ExternalCatalogHarness,
   effortLevelIds: readonly string[],
   defaultEffort?: string
 ): CatalogOption {
@@ -62,118 +48,55 @@ export function createExternalHarnessEffortOption(
       defaultValue,
       ...(defaultValue ? { defaultIsCliDefault: true as const } : {})
     },
-    apply:
-      agent === 'openclaude'
-        ? {
-            ...agentChoiceCliApply(
-              'openclaude',
-              [{ kind: 'value', names: ['--effort'], lift: 'separate-and-long-equals' }],
-              '--effort'
-            ),
-            midSession: { kind: 'command', build: (value) => `/router effort ${String(value)}` }
+    apply: externalEffortApply(agent)
+  }
+}
+
+function externalEffortApply(agent: ExternalCatalogHarness): CatalogOption['apply'] {
+  if (agent === 'opencodex') {
+    return {
+      ...agentChoiceCliApply(
+        agent,
+        [
+          {
+            kind: 'config',
+            names: ['-c', '--config'],
+            key: 'model_reasoning_effort',
+            lift: 'codex-bare-string'
           }
-        : {
-            ...agentChoiceCliApply(
-              'opencodex',
-              [
-                {
-                  kind: 'config',
-                  names: ['-c', '--config'],
-                  key: 'model_reasoning_effort',
-                  lift: 'codex-bare-string'
-                }
-              ],
-              '-c'
-            ),
-            midSession: { kind: 'agent-picker', command: '/model' }
-          }
+        ],
+        '-c'
+      ),
+      midSession: { kind: 'agent-picker', command: '/model' }
+    }
+  }
+  const command = agent === 'openclaude' ? '/router effort' : '/effort'
+  return {
+    ...agentChoiceCliApply(
+      agent,
+      [{ kind: 'value', names: ['--effort'], lift: 'separate-and-long-equals' }],
+      '--effort'
+    ),
+    midSession: { kind: 'command', build: (value) => `${command} ${String(value)}` }
   }
 }
 
 export function createExternalHarnessCatalogOptions(args: {
-  agent: ExternalHarnessAgent
+  agent: ExternalCatalogHarness
   effortLevelIds: readonly string[]
   defaultEffort?: string
+  supportsFastMode?: boolean
 }): CatalogOption[] {
-  return args.effortLevelIds.length === 0
-    ? []
-    : [createExternalHarnessEffortOption(args.agent, args.effortLevelIds, args.defaultEffort)]
-}
-
-type RawExternalModel = {
-  id?: unknown
-  name?: unknown
-  context_window?: unknown
-  available?: unknown
-  kind?: unknown
-  reasoning?: { default?: unknown; options?: Record<string, unknown> }
-}
-
-export function parseExternalCatalogModels(stdout: string): CommitMessageModel[] {
-  let parsed: { selected?: unknown; models?: unknown }
-  try {
-    parsed = JSON.parse(stdout.trim()) as { selected?: unknown; models?: unknown }
-  } catch {
-    return []
-  }
-  const selected = typeof parsed.selected === 'string' ? parsed.selected : ''
-  const rawModels = Array.isArray(parsed.models) ? (parsed.models as RawExternalModel[]) : []
-  return rawModels.flatMap((item): CommitMessageModel[] => {
-    if (
-      !item ||
-      typeof item.id !== 'string' ||
-      !item.id.trim() ||
-      item.available === false ||
-      (item.kind !== undefined && item.kind !== 'generation')
-    ) {
-      return []
-    }
-    const id = item.id.trim()
-    const label =
-      (typeof item.name === 'string' && item.name.trim()) || parseDshModelTuple(id)?.[1] || id
-    const contextWindowTokens =
-      typeof item.context_window === 'number' &&
-      Number.isFinite(item.context_window) &&
-      item.context_window > 0
-        ? item.context_window
-        : undefined
-    const rawOptions =
-      item.reasoning?.options && typeof item.reasoning.options === 'object'
-        ? Object.keys(item.reasoning.options)
-        : []
-    const defaultThinkingLevel =
-      typeof item.reasoning?.default === 'string' && rawOptions.includes(item.reasoning.default)
-        ? item.reasoning.default
-        : rawOptions[0]
-    const description = [
-      formatContextWindow(contextWindowTokens),
-      rawOptions.length > 0 ? rawOptions.join(', ') : 'default reasoning'
-    ]
-      .filter(Boolean)
-      .join(' · ')
-    return [
-      {
-        id,
-        label,
-        ...(description ? { description } : {}),
-        ...(contextWindowTokens ? { contextWindowTokens } : {}),
-        ...(selected && id === selected ? { isDefault: true } : {}),
-        ...(rawOptions.length > 0
-          ? {
-              thinkingLevels: rawOptions.map((level) => ({
-                id: level,
-                label: formatEffortLabel(level)
-              })),
-              ...(defaultThinkingLevel ? { defaultThinkingLevel } : {})
-            }
-          : {})
-      }
-    ]
-  })
+  return [
+    ...(args.effortLevelIds.length
+      ? [createExternalHarnessEffortOption(args.agent, args.effortLevelIds, args.defaultEffort)]
+      : []),
+    ...(isExternalHarnessAgent(args.agent) && args.supportsFastMode ? [EXTERNAL_FAST] : [])
+  ]
 }
 
 function parseExternalHarnessCatalogModels(
-  agent: ExternalHarnessAgent,
+  agent: ExternalCatalogHarness,
   stdout: string
 ): CatalogModel[] {
   return parseExternalCatalogModels(stdout).map((model) => ({
@@ -186,7 +109,8 @@ function parseExternalHarnessCatalogModels(
     options: createExternalHarnessCatalogOptions({
       agent,
       effortLevelIds: model.thinkingLevels?.map(({ id }) => id) ?? [],
-      defaultEffort: model.defaultThinkingLevel
+      defaultEffort: model.defaultThinkingLevel,
+      supportsFastMode: model.supportsFastMode
     })
   }))
 }
@@ -195,8 +119,18 @@ const ALL_EXTERNAL_EFFORTS = Object.keys(EFFORT_LABELS).filter(
   (value) => value !== 'off' && value !== 'default'
 )
 
+const OPENMUSE_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+
+const EXTERNAL_FAST: CatalogOption = {
+  id: 'fastMode',
+  label: 'Fast mode',
+  category: 'mode',
+  kind: { type: 'boolean', defaultValue: false },
+  apply: { launchArgs: (value) => (value === true ? ['--fast'] : []) }
+}
+
 function externalCliCatalog(
-  agent: ExternalHarnessAgent,
+  agent: ExternalCatalogHarness,
   modelApply: AgentSessionOptionCatalog['modelApply']
 ): AgentSessionOptionCatalog {
   return {
@@ -205,7 +139,12 @@ function externalCliCatalog(
     hostListingNamesConfiguredModel: true,
     models: [],
     modelApply,
-    unknownModelOptions: [createExternalHarnessEffortOption(agent, ALL_EXTERNAL_EFFORTS, 'high')],
+    unknownModelOptions: createExternalHarnessCatalogOptions({
+      agent,
+      effortLevelIds: agent === 'openmuse' ? OPENMUSE_EFFORTS : ALL_EXTERNAL_EFFORTS,
+      defaultEffort: 'high',
+      supportsFastMode: true
+    }),
     listModels: {
       command: `${agent} ${EXTERNAL_MODEL_LIST_ARGS.join(' ')}`,
       parse: (stdout) => parseExternalHarnessCatalogModels(agent, stdout)
@@ -238,6 +177,15 @@ export const OPENCODEX_SESSION_OPTION_CATALOG = externalCliCatalog('opencodex', 
   midSession: { kind: 'agent-picker', command: '/model' }
 })
 
+export const OPENMUSE_SESSION_OPTION_CATALOG = externalCliCatalog(
+  'openmuse',
+  agentChoiceCliApply(
+    'openmuse',
+    [{ kind: 'value', names: ['--model'], lift: 'separate-and-long-equals' }],
+    '--model'
+  )
+)
+
 const externalAcpAgents = ['opencode', 'opencode2', 'qwen-code', 'hermes', 'dsh'] as const
 type ExternalAcpAgent = (typeof externalAcpAgents)[number] | 'mistral-vibe'
 
@@ -245,18 +193,33 @@ export function isExternalAcpAgent(agent: string): agent is ExternalAcpAgent {
   return agent === 'mistral-vibe' || externalAcpAgents.some((id) => agent === id)
 }
 
-const EXTERNAL_ACP_UNKNOWN_EFFORTS: Record<ExternalAcpAgent, readonly string[]> = {
-  dsh: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+const EXTERNAL_ACP_UNKNOWN_EFFORTS: Record<
+  Exclude<ExternalAcpAgent, 'opencode' | 'opencode2' | 'dsh'>,
+  readonly string[]
+> = {
   'qwen-code': ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
-  opencode: ALL_EXTERNAL_EFFORTS,
-  opencode2: ALL_EXTERNAL_EFFORTS,
   hermes: ALL_EXTERNAL_EFFORTS,
   'mistral-vibe': ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 }
 
 export function externalLaunchCatalog(agent: ExternalAcpAgent): AgentSessionOptionCatalog {
+  // An optional wrapper listing does not change OpenCode's native overlay and ACP launch routes.
+  if (agent === 'opencode') {
+    return OPENCODE_LAUNCH_OPTION_CATALOG
+  }
+  if (agent === 'dsh') {
+    return DSH_LAUNCH_OPTION_CATALOG
+  }
+  if (agent === 'opencode2') {
+    return OPENCODE2_LAUNCH_OPTION_CATALOG
+  }
   const efforts = EXTERNAL_ACP_UNKNOWN_EFFORTS[agent]
   const effortFlag = agent === 'mistral-vibe' ? '--thinking' : '--effort'
+  const effortApply = agentChoiceCliApply(
+    agent,
+    [{ kind: 'value', names: [effortFlag], lift: 'separate-and-long-equals' }],
+    effortFlag
+  )
   return {
     supportsWorkerLaunchPreferences: true,
     discoveredModelsAreAuthoritative: true,
@@ -276,11 +239,7 @@ export function externalLaunchCatalog(agent: ExternalAcpAgent): AgentSessionOpti
           choices: efforts.map((value) => ({ value, label: formatEffortLabel(value) })),
           defaultValue: ''
         },
-        apply: agentChoiceCliApply(
-          agent,
-          [{ kind: 'value', names: [effortFlag], lift: 'separate-and-long-equals' }],
-          effortFlag
-        )
+        apply: effortApply
       }
     ]
   }
@@ -290,7 +249,7 @@ const OFF_THINKING_WIRE_EFFORTS: Record<string, string> = { none: 'off', thinkin
 
 // Keep native ACP identifiers for model switches while displaying external catalog effort labels.
 export function externalAcpModels(
-  agent: ExternalHarnessAgent | ExternalAcpAgent,
+  agent: ExternalCatalogHarness | ExternalAcpAgent,
   stdout: string
 ): AgentSessionModelOption[] {
   const wireEffort = (id: string) =>
@@ -312,6 +271,9 @@ export function externalAcpModels(
       ...(model.contextWindowTokens ? { contextWindowTokens: model.contextWindowTokens } : {}),
       description: model.description,
       isDefault: !!model.isDefault,
+      ...(isExternalHarnessAgent(agent) && model.supportsFastMode
+        ? { supportsFastMode: true }
+        : {}),
       efforts,
       ...(model.defaultThinkingLevel && levels.some(({ id }) => id === model.defaultThinkingLevel)
         ? { defaultEffort: wireEffort(model.defaultThinkingLevel) }

@@ -2,11 +2,14 @@ import type { AgentLaunchPreferences } from '../../../../shared/agent-session/li
 
 export function toAgentSessionOptions(
   preferences: AgentLaunchPreferences | undefined
-): Record<string, string> | undefined {
+): Record<string, string | boolean> | undefined {
   if (!preferences) {
     return undefined
   }
   const options = {
+    ...(preferences.serviceTier ? { serviceTier: preferences.serviceTier } : {}),
+    ...(preferences.fastMode ? { fastMode: true } : {}),
+    ...(preferences.thinking ? { thinking: true } : {}),
     ...(preferences.model ? { model: preferences.model } : {}),
     ...(preferences.effort ? { effort: preferences.effort } : {}),
     ...(preferences.mode ? { mode: preferences.mode } : {})

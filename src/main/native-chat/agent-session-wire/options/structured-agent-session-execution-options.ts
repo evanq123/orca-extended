@@ -7,6 +7,7 @@ import {
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-option-intent'
 
@@ -23,6 +24,10 @@ export function captureStructuredExecutionOptions(
       : {
           ...(saved.personality ? { personality: saved.personality } : {}),
           ...(saved.interactionMode ? { interactionMode: saved.interactionMode } : {}),
+          // An older client names it only as an effort, so the chat's own setting stands otherwise.
+          ...(saved.ultracode
+            ? { ultracode: selection.effort === ULTRACODE_EFFORT ? 'true' : saved.ultracode }
+            : {}),
           ...selection
         }
   // A missing Fast pick has a definite baseline on hosts that offer it.
@@ -53,15 +58,19 @@ export function captureStructuredExecutionOptions(
   return refusal ? { refusal } : { options }
 }
 
-/** The model and effort the chat was created with, which its opening message runs on as a send's
- *  carried ones do. */
+/** Freeze launch choices on the opening message, just as for later sends. */
 export function openingMessageOptions(options: Readonly<Record<string, string>> | undefined): {
   options?: AgentSessionExecutionOptions
 } {
-  const { model, effort, interactionMode } = options ?? {}
+  const { model, effort, ultracode, thinking, fastMode, serviceTier, interactionMode } =
+    options ?? {}
   const captured = readAgentSessionExecutionOptions({
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(thinking ? { thinking } : {}),
+    ...(fastMode ? { fastMode } : {}),
+    ...(serviceTier ? { serviceTier } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(interactionMode ? { interactionMode } : {})
   })
   return captured && Object.keys(captured).length > 0 ? { options: captured } : {}
