@@ -1,5 +1,6 @@
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { removeAppImageRuntimeEnv } from '../pty/shell-startup/appimage-terminal-env'
+import { removeChromiumCrashpadPipeName } from '../pty/shell-startup/chromium-crashpad-pipe-env'
 import { boundWindowsPathEnv } from '../../shared/shell/launch/windows-path-budget'
 
 export type ProviderProcessLaunch = {
@@ -31,6 +32,10 @@ export function resolveProviderChildEnv(
     }
   }
   removeAppImageRuntimeEnv(childEnv)
+  if (process.platform === 'win32') {
+    // A relayed provider can keep launching tools after the owning desktop exits.
+    removeChromiumCrashpadPipeName(childEnv)
+  }
   boundWindowsPathEnv(childEnv)
   return childEnv
 }

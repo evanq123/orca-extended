@@ -282,6 +282,9 @@ fn run_cli(program: &Path, cli_path: &Path) -> ! {
 }
 
 fn run_cli_with_prefix(program: &Path, prefix_args: &[OsString], cli_path: &Path) -> ! {
+    // A shell can outlive the Electron instance that owns its inherited Crashpad pipe.
+    env::remove_var("CHROME_CRASHPAD_PIPE_NAME");
+
     // Each argument stays its own argv entry, so a body holding newlines reaches
     // the CLI intact.
     let mut command = Command::new(program);
