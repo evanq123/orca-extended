@@ -6,12 +6,11 @@ import {
 import {
   OPENCLAUDE_SESSION_OPTION_CATALOG,
   OPENCODEX_SESSION_OPTION_CATALOG,
-  externalAcpModels,
   externalLaunchCatalog,
   parseExternalCatalogModels
 } from './agent-session-option-catalog-external'
 import { checkAgentLaunchModelPreferences } from '../../../agent-launch/choices/agent-launch-model-preferences'
-import { parseTerminalLaunchCapabilities } from './external-model-list'
+import { externalAcpModels, parseTerminalLaunchCapabilities } from './external-model-discovery'
 import { modelMenuOptions } from '../view/model-menu-options'
 import { catalogModelsFromModelDiscovery } from '../../../native-chat/input/session-options/native-chat-discovered-catalog-models'
 import { agentPickerModelFromCatalogModel } from '../../../agent-launch/picker/agent-launch-picker-catalog'

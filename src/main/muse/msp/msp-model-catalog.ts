@@ -3,10 +3,8 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import {
-  EXTERNAL_MODEL_LIST_ARGS,
-  externalAcpModels
-} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
+import { EXTERNAL_MODEL_LIST_ARGS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
+import { externalAcpModels } from '#shared/agent-session/options/catalog-providers/external-model-discovery'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'

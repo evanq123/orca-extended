@@ -2,9 +2,9 @@
 
 import {
   EXTERNAL_MODEL_LIST_ARGS,
-  externalAcpModels,
   isExternalAcpAgent
 } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-external'
+import { externalAcpModels } from '#shared/agent-session/options/catalog-providers/external-model-discovery'
 import { acpListingNeedsChatFolder } from '../../../acp/discovery/acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import type { AcpModelCatalogProbeDeps } from '../../../acp/discovery/acp-model-catalog-probe'

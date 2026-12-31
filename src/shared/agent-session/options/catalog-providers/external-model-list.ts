@@ -1,4 +1,3 @@
-import { asPlainRecord } from '../../../validation/plain-record'
 import {
   readTerminalEffortRange,
   type TerminalEffortRange
@@ -41,25 +40,6 @@ type RawExternalModel = {
   kind?: unknown
   numeric_terminal_effort?: unknown
   reasoning?: { default?: unknown; options?: Record<string, unknown>; range?: unknown }
-}
-
-export function parseTerminalLaunchCapabilities(
-  stdout: string
-): { model: boolean; effort: boolean } | null {
-  try {
-    const data = asPlainRecord(JSON.parse(stdout))
-    const launch = asPlainRecord(asPlainRecord(data?.capabilities)?.terminal_launch)
-    if (
-      !Array.isArray(data?.models) ||
-      typeof launch?.model !== 'boolean' ||
-      typeof launch.effort !== 'boolean'
-    ) {
-      return null
-    }
-    return { model: launch.model, effort: launch.effort }
-  } catch {
-    return null
-  }
 }
 
 type ExternalModel = CommitMessageModel & { terminalEffortRange?: TerminalEffortRange }
