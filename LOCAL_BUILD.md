@@ -73,6 +73,31 @@ These launcher contracts work with any compatible configured endpoint.
 - **Optional external catalog override for ACP harnesses** (`opencode`, `opencode2`, `qwen-code`, `hermes`, `dsh`, `mistral-vibe`):
   - Set `ORCA_MODEL_CATALOG_FILE=/path/to/catalog.json` (and optionally `ORCA_EXTERNAL_CATALOG_AGENTS=opencode,dsh,...` to scope to specific agents) to probe those wrappers with `--orca-models-json` and watch the catalog file for refreshes.
 
+### Exact reasoning effort in a new terminal
+
+An external launcher that accepts integer `--effort` arguments can return the following model row from `--orca-models-json`. The launcher sets `numeric_terminal_effort` only when both its request path and the endpoint preserve the exact integer.
+
+```json
+{
+  "id": "example",
+  "numeric_terminal_effort": true,
+  "reasoning": {
+    "default": "high",
+    "options": { "none": {}, "low": {}, "high": {} },
+    "range": {
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "disabled": 0,
+      "default": 75,
+      "presets": { "none": 0, "low": 50, "high": 75 }
+    }
+  }
+}
+```
+
+Choose **Terminal** in the model picker. Use the slider, number field or presets. Zero disables thinking. Positive values measure effort independently of token counts. Orca remembers explicit picks by host, agent and model. The terminal executable must confirm the range at launch. Changing to Chat uses the client's native choices. An old wrapper, a separate Qwen Chat command or an incomplete range cannot enable the slider. Update the launcher on the execution host and refresh discovery after changing capabilities.
+
 ### OpenMuse
 
 OpenMuse is a separate provider for a configured model endpoint. Install `openmuse` on each execution host, run `openmuse install` and confirm that `openmuse --orca-models-json` lists the intended routes. Select **OpenMuse** in Settings → Agents. Leave the official Muse provider configured separately. OpenMuse runs `openmuse serve` for native MSP Chat and `openmuse` for Terminal. No ACP installation or Meta login is required. On remote hosts, update the host before launching or resuming OpenMuse.

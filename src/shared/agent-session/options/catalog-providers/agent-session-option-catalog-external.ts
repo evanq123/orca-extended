@@ -135,6 +135,7 @@ function externalCliCatalog(
 ): AgentSessionOptionCatalog {
   return {
     supportsWorkerLaunchPreferences: true,
+    numericEffortArgument: agent !== 'opencodex',
     discoveredModelsAreAuthoritative: true,
     hostListingNamesConfiguredModel: true,
     models: [],
@@ -222,6 +223,7 @@ export function externalLaunchCatalog(agent: ExternalAcpAgent): AgentSessionOpti
   )
   return {
     supportsWorkerLaunchPreferences: true,
+    numericEffortArgument: effortFlag === '--effort',
     discoveredModelsAreAuthoritative: true,
     models: [],
     modelApply: agentChoiceCliApply(
@@ -271,6 +273,7 @@ export function externalAcpModels(
       ...(model.contextWindowTokens ? { contextWindowTokens: model.contextWindowTokens } : {}),
       description: model.description,
       isDefault: !!model.isDefault,
+      ...(model.terminalEffortRange ? { terminalEffortRange: model.terminalEffortRange } : {}),
       ...(isExternalHarnessAgent(agent) && model.supportsFastMode
         ? { supportsFastMode: true }
         : {}),

@@ -1,4 +1,5 @@
 import { modelMenuOptions } from '../../agent-session/options/view/model-menu-options'
+import { readTerminalEffortRange } from '../../agent-session/options/model-catalog/terminal-effort-range'
 import { listedModelDescribing } from '../../agent-session/options/model-catalog/structured-agent-session-listed-model'
 import {
   discoveredModel,
@@ -40,6 +41,27 @@ export function agentPickerOptions(
     )
     .filter(({ route }) => route === null || route === (surface === 'chat' ? 'chats' : 'terminals'))
     .map(({ option }) => option)
+}
+
+export function terminalRangeForModel(entry: AgentPickerEntry, model?: string) {
+  const catalog = entry.catalog
+  if (
+    !model ||
+    entry.textGeneration ||
+    entry.defaultsPending ||
+    (entry.catalogRead !== undefined && entry.catalogRead !== 'settled') ||
+    catalog.origin === 'unknown' ||
+    catalog.waitExpired ||
+    catalog.listingInProgress ||
+    catalog.unavailable ||
+    !getAgentSessionOptionLaunchCatalog(entry.agent)?.numericEffortArgument
+  ) {
+    return undefined
+  }
+  const rows = catalog.models.filter((item) => item.id === model)
+  return rows.length === 1 && !rows[0].terminalIgnoresEffort
+    ? readTerminalEffortRange(rows[0].terminalEffortRange)
+    : undefined
 }
 
 export function agentPickerEntryOptions(

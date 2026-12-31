@@ -1,6 +1,9 @@
 import { needsTerminalWrapperCheck } from '#shared/agent-launch/choices/terminal-wrapper-launch'
 import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
-import { admitTerminalWrapper } from '../../../../agent-launch/terminal-wrapper-preflight'
+import {
+  admitTerminalWrapper,
+  needsExactEffortCheck
+} from '../../../../agent-launch/terminal-wrapper-preflight'
 import { assertExternalFastMode } from './external-fast-preflight'
 import { decideAgentLaunchIntentMode } from '../../../../agent-launch/agent-launch-intent-mode'
 /** Resolve selectors and validate terminal reuse without creating a surface. */
@@ -135,7 +138,10 @@ export async function resolveUnlaunchedIntent(
         )
       : preflight
   const options = intent.sessionOptions ?? intent.chatOptions
-  if (needsTerminalWrapperCheck(intent.agent, options)) {
+  if (
+    needsTerminalWrapperCheck(intent.agent, options) ||
+    needsExactEffortCheck(intent.agent, options)
+  ) {
     const repo =
       params.target.kind === 'create-worktree'
         ? worktreeCreateRepoSelector(params.target.create)
@@ -163,8 +169,9 @@ export async function resolveUnlaunchedIntent(
   await assertExternalFastMode(
     runtime,
     intent.agent,
-    intent.sessionOptions,
-    intent.target.kind === 'existing' ? `id:${intent.target.worktree}` : undefined
+    options,
+    intent.target.kind === 'existing' ? `id:${intent.target.worktree}` : undefined,
+    decidedMode.mode === 'terminal' && !intent.reuseTerminal
   )
   return { intent, decidedMode }
 }

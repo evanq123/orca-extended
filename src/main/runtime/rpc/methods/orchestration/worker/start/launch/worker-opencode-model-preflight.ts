@@ -125,7 +125,8 @@ export async function prepareFederationWorkerLaunchOnHost(
     args.runtime,
     prepared.agent,
     prepared.launch.preferences,
-    args.createsWorktree ? undefined : params.worktree
+    args.createsWorktree ? undefined : params.worktree,
+    true
   )
   return prepared
 }

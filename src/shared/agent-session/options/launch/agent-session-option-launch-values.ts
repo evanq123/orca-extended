@@ -5,6 +5,7 @@ import type {
   CatalogOption
 } from '../catalog-providers/agent-session-option-catalog-types'
 import { decodeCatalogOptionValue } from '../selection/structured-agent-session-option-codec'
+import { isNumericEffort } from '../model-catalog/terminal-effort-range'
 
 /** Unlisted models also accept the catalog's launch-only efforts, which their picker menu never offers.
  *  The host's own listing, when read, decides their efforts instead. */
@@ -17,6 +18,11 @@ export function launchAcceptsChoice(
 ): boolean {
   if (!model && option.id === 'effort' && listedEfforts) {
     return typeof value === 'string' && listedEfforts.includes(value)
+  }
+  // Preserve the decimal spelling through reconciliation. The execution host
+  // and wrapper still have to admit the selected model and exact value.
+  if (!model && option.id === 'effort' && catalog.numericEffortArgument && isNumericEffort(value)) {
+    return true
   }
   return (
     option.kind.type === 'select' &&

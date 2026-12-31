@@ -11,6 +11,7 @@ import { isCursorCliVariant } from '../../agent-session/options/catalog-provider
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { requiresLiveEffortOption } from '../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { launchAcceptsChoice } from '../../agent-session/options/launch/agent-session-option-launch-values'
+import { isNumericEffort } from '../../agent-session/options/model-catalog/terminal-effort-range'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
 import { isTerminalWrapperAgent } from './terminal-wrapper-launch'
 import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
@@ -79,6 +80,16 @@ export function checkAgentLaunchModelPreferences(
     )
   }
   const structuredOnly = !catalog.modelApply.launchArgs
+  if (
+    catalog.numericEffortArgument &&
+    isNumericEffort(args.effort) &&
+    (args.surface === 'chat' || !args.model)
+  ) {
+    return refuse(
+      'invalid_argument',
+      'Exact effort requires a model and a new terminal. For Chat choose a named effort.'
+    )
+  }
   if (
     structuredOnly &&
     args.surface === 'terminal' &&

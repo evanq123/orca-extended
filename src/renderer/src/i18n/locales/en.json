@@ -31513,7 +31513,9 @@
     "showFewer": "Show fewer",
     "jumpTo": "Jump to",
     "runsOn": "Runs on",
-    "botOwnSettings": "Model and reasoning are set in each bot’s settings."
+    "botOwnSettings": "Model and reasoning are set in each bot’s settings.",
+    "numericOff": "Off",
+    "invalidExactEffort": "Choose a value on the slider."
   },
   "automations": {
     "botPaused": "{{bot}} is paused",
