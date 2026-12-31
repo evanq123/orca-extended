@@ -161,13 +161,21 @@ export function absorbsAcpModelCommandOutput(
   )
 }
 
-/** OMP says "No model selected" whether a launch selector never resolved or it lacks a sign-in,
- *  so the refusal states only that; the next send applies the chat's selection again. */
-export function acpNoModelSelected(
+/** A failed switch makes the picker's acknowledgement unreliable. Reconfirm the
+ *  next explicit pick without retrying the prompt or redirecting it to another model. */
+export function acpModelRefusal(
   dialect: AcpStructuredSession['spec']['dialect'],
   options: AcpStructuredOptions,
   error: AcpAgentError
 ): SubmissionRejectionFact | undefined {
+  const failure = dialect.modelSwitchFailure?.(error)
+  if (failure) {
+    options.invalidateInput('model')
+    return agentSessionFailureFact('providerRejected', {
+      detail: providerDiagnostic(failure, 'person')
+    })
+  }
+  // OMP reports the same missing model for an unresolved selector and a missing sign-in.
   if (!dialect.modelCommand?.noModel(error)) {
     return undefined
   }

@@ -3,6 +3,8 @@ import { DSH_ACP_DIALECT } from './dsh-dialect'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { AcpAgentError } from '../transport/acp-errors'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
+import { acpModelRefusal } from '../turns/acp-model-command'
+import { acpPromptErrorDetail, acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
@@ -33,6 +35,44 @@ const GROUPED_MODEL_OPTION = {
 }
 
 describe('DSH_ACP_DIALECT', () => {
+  it('retires an accepted picker choice when DSH refuses the switch at prompt time', async () => {
+    const options = new AcpStructuredOptions(DSH_ACP_DIALECT)
+    const previous = GROUPED_MODEL_OPTION.currentValue
+    const target = GROUPED_MODEL_OPTION.options[0].options[1].value
+    options.adoptSession({ configOptions: [GROUPED_MODEL_OPTION] }, 'loaded')
+    const select = (value: string) =>
+      applyAcpSessionOption(
+        {
+          spec: { agent: 'dsh' },
+          options,
+          connection: {
+            setConfigOption: async (_, choice) => ({
+              configOptions: [{ ...GROUPED_MODEL_OPTION, currentValue: String(choice) }]
+            }),
+            setModel: async () => ({})
+          }
+        },
+        { key: 'model', value },
+        { agent: 'dsh', timeoutMs: 5000 }
+      )
+    await select(target)
+    const error = new AcpAgentError(-32603, 'Internal error', {
+      details:
+        'turn failed: Cannot switch to private/route: context compaction failed: compaction-basic: private/route reserves 65536 completion tokens and 65536 headroom tokens of its 131072-token context window, leaving no pressure budget; reduce the effective request maxTokens'
+    })
+    const detail = acpPromptErrorDetail(DSH_ACP_DIALECT, error)
+    expect(detail).toContain('131072')
+    expect(detail).toContain('65536 completion')
+    expect(detail).toContain('65536 headroom')
+    expect(detail).not.toContain('private/route')
+    expect(acpPromptFailureEnding(DSH_ACP_DIALECT, error, 1).failureDetail).toBe(detail)
+    expect(acpModelRefusal(DSH_ACP_DIALECT, options, error)?.detail?.text).toBe(detail)
+    expect(options.appliedInput.has('model')).toBe(false)
+    await select(previous)
+    expect(options.currentModel()).toBe(previous)
+    expect(options.appliedInput.get('model')).toBe(previous)
+  })
+
   it('applies model before reasoning_effort, rejects unsupported effort for the chosen model, and restores on resume', async () => {
     const spec = acpLaunchSpecFor('dsh')!
     const flash = '["deepseek-official","deepseek-v4-flash"]'

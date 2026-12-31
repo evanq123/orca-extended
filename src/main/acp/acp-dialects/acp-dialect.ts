@@ -385,6 +385,8 @@ export type AcpDialect = AcpDialectBase & {
   /** A retry of a failed model call this update announces; null when the agent says retrying is over. */
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
+  /** The picker accepted a selection that the agent refused when applying the next prompt. */
+  modelSwitchFailure?(error: AcpAgentError): string | undefined
   promptFailure?(error: AcpAgentError, at: number): AcpReportedFailure | undefined
   /** Asked once on the same connection when a usage limit names no reset. */
   usageLimitReset?: {
