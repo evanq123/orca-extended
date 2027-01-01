@@ -1,3 +1,4 @@
+import type { CodexEvent } from '../../shared/agent-usage/analytics/codex-history'
 import type { CodexUsageRawUsage } from './codex-usage-token-delta'
 
 /** Store long-context subsets as counts so pricing changes can reprice history without rescanning. */
@@ -34,6 +35,10 @@ export type CodexUsageParseResumeState = {
   currentModel: string | null
   currentTurnId?: string | null
   currentServiceTier?: string | null
+  settingsServiceTier?: string | null
+  currentEffort?: string | null
+  settingsEffort?: string | null
+  agent?: CodexEvent['agent']
   previousTotals: CodexUsageRawUsage | null
 }
 
@@ -130,6 +135,8 @@ export type CodexUsagePersistedFile = CodexUsageProcessedFile & {
   ownedEventKeys: string[]
   /** Reparse these deferred claims if another file releases their ownership. */
   hasDeferredClaims: boolean
+  /** Set only after the corresponding history rows have committed. */
+  historyGeneration?: string
   /** Absent in older caches; null disables parsing from a saved checkpoint. */
   parseResumeState?: CodexUsageParseResumeState | null
 }
@@ -149,6 +156,10 @@ export type CodexUsagePersistedState = {
 }
 
 export type CodexUsageParsedEvent = {
+  agent: CodexEvent['agent']
+  effort: string | null
+  tier: CodexEvent['tier']
+  account: string | null
   sessionId: string
   rootSessionId: string | null
   timestamp: string

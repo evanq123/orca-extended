@@ -4,6 +4,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { CodexStatsPane } from './CodexStatsPane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
@@ -275,7 +277,11 @@ function StatsPaneContent({
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />
           ) : activeUsageTab === 'codex' ? (
-            <CodexUsagePane />
+            !hostName && !isWebClientLocation() && window.api?.rateLimits?.codexHistory ? (
+              <CodexStatsPane />
+            ) : (
+              <CodexUsagePane />
+            )
           ) : activeUsageTab === 'opencode' ? (
             <OpenCodeUsagePane />
           ) : activeUsageTab === 'muse' ? (

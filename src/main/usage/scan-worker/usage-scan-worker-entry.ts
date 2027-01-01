@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
@@ -115,7 +116,8 @@ async function runScan(
         request.worktrees,
         previous.sources,
         onFilesScanned,
-        (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
+        (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files)),
+        dirname(request.sourceCache.path)
       )
       if (
         !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))

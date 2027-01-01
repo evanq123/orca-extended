@@ -1,5 +1,8 @@
 import { createReadStream } from 'node:fs'
 import { basename } from 'node:path'
+import type { CodexEvent } from '../../shared/agent-usage/analytics/codex-history'
+import { withoutFastLabel } from './codex-model-pricing'
+import { estimateCostUsd } from './codex-usage-cost-estimate'
 import {
   readJsonlFileSnapshot,
   releaseJsonlReadStream,
@@ -44,6 +47,7 @@ export type CodexRolloutParseOptions = {
   legacySourceSkipBytes?: number
   canClaimEventKey?: (eventKey: string) => boolean
   commitEventKey?: (eventKey: string) => void
+  commitEvent?: (event: CodexEvent) => void
   /** Resume point verified by the caller, with the cached projection to extend. */
   resume?: { state: CodexUsageParseResumeState; previous: CodexUsagePersistedFile }
 }
@@ -83,6 +87,7 @@ const EMPTY_ROLLOUT_PROJECTION: CodexRolloutProjection = {
 class CodexRolloutEventCollector {
   private readonly accumulator = codexUsageAggregation.createAccumulator()
   private readonly ownedEventKeys = new Set<string>()
+  private readonly events: CodexEvent[] = []
   private readonly rootSessionIds = new Map<string, string | null>()
   private hasDeferredClaims = false
 
@@ -102,6 +107,25 @@ class CodexRolloutEventCollector {
     const attributed = attributeCodexUsageEvent(parsed, this.resolveWorktree)
     if (attributed) {
       this.accumulator.add(attributed)
+      if (this.options.commitEvent) {
+        this.events.push({
+          at: Date.parse(parsed.timestamp),
+          key: parsed.eventKey,
+          model: parsed.model && withoutFastLabel(parsed.model),
+          effort: parsed.effort,
+          tier: parsed.tier,
+          agent: parsed.agent,
+          account: parsed.account,
+          project: attributed.projectKey === 'unscoped' ? null : attributed.projectLabel,
+          session: parsed.sessionId,
+          root: parsed.rootSessionId ?? (parsed.agent === 'parent' ? parsed.sessionId : null),
+          input: parsed.inputTokens,
+          cached: parsed.cachedInputTokens,
+          output: parsed.outputTokens,
+          reasoning: parsed.reasoningOutputTokens,
+          costUsd: estimateCostUsd(parsed.model, parsed)
+        })
+      }
     }
   }
 
@@ -111,6 +135,9 @@ class CodexRolloutEventCollector {
       this.options.commitEventKey?.(eventKey)
     }
     const { sessions, dailyAggregates } = this.accumulator.finalize()
+    for (const event of this.events) {
+      this.options.commitEvent?.(event)
+    }
     return {
       sessions: sessions.map((session) => ({
         ...session,
@@ -155,6 +182,10 @@ function createParseContext(
       currentModel: resume.currentModel,
       currentTurnId: resume.currentTurnId,
       currentServiceTier: resume.currentServiceTier,
+      settingsServiceTier: resume.settingsServiceTier,
+      currentEffort: resume.currentEffort,
+      settingsEffort: resume.settingsEffort,
+      agent: resume.agent,
       previousTotals: resume.previousTotals,
       totalOnlyBaselinePending: false
     }

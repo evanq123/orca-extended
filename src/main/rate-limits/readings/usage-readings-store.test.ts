@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
@@ -8,6 +8,8 @@ import {
   parseUsageReadingsSnapshot
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { UsageReadingsStore } from './usage-readings-store'
+import { clearWindows, readWindows, recordCodexQuota } from '../../codex-history/quota'
+import { opaqueAccount } from '../../codex-history/events'
 
 const BASE_MS = Date.UTC(2026, 4, 15, 12, 0, 0)
 const HOUR_MS = 60 * 60 * 1000
@@ -225,5 +227,125 @@ describe('UsageReadingsStore', () => {
     store.deleteAccount('local', 'codex', 'acct-gone')
     store.stop()
     expect(readFileSync(filePath, 'utf-8')).not.toContain('acct-gone')
+  })
+
+  it('keeps cleared Codex observations from returning through legacy migration or an in-flight read', () => {
+    const filePath = createTempFile()
+    const dataDir = dirname(filePath)
+    const legacy = JSON.stringify({
+      version: 1,
+      series: {
+        'local|codex|default|weekly': {
+          windowMinutes: 10080,
+          points: [[BASE_MS / 1000, 37, null]]
+        },
+        'remote|codex|default|weekly': {
+          windowMinutes: 10080,
+          points: [[BASE_MS / 1000, 52, null]]
+        },
+        'local|claude|default|weekly': {
+          windowMinutes: 10080,
+          points: [[BASE_MS / 1000, 68, null]]
+        }
+      }
+    })
+    writeFileSync(filePath, legacy)
+
+    let now = BASE_MS
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      expect(readWindows(dataDir)).toMatchObject([
+        { account: 'unknown', window: 'weekly', used: 37, samples: 1, incomplete: true }
+      ])
+      expect(readWindows(dataDir)).toMatchObject([{ samples: 1 }])
+      now += HOUR_MS
+      clearWindows(dataDir)
+      now += HOUR_MS
+      const reading = makeCodexLimits({ updatedAt: now, sessionUsed: 23, weeklyUsed: 43 })
+      recordCodexQuota(dataDir, null, reading, BASE_MS)
+      expect(readWindows(dataDir)).toEqual([])
+      expect(readFileSync(filePath, 'utf-8')).toBe(legacy)
+
+      recordCodexQuota(dataDir, null, reading, now)
+      expect(readWindows(dataDir)).toMatchObject([
+        { window: 'session', used: 23, samples: 1 },
+        { window: 'weekly', used: 43, samples: 1 }
+      ])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('keeps unchanged Codex readings with reset jitter and drops the old forecast after a reset', () => {
+    const dataDir = dirname(createTempFile())
+    const account = opaqueAccount(JSON.stringify(['user-fixture', 'workspace-fixture']))
+    const resetAt = BASE_MS + 3 * HOUR_MS
+    let now = BASE_MS
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      for (const { used, jitter } of [
+        { used: 20, jitter: 0 },
+        { used: 20, jitter: 45_000 },
+        { used: 40, jitter: -20_000 }
+      ]) {
+        const reading = makeCodexLimits({
+          updatedAt: now,
+          sessionUsed: used,
+          weeklyUsed: 30,
+          sessionResetsAt: resetAt + jitter
+        })
+        recordCodexQuota(dataDir, account, { ...reading, weekly: null }, now - 1)
+        now += 15 * 60_000
+      }
+      expect(readWindows(dataDir)).toMatchObject([
+        {
+          account,
+          window: 'session',
+          resetAt,
+          firstAt: BASE_MS,
+          used: 40,
+          samples: 3,
+          incomplete: false,
+          pointsPerHour: 40,
+          exhaustAt: BASE_MS + 2 * HOUR_MS
+        }
+      ])
+
+      const reset = makeCodexLimits({
+        updatedAt: now,
+        sessionUsed: 5,
+        weeklyUsed: 30,
+        sessionResetsAt: resetAt + 2 * 60_000
+      })
+      recordCodexQuota(dataDir, account, { ...reset, weekly: null }, now - 1)
+      expect(readWindows(dataDir)).toMatchObject([
+        {
+          window: 'session',
+          resetAt: resetAt + 2 * 60_000,
+          samples: 1,
+          incomplete: false,
+          exhaustAt: null
+        },
+        {
+          window: 'session',
+          resetAt,
+          samples: 3,
+          incomplete: true,
+          pointsPerHour: null,
+          exhaustAt: null
+        }
+      ])
+
+      now += 60_000
+      const missing = makeCodexLimits({ updatedAt: now, sessionUsed: 0, weeklyUsed: 31 })
+      recordCodexQuota(dataDir, account, { ...missing, session: null }, now - 1)
+      expect(readWindows(dataDir)).toMatchObject([
+        { window: 'weekly', incomplete: false },
+        { window: 'session', incomplete: true, pointsPerHour: null, exhaustAt: null },
+        { window: 'session', incomplete: true, pointsPerHour: null, exhaustAt: null }
+      ])
+    } finally {
+      clock.mockRestore()
+    }
   })
 })

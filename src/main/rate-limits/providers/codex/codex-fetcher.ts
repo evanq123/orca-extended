@@ -42,6 +42,7 @@ import {
 } from './codex-app-server-spawn'
 import { codexUnavailable, stoppedWslHomeRefusal } from './codex-rate-limit-unavailable'
 import { readUnselectedSystemDefaultCodexUsage } from './codex-usage-routing'
+import { beginCodexQuotaObservation } from './codex-quota-observation'
 
 const RPC_TIMEOUT_MS = 10_000
 const REDEEM_RPC_TIMEOUT_MS = 20_000
@@ -147,11 +148,17 @@ export async function consumeCodexRateLimitResetCredit(options: {
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
+  const observation: { finish?: ReturnType<typeof beginCodexQuotaObservation> } = {}
+  const reading = await readCodexRateLimits(options, () => {
+    observation.finish = beginCodexQuotaObservation(options)
+  })
+  await observation.finish?.(reading)
+  return withUsageReadingAccount(reading, options?.readingAccount)
 }
 
 async function readCodexRateLimits(
-  options?: CodexRateLimitFetchOptions
+  options: CodexRateLimitFetchOptions | undefined,
+  observeQuota: () => void
 ): Promise<ProviderRateLimits> {
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
@@ -184,6 +191,7 @@ async function readCodexRateLimits(
     return codexApiKeyReading(apiSpend)
   }
 
+  observeQuota()
   if (options?.backendUsageOnly) {
     return readUnselectedSystemDefaultCodexUsage(options, fetchViaRpc)
   }

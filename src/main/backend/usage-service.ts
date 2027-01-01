@@ -142,6 +142,18 @@ export function createUsageService(host: UsageStoreHost) {
       }
     )
   })
+  handlers.set('codexUsage:historyV1', async (params) => {
+    const { cursorSchema, summaryPage } = await import('../codex-history/summary')
+    const cursor = cursorSchema.nullable().parse(params)
+    const scan = await stores.codexUsage.refresh()
+    if (!scan.enabled) {
+      return { version: 1, disabled: true }
+    }
+    if (scan.lastScanError) {
+      throw new Error('Codex usage scan failed')
+    }
+    return summaryPage(host.userDataPath, cursor)
+  })
   registerUsageQueries(handlers, 'codexUsage', stores.codexUsage, async () => {
     const t = await stores.codexUsage.getTodayTotals()
     return (
@@ -201,6 +213,27 @@ export function createUsageService(host: UsageStoreHost) {
   ): Promise<unknown> => {
     if (!accepting) {
       throw new Error('Usage service is stopping. Try again after Orca reconnects.')
+    }
+    if (privileged && method === 'codexUsage:dashboard') {
+      const { dashboard } = await import('../codex-history/dashboard')
+      const { pairs, request } = z
+        .object({
+          pairs: z.array(
+            z.object({
+              id: z.string(),
+              name: z.string(),
+              createdAt: z.number(),
+              pairingRevision: z.number().optional()
+            })
+          ),
+          request: z.unknown()
+        })
+        .parse(params)
+      return dashboard(host.userDataPath, pairs, request)
+    }
+    if (privileged && method === 'codexUsage:forgetHost') {
+      const { forgetHost } = await import('../codex-history/dashboard')
+      return forgetHost(host.userDataPath, z.string().parse(params))
     }
     if (privileged && method === 'claudeUsage:getAutomationRunUsage') {
       return stores.claudeUsage.getAutomationRunUsage(automationSchema.parse(params))

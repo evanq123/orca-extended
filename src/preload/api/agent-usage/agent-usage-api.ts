@@ -1,3 +1,4 @@
+import type { HistoryCommand, HistoryState } from '#shared/agent-usage/analytics/codex-history'
 import type { BudgetBridge } from '#shared/agent-usage/provider-budget'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
@@ -73,6 +74,7 @@ export type OpenCodeUsageApi = UsageProviderApi<OpenCodeUsageSnapshot, OpenCodeU
 export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdownKind>
 
 export type RateLimitsApi = BudgetBridge & {
+  codexHistory?: (request: HistoryCommand) => Promise<HistoryState | void>
   get: () => Promise<RateLimitState>
   getReadings?: (hostId?: string) => Promise<UsageReadingsSnapshot>
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<RateLimitState>

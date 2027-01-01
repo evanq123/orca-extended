@@ -1,4 +1,6 @@
 import { extractString } from '../../shared/text/trimmed-string'
+import { asPlainRecord, isPlainRecord } from '../../shared/validation/plain-record'
+import { opaqueAccount } from '../codex-history/events'
 import {
   buildCodexUsageEventKey,
   normalizeRawUsage,
@@ -22,61 +24,86 @@ export type CodexUsageParseContext = {
   currentModel: string | null
   currentTurnId?: string | null
   currentServiceTier?: string | null
+  settingsServiceTier?: string | null
+  currentEffort?: string | null
+  settingsEffort?: string | null
+  agent?: CodexUsageParsedEvent['agent']
   previousTotals: CodexUsageRawUsage | null
   totalOnlyBaselinePending?: boolean
 }
 
 function extractModel(value: unknown): string | null {
-  if (value == null || typeof value !== 'object') {
+  const record = asPlainRecord(value)
+  const info = asPlainRecord(record?.info)
+  return (
+    extractString(record?.model) ??
+    extractString(record?.model_name) ??
+    extractString(info?.model) ??
+    extractString(info?.model_name) ??
+    extractString(asPlainRecord(info?.metadata)?.model) ??
+    extractString(asPlainRecord(record?.metadata)?.model) ??
+    extractString(asPlainRecord(asPlainRecord(record?.collaboration_mode)?.settings)?.model)
+  )
+}
+
+function extractEffort(record: Record<string, unknown>): string | null {
+  const settings = asPlainRecord(asPlainRecord(record.collaboration_mode)?.settings)
+  return (
+    extractString(record.effort) ??
+    extractString(record.reasoning_effort) ??
+    extractString(record.model_reasoning_effort) ??
+    extractString(settings?.reasoning_effort)
+  )
+}
+
+function extractServiceTier(record: Record<string, unknown>): string | null {
+  if (!('service_tier' in record)) {
     return null
   }
-
-  const record = value as Record<string, unknown>
-  const direct = [extractString(record.model), extractString(record.model_name)].find(
-    (candidate) => candidate !== null
-  )
-  if (direct) {
-    return direct
-  }
-
-  if (record.info && typeof record.info === 'object') {
-    const info = record.info as Record<string, unknown>
-    const infoDirect = [extractString(info.model), extractString(info.model_name)].find(
-      (candidate) => candidate !== null
-    )
-    if (infoDirect) {
-      return infoDirect
-    }
-    if (info.metadata && typeof info.metadata === 'object') {
-      const metadata = info.metadata as Record<string, unknown>
-      const metadataModel = extractString(metadata.model)
-      if (metadataModel) {
-        return metadataModel
-      }
-    }
-  }
-
-  if (record.metadata && typeof record.metadata === 'object') {
-    const metadata = record.metadata as Record<string, unknown>
-    return extractString(metadata.model)
-  }
-
-  return null
+  return extractString(record.service_tier)?.toLowerCase() ?? 'standard'
 }
 
-/** Settings are a full snapshot: without a tier, Codex sends none and the standard price applies. */
-function extractServiceTier(settings: unknown): string | null {
-  return settings !== null && typeof settings === 'object' && 'service_tier' in settings
-    ? extractString(settings.service_tier)
-    : null
+function eventTier(tier: string | null | undefined): CodexUsageParsedEvent['tier'] {
+  if (tier === 'priority' || tier === 'fast') {
+    return 'fast'
+  }
+  return tier === 'standard' || tier === 'default' ? 'standard' : null
 }
 
-function readRootSessionId(meta: Record<string, unknown>): string | null {
-  const rootSessionId = extractString(meta.session_id)
-  const { source } = meta
-  const isSubagent = typeof source === 'object' && source !== null && 'subagent' in source
-  // Legacy subagent rollouts name themselves as the root, so theirs is unknown.
-  return isSubagent && rootSessionId === extractString(meta.id) ? null : rootSessionId
+// Homes share history and a thread can switch logins. Only use identity on the usage record itself.
+function eventAccount(record: Record<string, unknown>): string | null {
+  const user = extractString(record.chatgpt_user_id) ?? extractString(record.user_id)
+  const workspace =
+    extractString(record.chatgpt_account_id) ?? extractString(record.workspace_account_id)
+  return user && workspace ? opaqueAccount(JSON.stringify([user, workspace])) : null
+}
+
+function readSessionMeta(meta: Record<string, unknown>, context: CodexUsageParseContext): void {
+  // A fork may include another session_meta from the copied history.
+  if (context.agent) {
+    return
+  }
+  const id = extractString(meta.id)
+  const root = extractString(meta.session_id)
+  const source = asPlainRecord(meta.source)
+  const child = source?.subagent ?? source?.subAgent
+  const spawn = asPlainRecord(asPlainRecord(child)?.thread_spawn)
+  const isChild =
+    child != null ||
+    meta.source === 'subagent' ||
+    meta.thread_source === 'subagent' ||
+    meta.threadSource === 'subagent' ||
+    (root && id && root !== id)
+  context.agent = isChild ? 'subagent' : 'parent'
+  context.sessionId = id ?? context.sessionId
+  // A legacy subagent may name itself as the root. Only depth one identifies the root from a parent.
+  context.rootSessionId = isChild && root === id ? null : root
+  if (spawn?.depth === 1) {
+    context.rootSessionId ??= extractString(spawn.parent_thread_id)
+  }
+  context.sessionCwd = extractString(meta.cwd)
+  context.currentCwd ??= context.sessionCwd
+  context.currentModel ??= extractModel(meta)
 }
 
 export function parseCodexUsageRecord(
@@ -89,22 +116,17 @@ export function parseCodexUsageRecord(
   }
   let parsed: CodexUsageRawRecord
   try {
-    parsed = JSON.parse(line) as CodexUsageRawRecord
+    parsed = JSON.parse(line)
   } catch {
     return null
   }
 
-  if (!parsed.type || !parsed.payload) {
+  if (!parsed?.type || !isPlainRecord(parsed.payload)) {
     return null
   }
 
   if (parsed.type === 'session_meta') {
-    context.sessionId = extractString(parsed.payload.id) ?? context.sessionId
-    context.rootSessionId = readRootSessionId(parsed.payload)
-    context.sessionCwd = extractString(parsed.payload.cwd)
-    if (!context.currentCwd && context.sessionCwd) {
-      context.currentCwd = context.sessionCwd
-    }
+    readSessionMeta(parsed.payload, context)
     return null
   }
 
@@ -113,26 +135,41 @@ export function parseCodexUsageRecord(
     context.currentCwd =
       extractString(parsed.payload.cwd) ?? context.currentCwd ?? context.sessionCwd
     context.currentModel = extractModel(parsed.payload) ?? context.currentModel
+    context.currentEffort = extractEffort(parsed.payload) ?? context.settingsEffort
+    context.currentServiceTier = extractServiceTier(parsed.payload) ?? context.settingsServiceTier
     return null
   }
 
   if (parsed.type === 'event_msg' && parsed.payload.type === 'thread_settings_applied') {
     // A fork writes its own snapshot after the copied history, so the latest one always applies.
-    context.currentServiceTier = extractServiceTier(parsed.payload.thread_settings)
+    const settings = asPlainRecord(parsed.payload.thread_settings)
+    if (settings) {
+      // A settings snapshot without a tier explicitly restores standard pricing.
+      context.settingsServiceTier = extractServiceTier(settings) ?? 'standard'
+      context.currentServiceTier = context.settingsServiceTier
+      context.settingsEffort = extractEffort(settings)
+      context.currentEffort = context.settingsEffort ?? context.currentEffort
+      context.currentModel = extractModel(settings) ?? context.currentModel
+      context.currentCwd = extractString(settings.cwd) ?? context.currentCwd
+    }
     return null
   }
 
-  if (parsed.type !== 'event_msg' || parsed.payload.type !== 'token_count' || !parsed.timestamp) {
+  if (
+    parsed.type !== 'event_msg' ||
+    parsed.payload.type !== 'token_count' ||
+    typeof parsed.timestamp !== 'string'
+  ) {
     return null
   }
 
   const info = parsed.payload.info
-  if (info == null || typeof info !== 'object') {
+  if (!isPlainRecord(info)) {
     // Rate-limit updates legitimately emit token_count records with null info.
     return null
   }
 
-  const record = info as Record<string, unknown>
+  const record = info
   const totalUsage = normalizeRawUsage(record.total_token_usage)
   const lastUsage = normalizeRawUsage(record.last_token_usage)
   if (context.totalOnlyBaselinePending) {
@@ -180,8 +217,14 @@ export function parseCodexUsageRecord(
   const isLongContext = lastUsage !== null && delta.inputTokens > LONG_CONTEXT_THRESHOLD_TOKENS
   const resolvedModel = extractModel(parsed.payload) ?? context.currentModel
   const hasInferredPricing = resolvedModel === null
+  const tier =
+    extractServiceTier(record) ?? extractServiceTier(parsed.payload) ?? context.currentServiceTier
 
   return {
+    agent: context.agent ?? null,
+    effort: extractEffort(record) ?? extractEffort(parsed.payload) ?? context.currentEffort ?? null,
+    tier: eventTier(tier),
+    account: eventAccount(record) ?? eventAccount(parsed.payload),
     sessionId: context.sessionId,
     rootSessionId: context.rootSessionId,
     timestamp: parsed.timestamp,
@@ -192,7 +235,7 @@ export function parseCodexUsageRecord(
       lastUsage
     ),
     cwd: context.currentCwd ?? context.sessionCwd,
-    model: labelCodexModelForTier(resolvedModel, context.currentServiceTier),
+    model: labelCodexModelForTier(resolvedModel, tier),
     hasInferredPricing,
     inputTokens: delta.inputTokens,
     cachedInputTokens: delta.cachedInputTokens,
