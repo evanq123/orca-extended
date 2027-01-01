@@ -7,6 +7,7 @@
 import type { Dirent } from 'node:fs'
 import { readdir, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { antigravitySessionSlotsRoot } from '../sessions/antigravity-session-slot-paths'
 import { inCredentialFileOrder } from '../../credentials/credential-file-io'
 import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import {
@@ -235,9 +236,6 @@ export async function publishStrandedAgyLogin(
   }
   return inTurn(userHome, () => publishInTurn(folders, userHome, checkKeychain, env))
 }
-
-export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
-  join(dataDirectory, 'agy-sessions')
 
 /** `publishStrandedAgyLogin` over every chat slot under Orca's `dataDirectory`, for a caller that
  *  just read whether agy has its keychain item. True when a login was published. */

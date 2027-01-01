@@ -33,11 +33,21 @@ export async function backfillAcpHistory(
         return
       }
       rememberCutoff(db, serverTracking ? Date.now() : since)
-      const pending = db.prepare('SELECT cutoff FROM acp_backfill WHERE revision IS NULL').get()
+      // The first Antigravity importer missed isolated session slots and alternate managed homes.
+      // Keep the original consent boundary. A new revision makes peers replace their old totals.
+      const coverage = provider === 'antigravity' ? 2 : 1
+      const pending = db
+        .prepare('SELECT cutoff FROM acp_backfill WHERE revision IS NULL OR coverage<?')
+        .get(coverage)
       if (!pending) {
         return
       }
-      return { since, cutoff: Number(pending.cutoff), generation: String(state.generation) }
+      return {
+        coverage,
+        since,
+        cutoff: Number(pending.cutoff),
+        generation: String(state.generation)
+      }
     },
     provider
   )

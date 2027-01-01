@@ -52,8 +52,13 @@ export function withHistory<T>(
     `)
     if (acp) {
       db.exec(`CREATE TABLE IF NOT EXISTS acp_backfill (
-        id INTEGER PRIMARY KEY CHECK(id=1), cutoff INTEGER NOT NULL, revision TEXT, incomplete INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY CHECK(id=1), cutoff INTEGER NOT NULL, revision TEXT, incomplete INTEGER NOT NULL DEFAULT 0, coverage INTEGER NOT NULL DEFAULT 1
       )`)
+      if (
+        !db.prepare("SELECT 1 FROM pragma_table_info('acp_backfill') WHERE name='coverage'").get()
+      ) {
+        db.exec('ALTER TABLE acp_backfill ADD COLUMN coverage INTEGER NOT NULL DEFAULT 1')
+      }
       if (!db.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name='saved'").get()) {
         db.exec('ALTER TABLE events ADD COLUMN saved INTEGER NOT NULL DEFAULT 0')
       }
@@ -144,7 +149,13 @@ export function recordEvents(
   events: CodexEvent[],
   provider: UsageHistoryProvider = 'codex',
   options: {
-    backfill?: { cutoff: number; since: number; generation: string; incomplete: boolean }
+    backfill?: {
+      coverage: number
+      cutoff: number
+      since: number
+      generation: string
+      incomplete: boolean
+    }
     correctionsOnly?: boolean
     estimate?: (event: CodexEvent) => number | null
     serverTracking?: boolean
@@ -173,11 +184,18 @@ export function recordEvents(
           }
           // A concurrent clear, opt-out or completed scan invalidates this entire batch.
           const claimed = db
-            .prepare(`UPDATE acp_backfill SET revision=?,incomplete=?
-            WHERE revision IS NULL AND cutoff=? AND EXISTS (
+            .prepare(`UPDATE acp_backfill SET revision=?,incomplete=?,coverage=?
+            WHERE (revision IS NULL OR coverage<?) AND cutoff=? AND EXISTS (
               SELECT 1 FROM history WHERE cleared=0 AND generation=?
             )`)
-            .run(randomUUID(), Number(backfill.incomplete), backfill.cutoff, backfill.generation)
+            .run(
+              randomUUID(),
+              Number(backfill.incomplete),
+              backfill.coverage,
+              backfill.coverage,
+              backfill.cutoff,
+              backfill.generation
+            )
           if (!claimed.changes) {
             return
           }

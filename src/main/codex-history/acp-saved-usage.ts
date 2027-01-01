@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { lstat, open, opendir } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { AcpHistoryProvider, CodexEvent } from '#shared/agent-usage/analytics/codex-history'
 import {
@@ -11,7 +11,9 @@ import {
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import { acpHistoryFingerprint, grokTotals } from './acp-counters'
-import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../antigravity/chat/antigravity-chat-home'
+import { ANTIGRAVITY_CHAT_HOME_FOLDERS } from '../antigravity/chat/antigravity-chat-home'
+import { antigravitySessionSlotRoots } from '../antigravity/sessions/antigravity-session-slot-paths'
+import { isNativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 
 const maxFileBytes = 64 * 1024 * 1024
 const maxEvents = 250_000
@@ -218,7 +220,9 @@ async function readAntigravity(session: string, add: Add) {
   return true
 }
 
-export function savedUsageRoots(dir: string, provider: AcpHistoryProvider): [string, string[]][] {
+type UsageRoot = [root: string, parts: string[], kind?: 'slots']
+
+export function savedUsageRoots(dir: string, provider: AcpHistoryProvider): UsageRoot[] {
   const home = homedir()
   if (provider === 'grok') {
     const grok = resolveAbsoluteDirOverride(process.env.GROK_HOME, join(home, '.grok'))
@@ -230,25 +234,61 @@ export function savedUsageRoots(dir: string, provider: AcpHistoryProvider): [str
       gemini,
       [name, 'brain']
     ]),
-    [dir, [ANTIGRAVITY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME, 'brain']]
+    ...ANTIGRAVITY_CHAT_HOME_FOLDERS.map((name): UsageRoot => [
+      dir,
+      [name, ANTIGRAVITY_ACP_HOME, 'brain']
+    ]),
+    ...antigravitySessionSlotRoots(dir).map((path): UsageRoot => [
+      dirname(path),
+      [basename(path)],
+      'slots'
+    ])
   ]
+}
+
+// Enter only Orca's hashed slots and their transcript trees. Never recurse through a chat home.
+async function* sessionDirectories(roots: UsageRoot[], failed: () => void): AsyncGenerator<string> {
+  for (const [root, parts, kind] of roots) {
+    try {
+      const dir = await directory(root, parts)
+      if (!dir) {
+        continue
+      }
+      if (kind !== 'slots') {
+        yield dir
+        continue
+      }
+      for await (const slot of await opendir(dir)) {
+        if (!slot.isDirectory() || !isNativeChatScratchFolderName(slot.name)) {
+          continue
+        }
+        const brain = await directory(dir, [slot.name, 'brain']).catch(() => {
+          failed()
+        })
+        if (brain) {
+          yield brain
+        }
+      }
+    } catch {
+      failed()
+    }
+  }
 }
 
 export async function scanSavedUsage(
   provider: AcpHistoryProvider,
-  roots: [string, string[]][],
+  roots: UsageRoot[],
   from: number,
   before: number,
   progress: (count: number) => void
 ) {
   const entries = new Map<string, CodexEvent | null>()
   let incomplete = false
-  for (const [root, parts] of roots) {
+  const directories = sessionDirectories(roots, () => {
+    incomplete = true
+  })
+  for await (const dir of directories) {
     try {
-      const dir = await directory(root, parts)
-      if (!dir) {
-        continue
-      }
       for await (const folder of await opendir(dir)) {
         if (!folder.isDirectory() || !safeId.test(folder.name)) {
           continue

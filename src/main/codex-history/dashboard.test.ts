@@ -600,3 +600,66 @@ it('ignores a linked usage file and conflicting copies of the same turn on a sta
     true
   )
 })
+
+it('repairs a completed Antigravity import once across isolated chat folders with the original cutoff', async () => {
+  const provider = 'antigravity'
+  vi.stubEnv('GEMINI_HOME', join(remote, 'gemini'))
+  vi.stubEnv('USERPROFILE', remote)
+  try {
+    const write = (store: string, index: number, at = now - 10) => {
+      const logs = join(store, 'brain', 'private-id', '.system_generated', 'logs')
+      mkdirSync(logs, { recursive: true })
+      writeFileSync(
+        join(logs, 'transcript.jsonl'),
+        JSON.stringify({
+          type: 'PLANNER_RESPONSE',
+          status: 'DONE',
+          step_index: index,
+          created_at: new Date(at).toISOString(),
+          input_tokens: index,
+          output_tokens: 1
+        })
+      )
+    }
+    const slot = (name: string) => join(remote, 'agy-sessions', name.repeat(32))
+    const readPage = () => summaryPage(remote, null, provider, true)
+    const scan = () => backfillAcpHistory(remote, provider, () => {})
+    dashboard(remote, [], { kind: 'tracking', enabled: true }, provider)
+    write(join(remote, 'gemini', 'antigravity-cli'), 1)
+    await scan()
+    const originalPage = readPage()
+    expect(originalPage.groups).toMatchObject([{ input: 1, output: 1 }])
+    // Recreate the previous release branch's completed import without a coverage marker.
+    withHistory(
+      remote,
+      (db) => {
+        if (
+          db.prepare("SELECT 1 FROM pragma_table_info('acp_backfill') WHERE name='coverage'").get()
+        ) {
+          db.exec('ALTER TABLE acp_backfill DROP COLUMN coverage')
+        }
+      },
+      provider
+    )
+    vi.setSystemTime(now + 100)
+    write(slot('a'), 2)
+    write(slot('b'), 2)
+    write(slot('c'), 3, now + 1)
+    write(slot('z'), 4)
+    write(join(remote, 'antigravity-api-v2', 'antigravity-acp'), 5)
+    write(join(remote, 'antigravity-agy-chat', 'antigravity-acp'), 6)
+    await Promise.all([scan(), scan()])
+    const repaired = summaryPage(remote, originalPage.cursor, provider, true)
+    expect(repaired.groups).toMatchObject([{ input: 14, output: 4, saved: 1 }])
+    expect(repaired.cursor.generation).not.toBe(originalPage.cursor.generation)
+    expect(repaired.source).toBe(originalPage.source)
+    write(slot('d'), 7)
+    await scan()
+    expect(readPage()).toEqual(repaired)
+    dashboard(remote, [], { kind: 'clear' }, provider)
+    await scan()
+    expect(readPage().groups).toEqual([])
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
