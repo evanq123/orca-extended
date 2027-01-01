@@ -1,3 +1,4 @@
+import { historyProviders } from '#shared/agent-usage/analytics/codex-history'
 import { onRuntimeEnvironmentRemoved } from '../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { app, ipcMain, powerMonitor } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
@@ -146,7 +147,7 @@ export function startUsageBackend(usageWorktrees: UsageWorktreeHistory): {
   // Main owns the core here, serve mode included: never a runtime child, whatever the env switch says.
   const backend = new BackendSupervisor(usageWorktrees, { role: 'usage' })
   state.backend = backend
-  for (const provider of ['codex', 'claude'] as const) {
+  for (const provider of historyProviders) {
     ipcMain.handle(`rateLimits:${provider}History`, async (event, request: unknown) => {
       const { isFullTrustUIRendererMainFrame } = await import('../ipc/ui')
       if (!isFullTrustUIRendererMainFrame(event)) {

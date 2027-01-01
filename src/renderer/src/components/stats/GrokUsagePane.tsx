@@ -10,11 +10,15 @@ import { formatUpdatedAt } from './usage-formatters'
 import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { appStoreActions } from '@/store/actions'
 
-export function GrokUsagePane(): React.JSX.Element {
+export function GrokUsagePane({
+  showCredits = true
+}: {
+  showCredits?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const grok = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
-  const { limits: drawnUsage } = useUsageAfterReset(grok)
+  const { limits: drawnUsage } = useUsageAfterReset(showCredits ? grok : null)
   const grokAuthConfigured = useAppStoreKey(
     'rateLimits',
     (rateLimits) => rateLimits.grokAuthConfigured
@@ -121,30 +125,27 @@ export function GrokUsagePane(): React.JSX.Element {
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <StatCard
-          label={t('auto.components.stats.GrokUsagePane.e5a6b7c8d9', 'Weekly credits used')}
-          value={weeklyPercent !== null ? `${weeklyPercent}%` : '—'}
-          icon={<Sparkles className="size-4" />}
-        />
-        <StatCard
-          label={t('auto.components.stats.GrokUsagePane.f6b7c8d9e0', 'Billing period reset')}
-          value={grok?.weekly?.resetDescription ?? '—'}
-          icon={<CalendarClock className="size-4" />}
-        />
-      </div>
+      {showCredits && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <StatCard
+            label={t('auto.components.stats.GrokUsagePane.e5a6b7c8d9', 'Weekly credits used')}
+            value={weeklyPercent !== null ? `${weeklyPercent}%` : '—'}
+            icon={<Sparkles className="size-4" />}
+          />
+          <StatCard
+            label={t('auto.components.stats.GrokUsagePane.f6b7c8d9e0', 'Billing period reset')}
+            value={grok?.weekly?.resetDescription ?? '—'}
+            icon={<CalendarClock className="size-4" />}
+          />
+        </div>
+      )}
 
       {grok?.usageMetadata?.authProvenance ? (
         <p className="px-1 text-xs text-muted-foreground">{grok.usageMetadata.authProvenance}</p>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2 px-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-auto gap-1 px-0 text-xs"
-          onClick={openGrokAccounts}
-        >
+        <Button variant="link-quiet" size="inlineText" onClick={openGrokAccounts}>
           {t('auto.components.stats.GrokUsagePane.a7b8c9d0e1', 'Grok account settings')}
           <ExternalLink className="size-3" />
         </Button>

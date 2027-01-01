@@ -1,3 +1,5 @@
+import { isAcpHistory } from '#shared/agent-usage/analytics/codex-history'
+import { acpTrackingEnabled, recordEvents } from '../../codex-history/events'
 import { dashboard, forgetHost } from '../../codex-history/dashboard'
 import { recordCodexQuota } from '../../codex-history/quota'
 import { summaryPage, cursorSchema } from '../../codex-history/summary'
@@ -68,13 +70,27 @@ function createProgressReporter(id: number): (count: number) => void {
 
 function runHistory(dir: string, task: HistoryTask): unknown {
   switch (task.kind) {
+    case 'prompt':
+      return recordEvents(dir, [task.event], task.provider, { serverTracking: task.serverTracking })
     case 'dashboard':
       return dashboard(dir, task.pairs, task.request, task.provider)
     case 'forget':
       return forgetHost(dir, task.host, task.provider)
     case 'summary':
+      if (
+        isAcpHistory(task.provider) &&
+        !(task.serverTracking ?? acpTrackingEnabled(dir, task.provider))
+      ) {
+        return { version: 1, disabled: true }
+      }
       return summaryPage(dir, cursorSchema.nullable().parse(task.cursor), task.provider)
     case 'record':
+      if (
+        isAcpHistory(task.provider) &&
+        !(task.serverTracking ?? acpTrackingEnabled(dir, task.provider, task.startedAt))
+      ) {
+        return
+      }
       return recordCodexQuota(dir, task.account, task.reading, task.startedAt, task.provider)
   }
 }

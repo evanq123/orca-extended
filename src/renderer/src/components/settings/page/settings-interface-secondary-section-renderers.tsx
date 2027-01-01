@@ -185,8 +185,8 @@ export function renderStatsSettingsSection(
       id="stats"
       title={t('auto.components.settings.Settings.084f34826d', 'Stats & usage')}
       description={t(
-        'auto.components.settings.Settings.8acf3f22e0',
-        'Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.'
+        'fork.stats.description',
+        'Orca activity, agent token usage, and provider limits.'
       )}
       searchEntries={navigation.getSectionSearchEntries('stats')}
     >
@@ -205,6 +205,12 @@ export function renderStatsSettingsSection(
                     ) : undefined,
                     claude: window.api?.rateLimits?.claudeHistory ? (
                       <UsageHistoryPane key="claude" provider="claude" />
+                    ) : undefined,
+                    grok: window.api?.rateLimits?.grokHistory ? (
+                      <UsageHistoryPane key="grok" provider="grok" />
+                    ) : undefined,
+                    antigravity: window.api?.rateLimits?.antigravityHistory ? (
+                      <UsageHistoryPane key="antigravity" provider="antigravity" />
                     ) : undefined
                   }
                 : undefined

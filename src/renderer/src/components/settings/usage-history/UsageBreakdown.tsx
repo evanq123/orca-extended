@@ -15,7 +15,8 @@ import {
 import {
   dimensionValue,
   dimensions,
-  providerCounters,
+  providerMetrics,
+  isAcpHistory,
   type Metric,
   type UsageHistoryProvider,
   groupUsage,
@@ -78,6 +79,7 @@ export function UsageBreakdown({
   const [selected, setGroup] = useState<Dimension>('model')
   const { start, end } = period
   const { hosts, days } = data
+  const reported = isAcpHistory(provider)
   const keys = useMemo(() => dimensions.filter((dimension) => dimension in filters), [filters])
   const rows = useMemo(() => {
     return days.filter(
@@ -88,10 +90,12 @@ export function UsageBreakdown({
     )
   }, [days, start, end, filters, keys])
 
-  const choices = dimensions.filter(
-    (key) =>
-      (key !== 'effort' && key !== 'tier') || rows.some((row) => row[key] && row[key] !== 'unknown')
-  )
+  const choices = dimensions.filter((key) => {
+    if (key === 'effort' || key === 'tier' || (reported && (key === 'agent' || key === 'root'))) {
+      return !reported && rows.some((row) => row[key] && row[key] !== 'unknown')
+    }
+    return !reported || (key !== 'project' && key !== 'session') || rows.some((row) => row[key])
+  })
   const group = choices.includes(selected) ? selected : 'model'
   const labels: Record<Dimension, string> = {
     model: t('fork.stats.dashboard.model', 'Model'),
@@ -160,10 +164,17 @@ export function UsageBreakdown({
           <UsageChart provider={provider} rows={rows} period={period} selectPeriod={selectPeriod} />
           <SettingsGroup
             title={t('fork.stats.dashboard.breakdown', 'Usage breakdown')}
-            description={t(
-              'fork.stats.dashboard.drill',
-              'Select a name to filter the chart and table. Parent sessions include their known subagents.'
-            )}
+            description={
+              reported
+                ? t(
+                    'fork.stats.dashboard.reportedDrill',
+                    'Select a name to filter the chart and table.'
+                  )
+                : t(
+                    'fork.stats.dashboard.drill',
+                    'Select a name to filter the chart and table. Parent sessions include their known subagents.'
+                  )
+            }
             action={
               <div className="flex flex-wrap items-center gap-2">
                 <DashboardSelect<Dimension>
@@ -188,18 +199,28 @@ export function UsageBreakdown({
             />
           </SettingsGroup>
           <p className="text-xs text-muted-foreground">
-            {t(
-              'fork.stats.dashboard.redaction',
-              'CSV uses aliases for accounts, machines, projects and sessions. Remote summaries omit projects and session IDs. An asterisk marks a partial cost.'
-            )}
+            {reported
+              ? t(
+                  'fork.stats.dashboard.reportedRedaction',
+                  'CSV uses aliases for accounts, machines, projects, sessions, and models.'
+                )
+              : t(
+                  'fork.stats.dashboard.redaction',
+                  'CSV uses aliases for accounts, machines, projects and sessions. Remote summaries omit projects and session IDs. An asterisk marks a partial cost.'
+                )}
           </p>
         </>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {t(
-            'fork.stats.dashboard.noRows',
-            'No token records match. Check usage tracking or choose a different date range or machine.'
-          )}
+          {reported
+            ? t(
+                'fork.stats.dashboard.noReportedRows',
+                'No reported token usage matches these filters.'
+              )
+            : t(
+                'fork.stats.dashboard.noRows',
+                'No token records match. Check usage tracking or choose a different date range or machine.'
+              )}
         </p>
       )}
     </>
@@ -250,14 +271,14 @@ function UsageTable({
     [rows, group, hosts, sort, t, locale]
   )
 
-  const counters = providerCounters[provider]
-  const sortKeys: SortKey[] = ['label', ...counters, 'costUsd']
+  const metrics = providerMetrics(provider)
+  const sortKeys: SortKey[] = ['label', ...metrics]
   const columns: Record<SortKey, string> = {
     ...metricLabels(t, provider),
     label,
     total: t('fork.stats.dashboard.tokens', 'Tokens'),
     cached:
-      provider === 'claude'
+      provider !== 'codex'
         ? t('fork.stats.dashboard.reads', 'Reads')
         : t('fork.stats.dashboard.cachedShort', 'Cached'),
     cacheWrite: t('fork.stats.dashboard.writes', 'Writes'),
@@ -312,15 +333,12 @@ function UsageTable({
                     {item.label}
                   </Button>
                 </th>
-                {counters.map((key) => (
+                {metrics.map((key) => (
                   <td key={key} className="px-1">
                     {displayMetric(key, item[key], locale)}
+                    {key === 'costUsd' && item.partial && item.costUsd !== null && '*'}
                   </td>
                 ))}
-                <td className="px-1">
-                  {displayMetric('costUsd', item.costUsd, locale)}
-                  {item.partial && item.costUsd !== null && '*'}
-                </td>
               </tr>
             ))}
           </tbody>

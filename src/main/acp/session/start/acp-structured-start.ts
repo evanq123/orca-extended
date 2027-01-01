@@ -142,6 +142,9 @@ export async function startAcpStructuredSession(
       children.endedBeforeAcquire.delete(sessionId)
     }
     let launchAccount = acquisition.launchAccount
+    if (savedManagedAccount && launchAccount.kind !== 'kept') {
+      session.managedAccountId = launchedAccountId
+    }
     if (launchAccount.kind !== 'kept' && (launchedAccountId !== undefined || savedManagedAccount)) {
       const movedAccountHome = launchAccount.movedAccountHome
       const accountHome = launchAccount.kind === 'fresh' ? launchAccount.accountHome : undefined

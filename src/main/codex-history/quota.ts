@@ -1,7 +1,14 @@
 import { closeSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CodexWindow, UsageHistoryProvider } from '#shared/agent-usage/analytics/codex-history'
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  isAcpHistory,
+  type CodexWindow,
+  type UsageHistoryProvider
+} from '#shared/agent-usage/analytics/codex-history'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   DEFAULT_USAGE_READINGS_ACCOUNT_KEY,
   LOCAL_USAGE_READINGS_HOST_ID,
@@ -14,6 +21,11 @@ import SyncDatabase from '../sqlite/sync-database'
 import { oldestDay, transaction } from './events'
 
 import {
+  ANTIGRAVITY_QUOTA_HISTORY_FILE,
+  ANTIGRAVITY_WINDOW,
+  antigravityWindowId,
+  GROK_QUOTA_HISTORY_FILE,
+  opaqueAntigravityAccount,
   opaqueAccount,
   opaqueClaudeAccount,
   CLAUDE_QUOTA_HISTORY_FILE,
@@ -29,15 +41,23 @@ const MAX_TREND_GAP_MS = 45 * MINUTE_MS
 const RESET_JITTER_MS = MINUTE_MS
 const MAX_LEGACY_BYTES = 2 * 1024 * 1024
 const UNKNOWN = 'unknown'
-type Window = 'session' | 'weekly' | 'monthly' | 'fableWeekly'
-const WINDOWS: Record<UsageHistoryProvider, readonly Window[]> = {
+const QUOTA_FILES = {
+  antigravity: ANTIGRAVITY_QUOTA_HISTORY_FILE,
+  grok: GROK_QUOTA_HISTORY_FILE,
+  claude: CLAUDE_QUOTA_HISTORY_FILE,
+  codex: CODEX_QUOTA_HISTORY_FILE
+}
+type StandardWindow = 'session' | 'weekly' | 'monthly' | 'fableWeekly'
+const WINDOWS: Record<UsageHistoryProvider, readonly StandardWindow[]> = {
+  antigravity: [],
+  grok: ['weekly', 'monthly'],
   codex: ['session', 'weekly', 'monthly'],
   claude: ['session', 'weekly', 'monthly', 'fableWeekly']
 }
 
 type Sample = {
   account: string
-  window: Window
+  window: string
   minutes: number
   cycle: number
   at: number
@@ -49,16 +69,20 @@ type WindowSummary = Pick<
   CodexWindow,
   'account' | 'minutes' | 'firstAt' | 'lastAt' | 'used' | 'samples'
 > & {
-  window: Window
+  window: string
   minutes: number
   cycle: number
   live: number
+  latestAt: number | null
   reported: number | null
   rank: number
 }
 
-function isWindow(provider: UsageHistoryProvider, window: string): window is Window {
-  return WINDOWS[provider].some((name) => name === window)
+export function isWindow(provider: UsageHistoryProvider, window: string): boolean {
+  return provider === 'antigravity'
+    ? ANTIGRAVITY_WINDOW.test(window)
+    : (provider === 'grok' && window === UNKNOWN) ||
+        WINDOWS[provider].some((name) => name === window)
 }
 
 function cutoff(now: number): number {
@@ -67,10 +91,7 @@ function cutoff(now: number): number {
 
 function open(dataDir: string, provider: UsageHistoryProvider): SyncDatabase {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })
-  const path = join(
-    dataDir,
-    provider === 'claude' ? CLAUDE_QUOTA_HISTORY_FILE : CODEX_QUOTA_HISTORY_FILE
-  )
+  const path = join(dataDir, QUOTA_FILES[provider])
   closeSync(openSync(path, 'a', 0o600))
   hardenSqliteDatabaseFiles(path)
   const db = new SyncDatabase(path, { timeout: 100 })
@@ -127,7 +148,9 @@ function makeSample(args: Omit<Sample, 'cycle'> & { resetAt: number | null }): S
   return {
     ...sample,
     cycle:
-      resetAt && resetAt > 0 ? resetAt : -1 - Math.floor(sample.at / (sample.minutes * MINUTE_MS))
+      resetAt && resetAt > 0
+        ? resetAt
+        : -1 - Math.floor(sample.at / ((sample.minutes || 1440) * MINUTE_MS))
   }
 }
 
@@ -170,8 +193,8 @@ function readLegacy(dataDir: string, now: number, provider: UsageHistoryProvider
   }
   const earliest = cutoff(now)
   const samples: Sample[] = []
-  for (const [key, series] of Object.entries(legacy.snapshot.series)) {
-    const parsed = parseUsageReadingSeriesKey(key)
+  for (const [seriesKey, series] of Object.entries(legacy.snapshot.series)) {
+    const parsed = parseUsageReadingSeriesKey(seriesKey)
     if (
       !parsed ||
       parsed.hostId !== LOCAL_USAGE_READINGS_HOST_ID ||
@@ -180,13 +203,21 @@ function readLegacy(dataDir: string, now: number, provider: UsageHistoryProvider
     ) {
       continue
     }
+    // Grok's chart used one system slot for every login. Only saved Antigravity IDs identify a login.
+    const key = normalizeUsageReadingAccountKey(parsed.accountKey)
     const opaque = provider === 'claude' ? opaqueClaudeAccount : opaqueAccount
     const account =
-      normalizeUsageReadingAccountKey(parsed.accountKey) === DEFAULT_USAGE_READINGS_ACCOUNT_KEY
+      key === DEFAULT_USAGE_READINGS_ACCOUNT_KEY || provider === 'grok'
         ? UNKNOWN
-        : opaque(JSON.stringify(['legacy', parsed.accountKey]))
+        : provider === 'antigravity'
+          ? opaqueAntigravityAccount(key)
+          : opaque(JSON.stringify(['legacy', parsed.accountKey]))
     for (const [seconds, used, resetSeconds] of series.points) {
       const at = seconds * 1000
+      // The old Grok chart cannot distinguish inferred zero weeks from reported percentages.
+      if (provider === 'grok' && parsed.windowKey === 'weekly' && used === 0) {
+        continue
+      }
       if (at >= earliest && at <= now) {
         samples.push(
           makeSample({
@@ -209,21 +240,24 @@ function importLegacy(
   db: SyncDatabase,
   dataDir: string,
   now: number,
-  provider: UsageHistoryProvider
+  provider: UsageHistoryProvider,
+  startedAt?: number
 ): void {
   if (readMeta(db, 'legacy_imported') > 0) {
     return
   }
   const samples = readLegacy(dataDir, now, provider)
-  if (!samples) {
+  if (!samples && !isAcpHistory(provider)) {
     return
   }
+  // The chart can already contain this live reading, rounded down to whole seconds.
+  const before = startedAt && isAcpHistory(provider) ? Math.floor(startedAt / 1000) * 1000 : now + 1
   transaction(db, () => {
     if (readMeta(db, 'legacy_imported') === 0) {
       const cleared = readMeta(db, 'cleared_at')
       insertSamples(
         db,
-        samples.filter(({ at }) => at > cleared)
+        (samples ?? []).filter(({ at }) => at > cleared && at < before)
       )
       writeMeta(db, 'legacy_imported', 1)
     }
@@ -240,11 +274,18 @@ export function recordCodexQuota(
 ): void {
   const now = Date.now()
   const at = reading.updatedAt
+  const source = reading.usageMetadata?.source
+  const acp = isAcpHistory(provider)
   if (
     reading.provider !== provider ||
     reading.status !== 'ok' ||
     reading.error !== null ||
     reading.usageMetadata?.apiKeyBilling ||
+    reading.usageMetadata?.chatBilledMethod ||
+    reading.usageMetadata?.unsupportedUsage ||
+    (acp && source !== 'cli' && !(provider === 'grok' && source === 'oauth')) ||
+    (acp && now - at > MAX_LIVE_AGE_MS) ||
+    !Number.isSafeInteger(startedAt) ||
     !Number.isSafeInteger(at) ||
     at < startedAt ||
     at > now
@@ -254,17 +295,20 @@ export function recordCodexQuota(
   const opaque = account ?? UNKNOWN
   let windows = 0
   const samples: Sample[] = []
-  for (const [index, window] of WINDOWS[provider].entries()) {
-    const value = reading[window]
+  const add = (window: string, value: RateLimitWindow | null | undefined): boolean => {
     if (
       !value ||
       !Number.isFinite(value.usedPercent) ||
       !Number.isSafeInteger(value.windowMinutes) ||
-      value.windowMinutes <= 0
+      value.windowMinutes < 0 ||
+      (value.windowMinutes === 0 && provider !== 'antigravity' && window !== UNKNOWN) ||
+      (acp &&
+        (value.usedPercent < 0 ||
+          value.usedPercent > 100 ||
+          (value.resetsAt !== null && value.resetsAt <= at)))
     ) {
-      continue
+      return false
     }
-    windows |= 1 << index
     samples.push(
       makeSample({
         account: opaque,
@@ -274,20 +318,44 @@ export function recordCodexQuota(
         used: Math.min(100, Math.max(0, value.usedPercent)),
         resetAt:
           value.resetsAt !== null && Number.isSafeInteger(value.resetsAt) ? value.resetsAt : null,
-        live: 1
+        // Preserve the original live flag (0 = chart, 1 = live), distinguishing Grok billing.
+        live: provider === 'grok' && source === 'oauth' ? 2 : 1
       })
     )
+    return true
   }
-  if (samples.length === 0 && account === null) {
+  if (provider === 'antigravity') {
+    // Top-level session and weekly are rollups of these buckets, not extra allowances.
+    for (const bucket of reading.buckets ?? []) {
+      if (bucket.id) {
+        add(antigravityWindowId(bucket.id, bucket.windowMinutes, bucket.group), bucket)
+      }
+    }
+  } else {
+    for (const [index, window] of WINDOWS[provider].entries()) {
+      const value = reading[window]
+      const key = provider === 'grok' && value?.windowMinutes === 0 ? UNKNOWN : window
+      if (add(key, value)) {
+        windows |= 1 << index
+      }
+    }
+  }
+  if (samples.length === 0 && (account === null || acp)) {
     return
   }
   const partial = provider === 'claude' && reading.usageMetadata?.source === 'live-session'
   const db = open(dataDir, provider)
   try {
-    importLegacy(db, dataDir, now, provider)
+    importLegacy(db, dataDir, now, provider, startedAt)
     transaction(db, () => {
       if (startedAt <= readMeta(db, 'cleared_at')) {
         return
+      }
+      if (acp) {
+        const previous = db.prepare('SELECT at FROM quota_latest WHERE account = ?').get(opaque)
+        if (previous && Number(previous.at) >= at) {
+          return
+        }
       }
       insertSamples(db, samples)
       db.prepare(`
@@ -311,21 +379,21 @@ function periodKey({
   return `${account}|${window}|${cycle}`
 }
 
-type TrendPoint = Pick<Sample, 'at' | 'used'>
+type TrendPoint = Pick<Sample, 'at' | 'used' | 'live'>
 
 function readTrends(db: SyncDatabase, now: number): Map<string, TrendPoint[]> {
   const trends = new Map<string, TrendPoint[]>()
   const rows = db
     .prepare(`
-    SELECT account, window, cycle, at, used FROM quota_samples
-    WHERE at BETWEEN ? AND ? AND live = 1 AND cycle > ? AND account <> ?
+    SELECT account, window, cycle, at, used, live FROM quota_samples
+    WHERE at BETWEEN ? AND ? AND live > 0 AND cycle > ? AND account <> ?
       AND at >= cycle - minutes * ${MINUTE_MS}
     ORDER BY at
   `)
     .iterate(now - TREND_LOOKBACK_MS, now, now, UNKNOWN)
   for (const row of rows) {
     const key = `${String(row.account)}|${String(row.window)}|${String(row.cycle)}`
-    const point = { at: Number(row.at), used: Number(row.used) }
+    const point = { at: Number(row.at), used: Number(row.used), live: Number(row.live) }
     const points = trends.get(key)
     if (points) {
       points.push(point)
@@ -346,9 +414,13 @@ function summarize(
     row
   const resetAt = cycle > 0 ? cycle : null
   const coverageEnd = resetAt === null ? now : Math.min(now, resetAt)
-  const missing = reported !== null && (reported & (1 << WINDOWS[provider].indexOf(window))) === 0
+  const names: readonly string[] = WINDOWS[provider]
+  const missing = isAcpHistory(provider)
+    ? row.latestAt !== null && row.latestAt > lastAt
+    : reported !== null && (reported & (1 << names.indexOf(window))) === 0
   const incomplete =
     account === UNKNOWN ||
+    minutes <= 0 ||
     !live ||
     resetAt === null ||
     lastAt > resetAt ||
@@ -366,7 +438,8 @@ function summarize(
       points.every((point, index) => {
         const previous = points[index - 1]
         return (
-          !previous || (point.used >= previous.used && point.at - previous.at <= MAX_TREND_GAP_MS)
+          point.live === live &&
+          (!previous || (point.used >= previous.used && point.at - previous.at <= MAX_TREND_GAP_MS))
         )
       })
     ) {
@@ -382,7 +455,10 @@ function summarize(
   return {
     account,
     window,
-    minutes,
+    minutes: minutes || null,
+    ...(isAcpHistory(provider) && {
+      source: !live ? 'legacy' : live === 2 ? 'oauth' : 'cli'
+    }),
     resetAt,
     firstAt,
     lastAt,
@@ -396,24 +472,28 @@ function summarize(
 
 export function readWindows(
   dataDir: string,
-  provider: UsageHistoryProvider = 'codex'
+  provider: UsageHistoryProvider = 'codex',
+  allowLegacyImport = !isAcpHistory(provider)
 ): CodexWindow[] {
   const now = Date.now()
   const db = open(dataDir, provider)
   try {
-    importLegacy(db, dataDir, now, provider)
+    if (allowLegacyImport) {
+      importLegacy(db, dataDir, now, provider)
+    }
     prune(db, now)
     const trends = readTrends(db, now)
     const rows = db
       .prepare(`
       WITH periods AS (
         SELECT account, window, cycle, min(at) AS firstAt, max(at) AS lastAt,
-          count(*) AS samples, max(live) AS live
+          count(*) AS samples
         FROM quota_samples
         WHERE at BETWEEN ? AND ?
         GROUP BY account, window, cycle
       )
-      SELECT periods.*, sample.used, sample.minutes, quota_latest.windows AS reported,
+      SELECT periods.*, sample.used, sample.minutes, sample.live,
+        quota_latest.windows AS reported, quota_latest.at AS latestAt,
         row_number() OVER (
           PARTITION BY periods.account, periods.window
           ORDER BY periods.lastAt DESC, periods.cycle DESC

@@ -5388,7 +5388,6 @@
         "94a5afe910": "SSH Hosts",
         "40d80bad8a": "Beta",
         "de0c2907a1": "Remote Orca Servers",
-        "b351014180": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
         "d72a58b5b9": "Stats & Usage",
         "dcd0d9b74f": "Keyboard shortcuts for common actions.",
         "94295ebfb3": "Shortcuts",
@@ -8800,7 +8799,6 @@
             "0bba8ca244": "statistics",
             "0e2a0b6431": "usage",
             "372debfac0": "stats",
-            "26bb901fcd": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
             "cb2430ae6a": "Stats & Usage",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "subscription",
@@ -12478,7 +12476,6 @@
           "c40dadaac8": "Mobile",
           "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces.",
           "7686cb5c36": "Connect to a saved Orca server.",
-          "8acf3f22e0": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
           "a737a4bb22": "Keyboard shortcuts for common actions.",
           "23bf7a1ad4": "Shortcuts",
           "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
@@ -38115,11 +38112,35 @@
         "weekly": "Weekly limit",
         "weeklyUsage": "Weekly usage",
         "writes": "Writes",
-        "year": "Last 12 months"
+        "year": "Last 12 months",
+        "reportedPrompts": "Reported prompts",
+        "geminiPool": "Gemini",
+        "thirdPartyPool": "Third-party models",
+        "pool": "Pool {{id}}",
+        "unspecifiedPeriod": "Unspecified period",
+        "chartCache": "Chart cache",
+        "antigravityCli": "Antigravity CLI",
+        "grokCli": "Grok CLI",
+        "grokBilling": "Grok billing",
+        "reportedLimits": "Shows quota readings already available to Orca. Forecasts require recent readings in the same reset window. Reset times are local.",
+        "noReportedCurrent": "No unexpired windows have been recorded.",
+        "reportedDrill": "Select a name to filter the chart and table.",
+        "reportedRedaction": "CSV uses aliases for accounts, machines, projects, sessions, and models.",
+        "noReportedRows": "No reported token usage matches these filters.",
+        "reportedIncludes": "Input includes cache reads and writes. Output includes reasoning. These breakdowns sum only reported values. A dash means no value was reported.",
+        "reportedTrackingHelp": "Keep token counts reported by {{name}} for new Orca Chat prompts and quota readings already available to Orca on this computer.",
+        "refreshHistory": "Refresh history",
+        "reportedTracking": "Track {{name}} usage on this computer",
+        "reportedTrackingOff": "Usage tracking is off on this computer.",
+        "reportedCoverage": "Totals cover Orca Chat prompts that returned token counts while tracking was enabled. Accounts appear as Unknown when the account could not be identified."
       },
       "search": {
-        "projectSpending": "project spending"
-      }
+        "projectSpending": "project spending",
+        "antigravity": "antigravity",
+        "quota": "quota"
+      },
+      "description": "Orca activity, agent token usage, and provider limits.",
+      "antigravity": "Antigravity"
     }
   }
 }

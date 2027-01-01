@@ -8,7 +8,13 @@ import {
 } from '@/components/ui/select'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCost, formatTokens } from '@/components/stats/usage-formatters'
-import type { DashboardData, Dimension, Metric, UsageHistoryProvider } from './usage-history'
+import {
+  isAcpHistory,
+  type DashboardData,
+  type Dimension,
+  type Metric,
+  type UsageHistoryProvider
+} from './usage-history'
 
 export function DashboardSelect<T extends string>({
   label,
@@ -89,15 +95,16 @@ export function metricLabels(t: Translate, provider: UsageHistoryProvider): Reco
     total: t('fork.stats.dashboard.total', 'Total tokens'),
     input: t('fork.stats.dashboard.input', 'Input'),
     cached:
-      provider === 'claude'
+      provider !== 'codex'
         ? t('fork.stats.dashboard.cacheRead', 'Cache reads')
         : t('fork.stats.dashboard.cached', 'Cached input'),
     cacheWrite: t('fork.stats.dashboard.cacheWrite', 'Cache writes'),
     cacheWrite1h: t('fork.stats.dashboard.cacheWrite1h', '1h writes'),
     output: t('fork.stats.dashboard.output', 'Output'),
     reasoning: t('fork.stats.dashboard.reasoning', 'Reasoning output'),
-    count:
-      provider === 'claude'
+    count: isAcpHistory(provider)
+      ? t('fork.stats.dashboard.reportedPrompts', 'Reported prompts')
+      : provider === 'claude'
         ? t('fork.stats.dashboard.turns', 'Turns')
         : t('fork.stats.dashboard.events', 'Events'),
     costUsd: t('fork.stats.dashboard.cost', 'Est. API cost')

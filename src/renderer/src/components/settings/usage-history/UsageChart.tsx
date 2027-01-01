@@ -7,8 +7,9 @@ import { DashboardSelect, metricLabels, displayMetric } from './DashboardControl
 import {
   chartUsage,
   summarize,
-  providerCounters,
+  providerMetrics,
   providerNames,
+  isAcpHistory,
   type UsageHistoryProvider,
   type Metric,
   type UsageDay,
@@ -38,7 +39,8 @@ export function UsageChart({
     [rows]
   )
   const labels = metricLabels(t, provider)
-  const metrics: Metric[] = [...providerCounters[provider], 'costUsd']
+  const metrics = providerMetrics(provider)
+  const reported = isAcpHistory(provider)
   const peak = Math.max(...points.map((p) => p[metric] ?? 0)) || 1
   const format = (value: number | undefined | null) =>
     value == null ? '—' : metric === 'costUsd' ? formatCost(value) : value.toLocaleString(locale)
@@ -134,16 +136,22 @@ export function UsageChart({
           </div>
         </dl>
         <p className="text-xs text-muted-foreground">
-          {provider === 'claude'
+          {reported
             ? t(
-                'fork.stats.dashboard.claudeIncludes',
-                'Input includes cache reads and writes. One-hour writes are part of cache writes. API estimates exclude subscription charges.'
+                'fork.stats.dashboard.reportedIncludes',
+                'Input includes cache reads and writes. Output includes reasoning. These breakdowns sum only reported values. A dash means no value was reported.'
               )
-            : t(
-                'fork.stats.dashboard.includes',
-                'Input includes cached tokens. Output includes reasoning. API estimates exclude subscription charges.'
-              )}
-          {totals.partial &&
+            : provider === 'claude'
+              ? t(
+                  'fork.stats.dashboard.claudeIncludes',
+                  'Input includes cache reads and writes. One-hour writes are part of cache writes. API estimates exclude subscription charges.'
+                )
+              : t(
+                  'fork.stats.dashboard.includes',
+                  'Input includes cached tokens. Output includes reasoning. API estimates exclude subscription charges.'
+                )}
+          {!reported &&
+            totals.partial &&
             ` ${t('fork.stats.dashboard.partialCost', 'Some usage has no price.')}`}
         </p>
       </div>

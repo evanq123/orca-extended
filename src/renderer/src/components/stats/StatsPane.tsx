@@ -71,7 +71,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'opencode' | 'muse' | UsageHistoryProvider
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -108,6 +108,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'grok',
     get label() {
       return translate('auto.components.stats.StatsPane.grokUsageTab', 'Grok')
+    }
+  },
+  {
+    id: 'antigravity',
+    get label() {
+      return translate('fork.stats.antigravity', 'Antigravity')
     }
   }
 ] as const satisfies readonly { id: UsageTab; label: string }[]
@@ -167,10 +173,12 @@ function StatsPaneContent({
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
-  // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
-  const usageOptions = hostName
-    ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
-    : USAGE_ANALYTICS_OPTIONS
+  const usageOptions = USAGE_ANALYTICS_OPTIONS.filter((option) => {
+    if (option.id === 'antigravity') {
+      return Boolean(localHistory?.antigravity)
+    }
+    return option.id !== 'grok' || hostName === null
+  })
   const activeUsageOption =
     usageOptions.find((option) => option.id === activeUsageTab) ?? usageOptions[0]
 
@@ -276,18 +284,20 @@ function StatsPaneContent({
             <ClaudeUsageLoadingState title={activeUsageOption.label} />
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
-          ) : activeUsageTab === 'overview' ? (
+          ) : activeUsageOption.id === 'overview' ? (
             <UsageOverviewPane />
-          ) : activeUsageTab === 'claude' ? (
+          ) : activeUsageOption.id === 'claude' ? (
             (localHistory?.claude ?? <ClaudeUsagePane />)
-          ) : activeUsageTab === 'codex' ? (
+          ) : activeUsageOption.id === 'codex' ? (
             (localHistory?.codex ?? <CodexUsagePane />)
-          ) : activeUsageTab === 'opencode' ? (
+          ) : activeUsageOption.id === 'opencode' ? (
             <OpenCodeUsagePane />
-          ) : activeUsageTab === 'muse' ? (
+          ) : activeUsageOption.id === 'muse' ? (
             <MuseUsagePane />
+          ) : activeUsageOption.id === 'grok' ? (
+            (localHistory?.grok ?? <GrokUsagePane />)
           ) : (
-            <GrokUsagePane />
+            localHistory?.antigravity
           )}
         </div>
       </div>

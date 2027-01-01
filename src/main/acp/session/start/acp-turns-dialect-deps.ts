@@ -13,10 +13,12 @@ export function acpTurnsDialectDeps(
   child: AcpStructuredChild,
   sessionId: string,
   steering: AcpSessionSteering | undefined,
-  now: () => number
+  now: () => number,
+  dataDirectory: string
 ): Pick<
   AcpStructuredTurnsDeps,
   | 'recordApiTurn'
+  | 'observePromptUsage'
   | 'dialect'
   | 'steering'
   | 'steeringUnconfirmed'
@@ -26,8 +28,10 @@ export function acpTurnsDialectDeps(
   | 'onQueueBoundary'
 > {
   const { spec } = launch
+  const { agent } = spec
   const compactSession = spec.compactSession
   return {
+    observePromptUsage: promptUsageObserver(agent, child, sessionId, dataDirectory, now),
     recordApiTurn:
       spec.agent === 'antigravity' && launch.antigravityChatAuth?.method === 'gemini-api-key'
         ? observeApiChat(sessionId, () => child.options.concreteModelId())
@@ -61,5 +65,39 @@ export function acpTurnsDialectDeps(
             })
         }
       : {})
+  }
+}
+
+function promptUsageObserver(
+  agent: string,
+  child: AcpStructuredChild,
+  sessionId: string,
+  dataDirectory: string,
+  now: () => number
+): AcpStructuredTurnsDeps['observePromptUsage'] {
+  if (!dataDirectory || (agent !== 'antigravity' && agent !== 'grok')) {
+    return
+  }
+  return (id, adopted) => {
+    const model = adopted ? undefined : child.options.concreteModelId()
+    return async (result) => {
+      if (!result.usage && !(agent === 'grok' && result._meta?.usage)) {
+        return
+      }
+      const at = now()
+      const { acpPromptHistoryEvent } = await import('../../turns/acp-prompt-history')
+      const event = acpPromptHistoryEvent(agent, result, {
+        at,
+        id,
+        sessionId,
+        model,
+        cwd: child.cwd,
+        accountId: child.managedAccountId
+      })
+      if (event) {
+        const { recordAcpHistory } = await import('../../../usage/scan-worker/acp-observation')
+        recordAcpHistory(agent, event, dataDirectory)
+      }
+    }
   }
 }

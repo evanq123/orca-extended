@@ -11,9 +11,9 @@ import type { ClaudeUsageParsedSourceTurn } from './transcript-record-parser'
 export function estimateClaudeEventCost(event: CodexEvent): number | null {
   const model = labelClaudeModelForSpeed(event.model, event.tier ?? undefined)
   const tokens = {
-    inputTokens: event.input - event.cached - (event.cacheWrite ?? 0),
+    inputTokens: event.input - (event.cached ?? 0) - (event.cacheWrite ?? 0),
     outputTokens: event.output,
-    cacheReadTokens: event.cached,
+    cacheReadTokens: event.cached ?? 0,
     cacheWriteTokens: event.cacheWrite ?? 0,
     cacheWrite1hTokens: event.cacheWrite1h ?? 0
   }

@@ -1,3 +1,4 @@
+import { isAcpHistory } from '#shared/agent-usage/analytics/codex-history'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -10,8 +11,8 @@ import type {
   SyncTarget
 } from '#shared/agent-usage/analytics/codex-history'
 import type SyncDatabase from '../sqlite/sync-database'
-import { historyPath, oldestDay, transaction, withHistory } from './events'
-import { clearWindows, readWindows } from './quota'
+import { historyPath, oldestDay, trackingSince, transaction, withHistory } from './events'
+import { clearWindows, isWindow, readWindows } from './quota'
 import { accountKey, cursorSchema, localGroups, pageSchema, type SummaryGroup } from './summary'
 
 type Pair = { id: string; name: string; createdAt: number; pairingRevision?: number }
@@ -23,6 +24,7 @@ const command = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('read'), scope: id }),
     z.object({ kind: z.literal('clear') }),
+    z.object({ kind: z.literal('tracking'), enabled: z.boolean() }),
     z.object({ kind: z.literal('enable'), id, enabled: z.boolean() }),
     z.object({
       kind: z.literal('link'),
@@ -41,7 +43,7 @@ function setup(db: SyncDatabase, provider: UsageHistoryProvider): void {
     CREATE TABLE IF NOT EXISTS peers (
       id TEXT PRIMARY KEY, revision REAL NOT NULL, consent TEXT NOT NULL,
       generation TEXT, position INTEGER, synced INTEGER, windows TEXT
-      ${provider === 'claude' ? ', source TEXT' : ''}
+      ${provider !== 'codex' ? ', source TEXT' : ''}
     );
     CREATE TABLE IF NOT EXISTS summaries (
       host TEXT REFERENCES peers(id) ON DELETE CASCADE, day TEXT, payload TEXT
@@ -77,24 +79,40 @@ function sameCursor(a: SyncTarget['cursor'], b: SyncTarget['cursor']): boolean {
 }
 
 function validPage(page: z.infer<typeof pageSchema>, provider: UsageHistoryProvider) {
+  if (
+    !page.windows.every(
+      (row) =>
+        isWindow(provider, row.window) && (isAcpHistory(provider) || row.source === undefined)
+    )
+  ) {
+    return false
+  }
   if (provider === 'codex') {
     return (
       !page.provider &&
       !page.source &&
-      page.groups.every((row) => row.cacheWrite === undefined && row.cacheWrite1h === undefined) &&
-      page.windows.every((row) => row.window !== 'fableWeekly')
+      page.groups.every(
+        (row) =>
+          row.cached !== null &&
+          row.reasoning !== null &&
+          row.cacheWrite === undefined &&
+          row.cacheWrite1h === undefined
+      )
     )
   }
   return (
-    page.provider === 'claude' &&
+    page.provider === provider &&
     !!page.source &&
+    (provider !== 'antigravity' || page.windows.every((w) => w.source !== 'oauth')) &&
     page.groups.every(
       (row) =>
         row.cacheWrite !== undefined &&
         row.cacheWrite1h !== undefined &&
-        row.cacheWrite1h <= row.cacheWrite &&
-        row.cacheWrite + row.cached <= row.input &&
-        row.reasoning === 0
+        row.cacheWrite1h <= (row.cacheWrite ?? 0) &&
+        (row.cacheWrite ?? 0) + (row.cached ?? 0) <= row.input &&
+        (isAcpHistory(provider)
+          ? (row.reasoning ?? 0) <= row.output && row.cacheWrite1h === 0
+          : row.cached !== null && row.cacheWrite !== null && row.reasoning === 0)
     )
   )
 }
@@ -175,6 +193,7 @@ function readDashboard(
   provider: UsageHistoryProvider
 ): HistoryState {
   const result: HistoryState = {
+    ...(isAcpHistory(provider) ? { trackingEnabled: trackingSince(db) !== null } : {}),
     partial: false,
     hosts: [],
     days: [],
@@ -309,7 +328,6 @@ export function dashboard(
   provider: UsageHistoryProvider = 'codex'
 ): HistoryState | void {
   const op = command.parse(request)
-  const localWindows = op.kind === 'read' ? readWindows(dir, provider) : []
   if (op.kind === 'clear') {
     clearWindows(dir, provider)
   }
@@ -335,7 +353,21 @@ export function dashboard(
         }
         switch (op.kind) {
           case 'read':
-            return readDashboard(db, pairs, op.scope, localWindows, provider)
+            return readDashboard(
+              db,
+              pairs,
+              op.scope,
+              readWindows(dir, provider, !isAcpHistory(provider) || trackingSince(db) !== null),
+              provider
+            )
+          case 'tracking':
+            if (!isAcpHistory(provider)) {
+              throw new Error('Use the transcript scanner to control tracking')
+            }
+            db.prepare(
+              'UPDATE history SET trackingSince=CASE WHEN ? THEN coalesce(trackingSince,?) ELSE NULL END'
+            ).run(op.enabled ? 1 : 0, Date.now())
+            return undefined
           case 'clear':
             db.exec('DELETE FROM events; DELETE FROM peers;')
             if (provider === 'claude') {
@@ -381,7 +413,11 @@ export function dashboard(
               !sameCursor(current.cursor, op.target.cursor)
             ) {
               throw new Error(
-                provider === 'claude' ? 'Stale Claude usage request' : 'Stale Codex usage request'
+                provider === 'codex'
+                  ? 'Stale Codex usage request'
+                  : provider === 'claude'
+                    ? 'Stale Claude usage request'
+                    : 'Stale usage request'
               )
             }
             if (op.kind === 'receive') {

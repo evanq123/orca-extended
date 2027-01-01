@@ -155,6 +155,15 @@ it('keeps desktop mutations and unredacted history inaccessible to paired usage 
   try {
     recordEvents(local, [original])
     const requests = [{ kind: 'clear' }, { kind: 'read', scope: 'local' }]
+    for (const provider of ['antigravity', 'grok']) {
+      await expect(
+        usage.invoke(
+          `${provider}Usage:dashboard`,
+          { pairs: [], request: { kind: 'tracking', enabled: true } },
+          false
+        )
+      ).rejects.toThrow('not supported')
+    }
     for (const request of requests) {
       await expect(
         usage.invoke('codexUsage:dashboard', { pairs: [peer], request }, false)
@@ -233,7 +242,7 @@ it('rejects cross-provider syncs and replaces a corrected Claude page without cl
     remote,
     [{ ...turn, input: 110, cached: 40, cacheWrite: 20, cacheWrite1h: 8, output: 45 }],
     'claude',
-    true
+    { correctionsOnly: true }
   )
   const next = summaryPage(remote, first.cursor, 'claude')
   expect(next.cursor.generation).not.toBe(first.cursor.generation)
@@ -254,4 +263,135 @@ it('rejects cross-provider syncs and replaces a corrected Claude page without cl
   expect(snapshot()).toMatchObject({ days: [], targets: [] })
   expect(read().days).toMatchObject([{ input: 100, output: 20, model: 'gpt-6-sol' }])
   expect(read().targets[0].id).toBe(id)
+})
+
+it('isolates ACP tracking consent, deduplicates reattached prompts and rejects mislabeled summaries', () => {
+  const readLocal = () => dashboard(local, [peer], { kind: 'read', scope: 'all' }, 'antigravity')
+  const setTracking = (enabled: boolean) =>
+    dashboard(remote, [], { kind: 'tracking', enabled }, 'antigravity')
+  const event = {
+    ...original,
+    model: 'gemini-pro',
+    cacheWrite: 20,
+    costUsd: null,
+    tier: null,
+    effort: null
+  }
+  recordEvents(remote, [event], 'antigravity')
+  expect(readLocal()?.trackingEnabled).toBe(false)
+  vi.setSystemTime(now + 10)
+  setTracking(true)
+  const turn = { ...event, at: now + 11, key: 'private-result' }
+  vi.setSystemTime(now + 12)
+  recordEvents(remote, [event, turn, turn], 'antigravity')
+  recordEvents(remote, [turn], 'grok')
+  expect(dashboard(remote, [], { kind: 'read', scope: 'local' }, 'grok')).toMatchObject({
+    trackingEnabled: false,
+    days: []
+  })
+  dashboard(local, [peer], { kind: 'enable', id, enabled: true }, 'antigravity')
+  const target = readLocal()?.targets[0]
+  const page = summaryPage(remote, null, 'antigravity')
+  expect(JSON.stringify(page)).not.toContain('private-')
+  const receivePage = (p: unknown) =>
+    dashboard(local, [peer], { kind: 'receive', target, pages: [p] }, 'antigravity')
+  expect(() => receivePage({ ...page, provider: 'grok' })).toThrow('Invalid usage history source')
+  receivePage(page)
+  expect(readLocal()?.days).toMatchObject([
+    { input: 100, output: 20, cached: 50, cacheWrite: 20, reasoning: 10, count: 1, session: null }
+  ])
+  setTracking(false)
+  vi.setSystemTime(now + 13)
+  recordEvents(remote, [{ ...turn, at: now + 13, key: 'after-disable' }], 'antigravity')
+  expect(dashboard(remote, [], { kind: 'read', scope: 'local' }, 'antigravity')).toMatchObject({
+    trackingEnabled: false,
+    days: [{ count: 1 }]
+  })
+  setTracking(true)
+  recordEvents(
+    remote,
+    [
+      {
+        ...turn,
+        key: 'unknown-details',
+        at: now + 13,
+        model: null,
+        cacheWrite: null,
+        cached: 0,
+        reasoning: null
+      }
+    ],
+    'antigravity'
+  )
+  const next = summaryPage(remote, page.cursor, 'antigravity')
+  expect(next.groups).toMatchObject([{ cached: 0, cacheWrite: null, reasoning: null }])
+  dashboard(local, [peer], { kind: 'clear' }, 'antigravity')
+  expect(readLocal()).toMatchObject({ days: [], targets: [], trackingEnabled: false })
+})
+
+it('keeps provider quota aliases private and rejects mismatched windows on the sync wire', async () => {
+  const { recordCodexQuota } = await import('./quota')
+  const start = now - 1000
+  const base = {
+    updatedAt: now,
+    weekly: null,
+    session: null,
+    error: null,
+    status: 'ok',
+    usageMetadata: { source: 'cli' }
+  } as const
+  const window = {
+    usedPercent: 8,
+    windowMinutes: 300,
+    resetsAt: now + 60000,
+    resetDescription: null
+  }
+  const record = () =>
+    recordCodexQuota(
+      remote,
+      original.account,
+      {
+        ...base,
+        provider: 'antigravity',
+        buckets: ['private-bucket', 'gemini-5h'].map((id) => ({
+          ...window,
+          id,
+          name: 'private-label'
+        }))
+      },
+      start,
+      'antigravity'
+    )
+  record()
+  record()
+  recordCodexQuota(
+    remote,
+    original.account,
+    { ...base, provider: 'grok', weekly: { ...window, windowMinutes: 0 } },
+    start,
+    'grok'
+  )
+  const agy = summaryPage(remote, null, 'antigravity')
+  expect(JSON.stringify(agy)).not.toContain('private-')
+  expect(agy.windows).toHaveLength(2)
+  expect(agy.windows.map((w) => w.window)).toContain('gemini-5h')
+  expect(agy.windows.every((w) => w.samples === 1 && w.used === 8)).toBe(true)
+  const grok = summaryPage(remote, null, 'grok')
+  expect(grok.windows).toMatchObject([
+    { window: 'unknown', minutes: null, pointsPerHour: null, incomplete: true }
+  ])
+  dashboard(local, [peer], { kind: 'enable', id, enabled: true }, 'grok')
+  const target = dashboard(local, [peer], { kind: 'read', scope: 'all' }, 'grok')?.targets[0]
+  expect(() =>
+    dashboard(
+      local,
+      [peer],
+      { kind: 'receive', target, pages: [{ ...grok, windows: agy.windows }] },
+      'grok'
+    )
+  ).toThrow('Invalid usage history source')
+  dashboard(remote, [], { kind: 'clear' }, 'antigravity')
+  record()
+  expect(summaryPage(remote, null, 'antigravity').windows).toEqual([])
+  expect(summaryPage(remote, null, 'grok').windows).toHaveLength(1)
 })

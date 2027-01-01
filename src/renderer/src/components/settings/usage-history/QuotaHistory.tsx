@@ -2,23 +2,78 @@ import { useState } from 'react'
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { SettingsBadge } from '@/components/settings/form-controls/SettingsFormControls'
 import { Progress } from '@/components/ui/progress'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { DashboardSelect, displayValue, MoreRows } from './DashboardControls'
 import {
   utcDay,
   providerNames,
+  isAcpHistory,
   type UsageHistoryProvider,
   type DashboardData,
   type Period,
   type Quota
 } from './usage-history'
 
+function poolLabel(t: Translate, row: Quota): string | undefined {
+  if (row.window.startsWith('gemini-')) {
+    return t('fork.stats.dashboard.geminiPool', 'Gemini')
+  }
+  if (row.window.startsWith('3p-')) {
+    return t('fork.stats.dashboard.thirdPartyPool', 'Third-party models')
+  }
+  const pool = /^pool-([a-f0-9]{16})-/.exec(row.window)
+  return pool ? t('fork.stats.dashboard.pool', 'Pool {{id}}', { id: pool[1].slice(-8) }) : undefined
+}
+
+function windowLabel(t: Translate, row: Quota, number: (value: number) => string): string {
+  if (row.window === 'fableWeekly') {
+    return t('fork.stats.dashboard.fableWeekly', 'Fable weekly limit')
+  }
+  if (row.minutes === 300) {
+    return t('fork.stats.dashboard.fiveHour', '5-hour limit')
+  }
+  if (row.minutes === 10080 || (row.minutes === null && row.window === 'weekly')) {
+    return t('fork.stats.dashboard.weekly', 'Weekly limit')
+  }
+  if (row.window === 'monthly' && (row.minutes === null || row.minutes === 43200)) {
+    return t('fork.stats.dashboard.monthly', 'Monthly limit')
+  }
+  if (row.minutes) {
+    return t('fork.stats.dashboard.minutes', '{{minutes}} min limit', {
+      minutes: number(row.minutes)
+    })
+  }
+  if (row.window === 'session') {
+    return t('fork.stats.dashboard.sessionLimit', 'Session limit')
+  }
+  return row.window === 'unknown' || row.window.endsWith('-unknown')
+    ? t('fork.stats.dashboard.unspecifiedPeriod', 'Unspecified period')
+    : row.window
+}
+
+function readingSource(t: Translate, provider: UsageHistoryProvider, source: Quota['source']) {
+  switch (source) {
+    case 'legacy':
+      return t('fork.stats.dashboard.chartCache', 'Chart cache')
+    case 'cli':
+      return provider === 'antigravity'
+        ? t('fork.stats.dashboard.antigravityCli', 'Antigravity CLI')
+        : t('fork.stats.dashboard.grokCli', 'Grok CLI')
+    case 'oauth':
+      return provider === 'grok' ? t('fork.stats.dashboard.grokBilling', 'Grok billing') : undefined
+    case undefined:
+      return undefined
+  }
+}
+
 function WindowReading({
+  provider,
   row,
   hosts,
   now,
   current
 }: {
+  provider: UsageHistoryProvider
   row: Quota
   hosts: DashboardData['hosts']
   now: number
@@ -31,22 +86,9 @@ function WindowReading({
   const number = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 2 })
   const host = hosts.find((source) => source.id === row.host)
   const account = displayValue(t, hosts, 'account', row.account)
-  const window =
-    row.window === 'fableWeekly'
-      ? t('fork.stats.dashboard.fableWeekly', 'Fable weekly limit')
-      : row.minutes === 300
-        ? t('fork.stats.dashboard.fiveHour', '5-hour limit')
-        : row.minutes === 10080 || (row.minutes === null && row.window === 'weekly')
-          ? t('fork.stats.dashboard.weekly', 'Weekly limit')
-          : row.window === 'monthly' && (row.minutes === null || row.minutes === 43200)
-            ? t('fork.stats.dashboard.monthly', 'Monthly limit')
-            : row.minutes
-              ? t('fork.stats.dashboard.minutes', '{{minutes}} min limit', {
-                  minutes: number(row.minutes)
-                })
-              : row.window === 'session'
-                ? t('fork.stats.dashboard.sessionLimit', 'Session limit')
-                : row.window
+  const pool = provider === 'antigravity' ? poolLabel(t, row) : undefined
+  const window = [pool, windowLabel(t, row, number)].filter(Boolean).join(' · ')
+  const source = isAcpHistory(provider) ? readingSource(t, provider, row.source) : undefined
 
   const live = host?.status === 'live'
   const fresh =
@@ -85,7 +127,7 @@ function WindowReading({
       <Progress value={row.used} aria-label={window} className="h-1.5" />
       <div className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-muted-foreground">
         <span className="wrap-anywhere">
-          {account} · {host?.name}
+          {[account, host?.name, source].filter(Boolean).join(' · ')}
         </span>
         <span>
           {row.resetAt !== null
@@ -155,6 +197,7 @@ export function QuotaHistory({
         row.resetAt,
         row.firstAt
       ])}
+      provider={provider}
       row={row}
       hosts={data.hosts}
       now={now}
@@ -169,10 +212,17 @@ export function QuotaHistory({
             {providerNames[provider]} · {t('fork.stats.dashboard.current', 'Current limits')}
           </>
         }
-        description={t(
-          'fork.stats.dashboard.projected',
-          'Shows the last observed values, including cached readings. Projections use recent provider percentages. Reset times are local.'
-        )}
+        description={
+          isAcpHistory(provider)
+            ? t(
+                'fork.stats.dashboard.reportedLimits',
+                'Shows quota readings already available to Orca. Forecasts require recent readings in the same reset window. Reset times are local.'
+              )
+            : t(
+                'fork.stats.dashboard.projected',
+                'Shows the last observed values, including cached readings. Projections use recent provider percentages. Reset times are local.'
+              )
+        }
         action={
           <DashboardSelect
             label={t('fork.stats.dashboard.account', 'Account')}
@@ -193,10 +243,15 @@ export function QuotaHistory({
           current.map(reading)
         ) : (
           <p className="py-3 text-sm text-muted-foreground">
-            {t(
-              'fork.stats.dashboard.noCurrent',
-              'No unexpired windows. Refresh to check for new observations.'
-            )}
+            {isAcpHistory(provider)
+              ? t(
+                  'fork.stats.dashboard.noReportedCurrent',
+                  'No unexpired windows have been recorded.'
+                )
+              : t(
+                  'fork.stats.dashboard.noCurrent',
+                  'No unexpired windows. Refresh to check for new observations.'
+                )}
           </p>
         )}
       </SettingsGroup>

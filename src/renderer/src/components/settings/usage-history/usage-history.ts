@@ -1,11 +1,19 @@
-import type {
-  CodexDay as UsageDay,
-  CodexDashboardData as DashboardData,
-  UsageHistoryProvider
+import {
+  isAcpHistory,
+  type CodexDay as UsageDay,
+  type CodexDashboardData as DashboardData,
+  type UsageHistoryProvider
 } from '#shared/agent-usage/analytics/codex-history'
 
 export type { UsageDay, DashboardData, UsageHistoryProvider }
-export const providerNames = { codex: 'Codex', claude: 'Claude Code' } as const
+export const providerNames = {
+  codex: 'Codex',
+  claude: 'Claude Code',
+  grok: 'Grok',
+  antigravity: 'Antigravity'
+} as const satisfies Record<UsageHistoryProvider, string>
+
+export { isAcpHistory }
 export type Quota = DashboardData['windows'][number]
 export const DAY_MS = 86_400_000
 export const utcDay = (at: number): string => new Date(at).toISOString().slice(0, 10)
@@ -23,12 +31,20 @@ export const dimensions = [
   'day'
 ] as const
 export type Dimension = (typeof dimensions)[number]
-export const providerCounters = {
+const providerCounters = {
   codex: ['total', 'input', 'cached', 'output', 'reasoning', 'count'],
-  claude: ['total', 'input', 'cached', 'cacheWrite', 'cacheWrite1h', 'output', 'count']
+  claude: ['total', 'input', 'cached', 'cacheWrite', 'cacheWrite1h', 'output', 'count'],
+  grok: ['total', 'input', 'cached', 'cacheWrite', 'output', 'reasoning', 'count'],
+  antigravity: ['total', 'input', 'cached', 'cacheWrite', 'output', 'reasoning', 'count']
 } as const
 export type Metric = (typeof providerCounters)[UsageHistoryProvider][number] | 'costUsd'
 export type Filters = Partial<Record<Dimension, string | null>>
+
+export function providerMetrics(provider: UsageHistoryProvider): readonly Metric[] {
+  return isAcpHistory(provider)
+    ? providerCounters[provider]
+    : [...providerCounters[provider], 'costUsd']
+}
 
 export function dimensionValue(row: UsageDay, dimension: Dimension): string | null {
   if (dimension === 'account' && row.account === 'unknown') {
@@ -49,10 +65,10 @@ export function summarize(rows: Counts[]) {
   const totals: Required<Counts> & { total: number; partial: boolean } = {
     input: 0,
     output: 0,
-    cached: 0,
-    cacheWrite: 0,
+    cached: null,
+    cacheWrite: null,
     cacheWrite1h: 0,
-    reasoning: 0,
+    reasoning: null,
     total: 0,
     count: 0,
     costUsd: null,
@@ -61,13 +77,16 @@ export function summarize(rows: Counts[]) {
   for (const row of rows) {
     totals.input += row.input
     totals.output += row.output
-    totals.cached += row.cached
-    for (const key of ['cacheWrite', 'cacheWrite1h'] as const) {
+    for (const key of ['cached', 'reasoning', 'cacheWrite'] as const) {
       const value = row[key]
-      const current = totals[key]
-      totals[key] = value == null || current === null ? null : current + value
+      if (value != null) {
+        totals[key] = (totals[key] ?? 0) + value
+      }
     }
-    totals.reasoning += row.reasoning
+    totals.cacheWrite1h =
+      row.cacheWrite1h == null || totals.cacheWrite1h === null
+        ? null
+        : totals.cacheWrite1h + row.cacheWrite1h
     totals.total += row.input + row.output
     totals.count += row.count
     if (row.costUsd === null) {
@@ -147,6 +166,29 @@ export function redactedUsageCsv(provider: UsageHistoryProvider, rows: UsageDay[
   const account = aliases('account')
   const project = aliases('project')
   const session = aliases('session')
+  if (isAcpHistory(provider)) {
+    const model = aliases('model')
+    return [
+      'day_utc,machine,account,project,session,model,reported_prompts,input,output,total,cache_read,cache_write,reasoning_output',
+      ...rows.map((row) =>
+        [
+          utcDay(Date.parse(row.day)),
+          host(row.host),
+          account(row.account),
+          project(row.project),
+          session(row.session),
+          model(row.model),
+          row.count,
+          row.input,
+          row.output,
+          row.input + row.output,
+          row.cached,
+          row.cacheWrite,
+          row.reasoning
+        ].join(',')
+      )
+    ].join('\r\n')
+  }
   const lines = [
     provider === 'claude'
       ? 'day_utc,machine,account,project,root,session,agent,model,effort,speed,turns,input,cache_read,cache_write,cache_write_1h,output,estimated_api_usd'

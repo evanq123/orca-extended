@@ -99,10 +99,17 @@ jobs:
         run: pnpm run build:desktop:assets
       - name: Check dated release manifests and installer selection
         run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
-      - name: Check Claude and Codex history, quota resets and paired-host cache isolation
+      - name: Check Grok, Antigravity, Claude and Codex history, quota resets and paired-host cache isolation
         run: >-
           pnpm test
           src/main/codex-history/dashboard.test.ts
+          src/main/acp/turns/acp-prompt-history.test.ts
+          src/main/acp/turns/acp-structured-turns-steer.test.ts
+          src/main/acp/session/start/acp-structured-handshake-session-open.test.ts
+          src/main/acp/acp-dialects/grok-requests.test.ts
+          src/main/rate-limits/providers/grok/grok-fetcher.test.ts
+          src/main/rate-limits/providers/antigravity/antigravity-usage-fetcher.test.ts
+          src/main/rate-limits/providers/grok/grok-wsl-usage.test.ts
           src/main/claude-usage/worktree-change-rescan.test.ts
           src/main/rate-limits/providers/claude/claude-active-usage-fetch.test.ts
           src/main/rate-limits/service/service-claude-weekly-usage.test.ts

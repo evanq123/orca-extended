@@ -5,6 +5,7 @@ import type {
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
+import { recordProviderQuota } from '../providers/quota-observation'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityFetchLane } from './antigravity-fetch-lane'
 import * as readingFetch from './antigravity-reading-fetch'
@@ -58,7 +59,8 @@ export class AntigravityUsageCycle {
       !antigravitySignal.aborted &&
       (allowDisabled || gate.isEnabled('antigravity')) &&
       accounts.ownsTarget(generation, targetKey)
-    lane.startedAt = Date.now()
+    const startedAt = Date.now()
+    lane.startedAt = startedAt
     const read = await this.beginAccountRead(target, antigravitySignal, isStillValid)
     if (!isStillValid() || read === 'unconfirmed') {
       return
@@ -83,6 +85,12 @@ export class AntigravityUsageCycle {
         : await this.attributeReading(read, raw, options)
     if (!antigravity || !isStillValid()) {
       return
+    }
+    if (target.runtime === 'host') {
+      recordProviderQuota(antigravity, startedAt, {
+        provider: 'antigravity',
+        accountId: antigravity.usageMetadata?.account?.id ?? null
+      })
     }
     backoff.track('antigravity', antigravity)
     readings.set(

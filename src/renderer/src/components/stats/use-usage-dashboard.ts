@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type {
-  CodexDashboardData as DashboardData,
-  UsageHistoryProvider,
-  HistoryCommand,
-  HistoryCursor,
-  HistoryHost,
-  SyncTarget
+import {
+  isAcpHistory,
+  type CodexDashboardData as DashboardData,
+  type UsageHistoryProvider,
+  type HistoryCommand,
+  type HistoryCursor,
+  type HistoryHost,
+  type SyncTarget
 } from '#shared/agent-usage/analytics/codex-history'
 import {
+  ANTIGRAVITY_HISTORY_CAPABILITY,
   CLAUDE_HISTORY_CAPABILITY,
-  CODEX_HISTORY_CAPABILITY
+  CODEX_HISTORY_CAPABILITY,
+  GROK_HISTORY_CAPABILITY
 } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -26,9 +29,15 @@ import {
   RuntimeRpcCallError
 } from '@/runtime/rpc/calls/runtime-rpc-result'
 
+const capabilities = {
+  antigravity: ANTIGRAVITY_HISTORY_CAPABILITY,
+  claude: CLAUDE_HISTORY_CAPABILITY,
+  codex: CODEX_HISTORY_CAPABILITY,
+  grok: GROK_HISTORY_CAPABILITY
+} as const satisfies Record<UsageHistoryProvider, string>
+
 function invoke(provider: UsageHistoryProvider, request: HistoryCommand) {
-  const api =
-    provider === 'claude' ? window.api.rateLimits.claudeHistory : window.api.rateLimits.codexHistory
+  const api = window.api.rateLimits[`${provider}History`]
   if (!api) {
     throw new Error('Desktop access required')
   }
@@ -41,12 +50,9 @@ async function syncHost(
   signal: AbortSignal
 ): Promise<HistoryHost['status']> {
   try {
-    const proof = await runtimeEnvironmentCapabilityProof(
-      target.id,
-      provider === 'claude' ? CLAUDE_HISTORY_CAPABILITY : CODEX_HISTORY_CAPABILITY,
-      8000,
-      { wake: false }
-    )
+    const proof = await runtimeEnvironmentCapabilityProof(target.id, capabilities[provider], 8000, {
+      wake: false
+    })
     if (!proof.supported) {
       return 'unsupported'
     }
@@ -63,7 +69,7 @@ async function syncHost(
         { kind: 'environment', environmentId: target.id },
         'usage.call',
         {
-          method: provider === 'claude' ? 'claudeUsage:historyV1' : 'codexUsage:historyV1',
+          method: `${provider}Usage:historyV1`,
           params: cursor
         },
         {
@@ -132,8 +138,14 @@ async function refreshHistory(
     return
   }
   const states = new Map<string, HistoryHost['status']>()
-  const usage = provider === 'claude' ? window.api.claudeUsage : window.api.codexUsage
-  const local = usage.refresh({ force }).then(
+  // Grok and Antigravity receive observations from existing activity.
+  const usage =
+    provider === 'claude'
+      ? window.api.claudeUsage
+      : provider === 'codex'
+        ? window.api.codexUsage
+        : undefined
+  const local = usage?.refresh({ force }).then(
     (scan) => {
       if (scan.lastScanError) {
         states.set('local', 'error')
@@ -142,6 +154,9 @@ async function refreshHistory(
     () => states.set('local', 'error')
   )
   const queue = initial.targets.slice()
+  if (!local && queue.length === 0) {
+    return
+  }
   async function syncNext() {
     while (queue.length && !signal.aborted) {
       const target = queue.shift()!
@@ -180,9 +195,11 @@ export function useUsageDashboard(provider: UsageHistoryProvider) {
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const active = useRef<AbortController | null>(null)
-  const tracked = useAppStoreKey(
+  const tracked = useAppStoreKeyWhen(
+    !isAcpHistory(provider),
     provider === 'claude' ? 'claudeUsageScanState' : 'codexUsageScanState',
-    (state) => state?.enabled
+    (state) => state?.enabled,
+    undefined
   )
   const load = useCallback(
     async (op?: HistoryCommand, force = false) => {
@@ -263,6 +280,7 @@ export function useUsageDashboard(provider: UsageHistoryProvider) {
     provider,
     scope,
     setScope,
+    setTracking: (enabled: boolean): void => void load({ kind: 'tracking', enabled }),
     refresh: (): void => void load(undefined, true),
     setEnabled: (id: string, enabled: boolean): void => void load({ kind: 'enable', id, enabled }),
     clear: (): void => void load({ kind: 'clear' }),

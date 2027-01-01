@@ -6,6 +6,7 @@ import type {
 } from '#shared/agent-usage/analytics/codex-history'
 import type SyncDatabase from '../sqlite/sync-database'
 import { withHistory } from './events'
+import { ANTIGRAVITY_WINDOW } from './identity'
 import { readWindows } from './quota'
 
 const count = lazyZodSchema(() => z.number().int().nonnegative())
@@ -24,11 +25,11 @@ const group = lazyZodSchema(() =>
   z.object({
     day: z.iso.date(),
     input: count,
-    cached: count,
-    cacheWrite: count.optional(),
+    cached: count.nullable(),
+    cacheWrite: count.nullable().optional(),
     cacheWrite1h: count.optional(),
     output: count,
-    reasoning: count,
+    reasoning: count.nullable(),
     costUsd: z.number().nonnegative().nullable(),
     model: label,
     effort: label,
@@ -41,7 +42,11 @@ const group = lazyZodSchema(() =>
 const windowSchema = lazyZodSchema(() =>
   z.object({
     account: accountKey,
-    window: z.enum(['session', 'weekly', 'monthly', 'fableWeekly']),
+    window: z.union([
+      z.enum(['session', 'weekly', 'monthly', 'fableWeekly', 'unknown']),
+      z.string().regex(ANTIGRAVITY_WINDOW)
+    ]),
+    source: z.enum(['cli', 'oauth', 'legacy']).optional(),
     minutes: z.number().nonnegative().nullable(),
     resetAt: count.nullable(),
     firstAt: count,
@@ -58,7 +63,7 @@ export const pageSchema = lazyZodSchema(() =>
   z
     .object({
       version: z.literal(1),
-      provider: z.literal('claude').optional(),
+      provider: z.enum(['claude', 'grok', 'antigravity']).optional(),
       source: z.string().uuid().optional(),
       cursor: cursorSchema,
       more: z.boolean(),
@@ -83,7 +88,7 @@ const local = lazyZodSchema(() =>
   })
 )
 function projection(provider: UsageHistoryProvider) {
-  return provider === 'claude'
+  return provider !== 'codex'
     ? `${totals},sum(cacheWrite) cacheWrite,sum(cacheWrite1h) cacheWrite1h`
     : totals
 }
@@ -123,10 +128,10 @@ export function summaryPage(
   const { generation, after, groups, more } = result
   return pageSchema.parse({
     version: 1,
-    ...(provider === 'claude' ? { provider, source: result.source } : {}),
+    ...(provider !== 'codex' ? { provider, source: result.source } : {}),
     cursor: { generation, after },
     groups,
     more,
-    windows: more ? [] : readWindows(dir, provider)
+    windows: more ? [] : readWindows(dir, provider, true)
   })
 }

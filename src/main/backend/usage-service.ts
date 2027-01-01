@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { historyProviders, isAcpHistory } from '#shared/agent-usage/analytics/codex-history'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { ClaudeUsageStore } from '../claude-usage/store'
 import { CodexUsageStore } from '../codex-usage/store'
@@ -145,15 +146,16 @@ export function createUsageService(host: UsageStoreHost) {
       }
     )
   })
-  for (const provider of ['codex', 'claude'] as const) {
-    const key = `${provider}Usage` as const
-    handlers.set(`${key}:historyV1`, async (params) => {
-      const scan = await stores[key].refresh()
-      if (!scan.enabled) {
-        return { version: 1, disabled: true }
-      }
-      if (scan.lastScanError) {
-        throw new Error('Usage scan failed')
+  for (const provider of historyProviders) {
+    handlers.set(`${provider}Usage:historyV1`, async (params) => {
+      if (!isAcpHistory(provider)) {
+        const scan = await stores[`${provider}Usage`].refresh()
+        if (!scan.enabled) {
+          return { version: 1, disabled: true }
+        }
+        if (scan.lastScanError) {
+          throw new Error('Usage scan failed')
+        }
       }
       return usageHistoryViaWorker(host.userDataPath, { kind: 'summary', provider, cursor: params })
     })
@@ -218,8 +220,12 @@ export function createUsageService(host: UsageStoreHost) {
     if (!accepting) {
       throw new Error('Usage service is stopping. Try again after Orca reconnects.')
     }
-    if (privileged && (method === 'codexUsage:dashboard' || method === 'claudeUsage:dashboard')) {
-      const provider = method === 'codexUsage:dashboard' ? 'codex' : 'claude'
+    const provider =
+      privileged &&
+      historyProviders.find(
+        (id) => method === `${id}Usage:dashboard` || method === `${id}Usage:forgetHost`
+      )
+    if (provider && method === `${provider}Usage:dashboard`) {
       const { pairs, request } = z
         .object({
           pairs: z.array(
@@ -240,10 +246,10 @@ export function createUsageService(host: UsageStoreHost) {
         request
       })
     }
-    if (privileged && (method === 'codexUsage:forgetHost' || method === 'claudeUsage:forgetHost')) {
+    if (provider) {
       return usageHistoryViaWorker(host.userDataPath, {
         kind: 'forget',
-        provider: method === 'codexUsage:forgetHost' ? 'codex' : 'claude',
+        provider,
         host: z.string().parse(params)
       })
     }

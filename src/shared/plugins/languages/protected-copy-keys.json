@@ -2353,6 +2353,7 @@
     "fork.stats.dashboard.output",
     "fork.stats.dashboard.parent",
     "fork.stats.dashboard.reasoning",
+    "fork.stats.dashboard.reportedPrompts",
     "fork.stats.dashboard.retention",
     "fork.stats.dashboard.standard",
     "fork.stats.dashboard.storage",

@@ -1,13 +1,24 @@
 import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
+import {
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '@/components/settings/form-controls/SettingsFormControls'
+import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { DashboardSelect } from './DashboardControls'
-import { DAY_MS, providerNames, utcDay, type Period } from './usage-history'
+import {
+  DAY_MS,
+  providerNames,
+  isAcpHistory,
+  utcDay,
+  type DashboardData,
+  type Period
+} from './usage-history'
 import { QuotaHistory } from './QuotaHistory'
 import { UsageBreakdown } from './UsageBreakdown'
 import { sourceStatus, UsageMachines } from './UsageMachines'
@@ -16,28 +27,12 @@ import type { useUsageDashboard } from '@/components/stats/use-usage-dashboard'
 type Range = '7' | '30' | '90' | 'year' | 'custom'
 export type View = 'overview' | 'limits' | 'machines' | 'tracking'
 
-export function UsageDashboard({
-  state,
-  now,
-  view,
-  setView,
-  tracking
-}: {
-  state: ReturnType<typeof useUsageDashboard>
-  now: number
-  view: View
-  setView: (view: View) => void
-  tracking: React.ReactNode
-}) {
-  const t = useTranslate()
-  const locale = useIntlLocale()
+function useHistoryPeriod(now: number) {
   const [range, setRange] = useState<Range>('30')
   const [custom, setCustom] = useState<Period>({
     start: utcDay(now - 29 * DAY_MS),
     end: utcDay(now)
   })
-  const { data, loading, failed, provider, scope, setScope } = state
-  const name = providerNames[provider]
   const today = utcDay(now)
   const yearAgo = new Date(now)
   yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1)
@@ -57,9 +52,35 @@ export function UsageDashboard({
     setCustom(selected)
     setRange('custom')
   }
-  const sources = data?.hosts.filter((host) => host.enabled || host.id === 'local') ?? []
-  const source = sources.find((host) => host.id === scope)
-  const all = t('fork.stats.dashboard.all', 'All machines')
+  return { range, setRange, custom, setCustom, min, today, valid, period, choosePeriod }
+}
+
+export function UsageDashboard({
+  state,
+  now,
+  view,
+  setView,
+  tracking,
+  localLimits
+}: {
+  state: ReturnType<typeof useUsageDashboard>
+  now: number
+  view: View
+  setView: (view: View) => void
+  tracking: React.ReactNode
+  localLimits?: React.ReactNode
+}) {
+  const t = useTranslate()
+  const { data, loading, failed, provider, scope } = state
+  const name = providerNames[provider]
+  const reported = isAcpHistory(provider)
+  const trackingHelp = t(
+    'fork.stats.dashboard.reportedTrackingHelp',
+    'Keep token counts reported by {{name}} for new Orca Chat prompts and quota readings already available to Orca on this computer.',
+    { name }
+  )
+  const dates = useHistoryPeriod(now)
+  const { valid, period, choosePeriod } = dates
   return (
     <div className="@container min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -75,16 +96,16 @@ export function UsageDashboard({
             { value: 'tracking', label: t('fork.stats.dashboard.tracking', 'Usage tracking') }
           ]}
         />
-        {view !== 'tracking' && (
+        {(view !== 'tracking' || reported) && (
           <Button variant="outline" size="xs" onClick={state.refresh} disabled={loading}>
             <RefreshCw />
-            {t('fork.stats.dashboard.refresh', 'Refresh')}
+            {reported
+              ? t('fork.stats.dashboard.refreshHistory', 'Refresh history')
+              : t('fork.stats.dashboard.refresh', 'Refresh')}
           </Button>
         )}
       </div>
-      {view === 'tracking' ? (
-        tracking
-      ) : (
+      {(view !== 'tracking' || reported) && (
         <>
           {loading && (
             <DelayedLoadingStatus
@@ -100,76 +121,45 @@ export function UsageDashboard({
               )}
             </p>
           )}
+        </>
+      )}
+      {view === 'tracking' ? (
+        reported ? (
+          data && (
+            <SettingsGroup>
+              <SettingsSwitchRow
+                label={t(
+                  'fork.stats.dashboard.reportedTracking',
+                  'Track {{name}} usage on this computer',
+                  {
+                    name
+                  }
+                )}
+                description={trackingHelp}
+                checked={data.trackingEnabled ?? false}
+                disabled={loading}
+                onChange={state.setTracking}
+              />
+            </SettingsGroup>
+          )
+        ) : (
+          tracking
+        )
+      ) : (
+        <>
+          {view === 'limits' && scope === 'local' && localLimits}
           {data &&
             (view === 'machines' ? (
               <UsageMachines data={data} actions={state} />
             ) : (
               <>
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <DashboardSelect
-                      label={t('fork.stats.dashboard.machine', 'Machine')}
-                      value={scope}
-                      options={[
-                        { value: 'all', label: all },
-                        ...sources.map((host) => ({ value: host.id, label: host.name }))
-                      ]}
-                      onChange={setScope}
-                    />
-                    <DashboardSelect<Range>
-                      label={t('fork.stats.dashboard.range', 'Date range')}
-                      value={range}
-                      options={[
-                        { value: '7', label: t('fork.stats.dashboard.week', 'Last 7 days') },
-                        { value: '30', label: t('fork.stats.dashboard.month', 'Last 30 days') },
-                        { value: '90', label: t('fork.stats.dashboard.quarter', 'Last 90 days') },
-                        { value: 'year', label: t('fork.stats.dashboard.year', 'Last 12 months') },
-                        { value: 'custom', label: t('fork.stats.dashboard.custom', 'Custom dates') }
-                      ]}
-                      onChange={setRange}
-                    />
-                    {range === 'custom' &&
-                      (['start', 'end'] as const).map((key) => (
-                        <Label key={key} variant="settings">
-                          {key === 'start'
-                            ? t('fork.stats.dashboard.from', 'From')
-                            : t('fork.stats.dashboard.to', 'To')}
-                          <Input
-                            type="date"
-                            density="compact"
-                            min={min}
-                            max={today}
-                            value={custom[key]}
-                            aria-invalid={!valid}
-                            onChange={(event) =>
-                              setCustom({ ...custom, [key]: event.target.value })
-                            }
-                          />
-                        </Label>
-                      ))}
-                  </div>
-                  {source ? (
-                    <p className="text-xs text-muted-foreground">
-                      {sourceStatus(t, locale, source)}
-                    </p>
-                  ) : (
-                    scope === 'all' && (
-                      <p className="text-xs text-muted-foreground wrap-anywhere">
-                        {sources
-                          .map((host) => `${host.name} · ${sourceStatus(t, locale, host)}`)
-                          .join(' / ')}
-                      </p>
-                    )
-                  )}
-                  {data.partial && (
-                    <p role="status" className="text-xs text-muted-foreground">
-                      {t(
-                        'fork.stats.dashboard.partial',
-                        'Totals are incomplete. Some records overlap or a machine could not refresh.'
-                      )}
-                    </p>
-                  )}
-                </div>
+                <HistoryFilters
+                  state={state}
+                  data={data}
+                  dates={dates}
+                  view={view}
+                  setView={setView}
+                />
                 {!valid ? (
                   <p role="alert" className="text-sm text-destructive">
                     {t(
@@ -197,6 +187,111 @@ export function UsageDashboard({
               </>
             ))}
         </>
+      )}
+    </div>
+  )
+}
+
+function HistoryFilters({
+  state,
+  data,
+  dates,
+  view,
+  setView
+}: {
+  state: ReturnType<typeof useUsageDashboard>
+  data: DashboardData
+  dates: ReturnType<typeof useHistoryPeriod>
+  view: View
+  setView: (value: View) => void
+}) {
+  const t = useTranslate()
+  const { range, setRange, custom, setCustom, min, today, valid } = dates
+  const locale = useIntlLocale()
+  const { provider, scope, setScope } = state
+  const reported = isAcpHistory(provider)
+  const sources = data.hosts.filter((host) => host.enabled || host.id === 'local')
+  const source = sources.find((host) => host.id === scope)
+  const all = t('fork.stats.dashboard.all', 'All machines')
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <DashboardSelect
+          label={t('fork.stats.dashboard.machine', 'Machine')}
+          value={scope}
+          options={[
+            { value: 'all', label: all },
+            ...sources.map((host) => ({ value: host.id, label: host.name }))
+          ]}
+          onChange={setScope}
+        />
+        <DashboardSelect<Range>
+          label={t('fork.stats.dashboard.range', 'Date range')}
+          value={range}
+          options={[
+            { value: '7', label: t('fork.stats.dashboard.week', 'Last 7 days') },
+            { value: '30', label: t('fork.stats.dashboard.month', 'Last 30 days') },
+            { value: '90', label: t('fork.stats.dashboard.quarter', 'Last 90 days') },
+            { value: 'year', label: t('fork.stats.dashboard.year', 'Last 12 months') },
+            { value: 'custom', label: t('fork.stats.dashboard.custom', 'Custom dates') }
+          ]}
+          onChange={setRange}
+        />
+        {range === 'custom' &&
+          (['start', 'end'] as const).map((key) => (
+            <Label key={key} variant="settings">
+              {key === 'start'
+                ? t('fork.stats.dashboard.from', 'From')
+                : t('fork.stats.dashboard.to', 'To')}
+              <Input
+                type="date"
+                density="compact"
+                min={min}
+                max={today}
+                value={custom[key]}
+                aria-invalid={!valid}
+                onChange={(event) => setCustom({ ...custom, [key]: event.target.value })}
+              />
+            </Label>
+          ))}
+      </div>
+      {source ? (
+        <p className="text-xs text-muted-foreground">{sourceStatus(t, locale, source)}</p>
+      ) : (
+        scope === 'all' && (
+          <p className="text-xs text-muted-foreground wrap-anywhere">
+            {sources.map((host) => `${host.name} · ${sourceStatus(t, locale, host)}`).join(' / ')}
+          </p>
+        )
+      )}
+      {data.partial && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t(
+            'fork.stats.dashboard.partial',
+            'Totals are incomplete. Some records overlap or a machine could not refresh.'
+          )}
+        </p>
+      )}
+      {reported && scope === 'local' && !data.trackingEnabled && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'fork.stats.dashboard.reportedTrackingOff',
+              'Usage tracking is off on this computer.'
+            )}
+          </p>
+          <Button variant="link" size="xs" onClick={() => setView('tracking')}>
+            {t('fork.stats.dashboard.tracking', 'Usage tracking')}
+          </Button>
+        </div>
+      )}
+      {reported && view === 'overview' && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'fork.stats.dashboard.reportedCoverage',
+            'Totals cover Orca Chat prompts that returned token counts while tracking was enabled. Accounts appear as Unknown when the account could not be identified.'
+          )}
+        </p>
       )}
     </div>
   )

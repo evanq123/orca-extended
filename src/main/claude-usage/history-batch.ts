@@ -29,11 +29,14 @@ export function createClaudeHistoryBatch(
     }
     try {
       if (events.length) {
-        recordEvents(dir, events, 'claude', false, estimateClaudeEventCost)
+        recordEvents(dir, events, 'claude', { estimate: estimateClaudeEventCost })
         events.length = 0
       }
       if (corrections.length) {
-        recordEvents(dir, corrections, 'claude', true, estimateClaudeEventCost)
+        recordEvents(dir, corrections, 'claude', {
+          correctionsOnly: true,
+          estimate: estimateClaudeEventCost
+        })
         corrections.length = 0
       }
       // A lost owner's pending copies have been re-read during reclaim before the final flush.

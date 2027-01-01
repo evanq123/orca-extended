@@ -21,9 +21,9 @@ export function correctionWriter(
     }
     const raw = Math.max(
       Number(prior.input) - Number(prior.cached) - Number(prior.cacheWrite),
-      next.input - next.cached - (next.cacheWrite ?? 0)
+      next.input - (next.cached ?? 0) - (next.cacheWrite ?? 0)
     )
-    const cached = Math.max(Number(prior.cached), next.cached)
+    const cached = Math.max(Number(prior.cached), next.cached ?? 0)
     const cacheWrite = Math.max(Number(prior.cacheWrite), next.cacheWrite ?? 0)
     const cacheWrite1h = Math.max(Number(prior.cacheWrite1h), next.cacheWrite1h ?? 0)
     const output = Math.max(Number(prior.output), next.output)
