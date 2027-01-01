@@ -199,3 +199,59 @@ it('keeps the freshest quota percentage across peers even when their reset times
   expect(read().windows).toMatchObject([{ host: id, used: 30 }])
   expect(read('local').windows).toMatchObject([{ host: 'local', used: 24 }])
 })
+
+it('rejects cross-provider syncs and replaces a corrected Claude page without clearing Codex', () => {
+  const claude = (request: unknown) => dashboard(local, [peer], request, 'claude')
+  const snapshot = () => claude({ kind: 'read', scope: 'all' })
+  const turn = {
+    ...original,
+    model: 'claude-sonnet-4-6',
+    reasoning: 0,
+    cacheWrite: 15,
+    cacheWrite1h: 5
+  }
+  recordEvents(remote, [turn], 'claude')
+  recordEvents(local, [original])
+  expect(snapshot()?.targets).toEqual([])
+  claude({ kind: 'enable', id, enabled: true })
+  const target = snapshot()?.targets[0]
+  const first = summaryPage(remote, null, 'claude')
+  expect(JSON.stringify(first)).not.toContain('private-')
+  expect(() => claude({ kind: 'receive', target, pages: [summaryPage(remote, null)] })).toThrow(
+    'Invalid usage history source'
+  )
+  expect(() =>
+    dashboard(local, [peer], { kind: 'receive', target: read().targets[0], pages: [first] })
+  ).toThrow('Invalid usage history source')
+  claude({ kind: 'receive', target, pages: [first] })
+  expect(snapshot()?.days).toMatchObject([
+    { input: 100, cacheWrite: 15, cacheWrite1h: 5, output: 20 }
+  ])
+  const linked = opaqueAccount('local')
+  claude({ kind: 'link', id, account: turn.account, localAccount: linked })
+  recordEvents(
+    remote,
+    [{ ...turn, input: 110, cached: 40, cacheWrite: 20, cacheWrite1h: 8, output: 45 }],
+    'claude',
+    true
+  )
+  const next = summaryPage(remote, first.cursor, 'claude')
+  expect(next.cursor.generation).not.toBe(first.cursor.generation)
+  claude({ kind: 'receive', target: snapshot()?.targets[0], pages: [next] })
+  expect(snapshot()?.days).toMatchObject([
+    {
+      host: id,
+      account: linked,
+      count: 1,
+      input: 120,
+      cached: 50,
+      cacheWrite: 20,
+      cacheWrite1h: 8,
+      output: 45
+    }
+  ])
+  claude({ kind: 'clear' })
+  expect(snapshot()).toMatchObject({ days: [], targets: [] })
+  expect(read().days).toMatchObject([{ input: 100, output: 20, model: 'gpt-6-sol' }])
+  expect(read().targets[0].id).toBe(id)
+})

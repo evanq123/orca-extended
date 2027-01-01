@@ -5,37 +5,43 @@ import { saveNativeChatAttachment } from '@/components/native-chat/media/files/n
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatCost, formatTokens } from '@/components/stats/usage-formatters'
-import { DashboardSelect, displayValue, MoreRows } from './DashboardControls'
+import {
+  DashboardSelect,
+  displayMetric,
+  displayValue,
+  metricLabels,
+  MoreRows
+} from './DashboardControls'
 import {
   dimensionValue,
   dimensions,
-  metrics,
-  counters,
+  providerCounters,
+  type Metric,
+  type UsageHistoryProvider,
   groupUsage,
   redactedUsageCsv,
-  type CodexDay,
-  type CodexDashboardData,
+  type UsageDay,
+  type DashboardData,
   type Dimension,
   type Filters,
   type Period
 } from './usage-history'
 import { UsageChart } from './UsageChart'
 
-function* usageCsvChunks(rows: CodexDay[]) {
-  const bytes = new TextEncoder().encode(redactedUsageCsv(rows))
+function* usageCsvChunks(provider: UsageHistoryProvider, rows: UsageDay[]) {
+  const bytes = new TextEncoder().encode(redactedUsageCsv(provider, rows))
   for (let i = 0; i < bytes.length; i += 64 * 1024) {
     yield bytes.subarray(i, i + 64 * 1024)
   }
 }
 
-function ExportUsage({ rows }: { rows: CodexDay[] }) {
+function ExportUsage({ provider, rows }: { provider: UsageHistoryProvider; rows: UsageDay[] }) {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
   const download = async () => {
     setSaving(true)
     try {
-      await saveNativeChatAttachment('codex-usage.csv', usageCsvChunks(rows))
+      await saveNativeChatAttachment(`${provider}-usage.csv`, usageCsvChunks(provider, rows))
     } catch {
       toast.error(t('fork.stats.dashboard.exportError', 'Could not save the usage CSV.'))
     }
@@ -54,21 +60,22 @@ function ExportUsage({ rows }: { rows: CodexDay[] }) {
   )
 }
 
-const sortKeys = ['label', ...metrics] as const
-type SortKey = (typeof sortKeys)[number]
+type SortKey = 'label' | Metric
 
 export function UsageBreakdown({
+  provider,
   data,
   period,
   selectPeriod
 }: {
-  data: CodexDashboardData
+  provider: UsageHistoryProvider
+  data: DashboardData
   period: Period
   selectPeriod: (period: Period) => void
 }) {
   const t = useTranslate()
   const [filters, setFilters] = useState<Filters>({})
-  const [group, setGroup] = useState<Dimension>('model')
+  const [selected, setGroup] = useState<Dimension>('model')
   const { start, end } = period
   const { hosts, days } = data
   const keys = useMemo(() => dimensions.filter((dimension) => dimension in filters), [filters])
@@ -81,10 +88,18 @@ export function UsageBreakdown({
     )
   }, [days, start, end, filters, keys])
 
+  const choices = dimensions.filter(
+    (key) =>
+      (key !== 'effort' && key !== 'tier') || rows.some((row) => row[key] && row[key] !== 'unknown')
+  )
+  const group = choices.includes(selected) ? selected : 'model'
   const labels: Record<Dimension, string> = {
     model: t('fork.stats.dashboard.model', 'Model'),
     effort: t('fork.stats.dashboard.effort', 'Reasoning effort'),
-    tier: t('fork.stats.dashboard.tier', 'Service tier'),
+    tier:
+      provider === 'claude'
+        ? t('fork.stats.dashboard.speed', 'Speed')
+        : t('fork.stats.dashboard.tier', 'Service tier'),
     agent: t('fork.stats.dashboard.agent', 'Agent role'),
     root: t('fork.stats.dashboard.root', 'Parent session'),
     session: t('fork.stats.dashboard.session', 'Session'),
@@ -106,9 +121,9 @@ export function UsageBreakdown({
     }
     const preferred = next[group]
     setGroup(
-      preferred && !(preferred in filters)
+      preferred && choices.includes(preferred) && !(preferred in filters)
         ? preferred
-        : (dimensions.find((d) => d !== group && !(d in filters)) ?? group)
+        : (choices.find((d) => d !== group && !(d in filters)) ?? group)
     )
   }
   return (
@@ -142,7 +157,7 @@ export function UsageBreakdown({
       )}
       {rows.length > 0 ? (
         <>
-          <UsageChart rows={rows} period={period} selectPeriod={selectPeriod} />
+          <UsageChart provider={provider} rows={rows} period={period} selectPeriod={selectPeriod} />
           <SettingsGroup
             title={t('fork.stats.dashboard.breakdown', 'Usage breakdown')}
             description={t(
@@ -154,16 +169,17 @@ export function UsageBreakdown({
                 <DashboardSelect<Dimension>
                   label={t('fork.stats.dashboard.groupBy', 'Group by')}
                   value={group}
-                  options={dimensions.map((value) => ({ value, label: labels[value] }))}
+                  options={choices.map((value) => ({ value, label: labels[value] }))}
                   onChange={setGroup}
                 />
-                <ExportUsage rows={rows} />
+                <ExportUsage provider={provider} rows={rows} />
               </div>
             }
             wrapAction
           >
             <UsageTable
               key={group}
+              provider={provider}
               hosts={hosts}
               group={group}
               rows={rows}
@@ -191,15 +207,17 @@ export function UsageBreakdown({
 }
 
 function UsageTable({
+  provider,
   hosts,
   group,
   rows,
   label,
   drill
 }: {
-  hosts: CodexDashboardData['hosts']
+  provider: UsageHistoryProvider
+  hosts: DashboardData['hosts']
   group: Dimension
-  rows: CodexDay[]
+  rows: UsageDay[]
   label: string
   drill: (value: string | null) => void
 }) {
@@ -232,19 +250,21 @@ function UsageTable({
     [rows, group, hosts, sort, t, locale]
   )
 
+  const counters = providerCounters[provider]
+  const sortKeys: SortKey[] = ['label', ...counters, 'costUsd']
   const columns: Record<SortKey, string> = {
+    ...metricLabels(t, provider),
     label,
     total: t('fork.stats.dashboard.tokens', 'Tokens'),
-    input: t('fork.stats.dashboard.input', 'Input'),
-    cached: t('fork.stats.dashboard.cachedShort', 'Cached'),
-    output: t('fork.stats.dashboard.output', 'Output'),
-    reasoning: t('fork.stats.dashboard.reasoningShort', 'Reasoning'),
-    count: t('fork.stats.dashboard.events', 'Events'),
-    costUsd: t('fork.stats.dashboard.cost', 'Est. API cost')
+    cached:
+      provider === 'claude'
+        ? t('fork.stats.dashboard.reads', 'Reads')
+        : t('fork.stats.dashboard.cachedShort', 'Cached'),
+    cacheWrite: t('fork.stats.dashboard.writes', 'Writes'),
+    reasoning: t('fork.stats.dashboard.reasoningShort', 'Reasoning')
   }
   return (
     <>
-      {' '}
       <div className="scrollbar-sleek overflow-x-auto">
         <table className="w-full text-right text-xs whitespace-nowrap tabular-nums">
           <thead>
@@ -294,13 +314,11 @@ function UsageTable({
                 </th>
                 {counters.map((key) => (
                   <td key={key} className="px-1">
-                    {key === 'count'
-                      ? item.count.toLocaleString(locale)
-                      : formatTokens(item[key], locale)}
+                    {displayMetric(key, item[key], locale)}
                   </td>
                 ))}
                 <td className="px-1">
-                  {formatCost(item.costUsd)}
+                  {displayMetric('costUsd', item.costUsd, locale)}
                   {item.partial && item.costUsd !== null && '*'}
                 </td>
               </tr>

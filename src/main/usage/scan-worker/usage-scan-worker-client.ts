@@ -83,7 +83,7 @@ export class UsageScanWorkerClient {
   async history(dir: string, task: HistoryTask): Promise<unknown> {
     const answer = await this.dispatch({ operation: 'history', providerId: 'history', dir, task })
     if (answer.operation !== 'history') {
-      throw new Error('Invalid Codex history worker reply')
+      throw new Error('Invalid usage history worker reply')
     }
     return answer.result
   }

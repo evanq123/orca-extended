@@ -1,4 +1,9 @@
+export type UsageHistoryProvider = 'codex' | 'claude'
+
 export type CodexTotals = {
+  /** Claude prompt cache creation is part of input. One-hour writes are a subset of all writes. */
+  cacheWrite?: number
+  cacheWrite1h?: number
   input: number
   cached: number
   output: number

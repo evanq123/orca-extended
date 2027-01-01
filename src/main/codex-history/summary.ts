@@ -1,6 +1,9 @@
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
-import type { HistoryCursor } from '#shared/agent-usage/analytics/codex-history'
+import type {
+  HistoryCursor,
+  UsageHistoryProvider
+} from '#shared/agent-usage/analytics/codex-history'
 import type SyncDatabase from '../sqlite/sync-database'
 import { withHistory } from './events'
 import { readWindows } from './quota'
@@ -22,6 +25,8 @@ const group = lazyZodSchema(() =>
     day: z.iso.date(),
     input: count,
     cached: count,
+    cacheWrite: count.optional(),
+    cacheWrite1h: count.optional(),
     output: count,
     reasoning: count,
     costUsd: z.number().nonnegative().nullable(),
@@ -36,7 +41,7 @@ const group = lazyZodSchema(() =>
 const windowSchema = lazyZodSchema(() =>
   z.object({
     account: accountKey,
-    window: z.enum(['session', 'weekly', 'monthly']),
+    window: z.enum(['session', 'weekly', 'monthly', 'fableWeekly']),
     minutes: z.number().nonnegative().nullable(),
     resetAt: count.nullable(),
     firstAt: count,
@@ -53,6 +58,8 @@ export const pageSchema = lazyZodSchema(() =>
   z
     .object({
       version: z.literal(1),
+      provider: z.literal('claude').optional(),
+      source: z.string().uuid().optional(),
       cursor: cursorSchema,
       more: z.boolean(),
       groups: z.array(group.strict()).max(pageSize),
@@ -75,34 +82,51 @@ const local = lazyZodSchema(() =>
     root: z.string().nullable()
   })
 )
-export function localGroups(db: SyncDatabase) {
+function projection(provider: UsageHistoryProvider) {
+  return provider === 'claude'
+    ? `${totals},sum(cacheWrite) cacheWrite,sum(cacheWrite1h) cacheWrite1h`
+    : totals
+}
+
+export function localGroups(db: SyncDatabase, provider: UsageHistoryProvider) {
   return db
     .prepare(
-      `SELECT ${totals},project,session,root FROM events GROUP BY ${by},project,session,root`
+      `SELECT ${projection(provider)},project,session,root FROM events GROUP BY ${by},project,session,root`
     )
     .all()
     .map((row) => local.parse(row))
 }
 
-export function summaryPage(dir: string, previous: HistoryCursor | null) {
-  const result = withHistory(dir, (db) => {
-    const generation = String(db.prepare('SELECT generation FROM history').get()?.generation)
-    const start = previous?.generation === generation ? previous.after : 0
-    const bounds = db
-      .prepare('SELECT seq FROM events WHERE seq>? ORDER BY seq LIMIT ?')
-      .all(start, pageSize + 1)
-    const after = Number(bounds[Math.min(bounds.length, pageSize) - 1]?.seq ?? start)
-    const groups = db
-      .prepare(`SELECT ${totals} FROM events WHERE seq>? AND seq<=? GROUP BY ${by}`)
-      .all(start, after)
-    return { generation, after, groups, more: bounds.length > pageSize }
-  })
+export function summaryPage(
+  dir: string,
+  previous: HistoryCursor | null,
+  provider: UsageHistoryProvider = 'codex'
+) {
+  const result = withHistory(
+    dir,
+    (db) => {
+      const history = db.prepare('SELECT * FROM history').get()
+      const generation = String(history?.revision ?? history?.generation)
+      const source = String(history?.generation)
+      const start = previous?.generation === generation ? previous.after : 0
+      const bounds = db
+        .prepare('SELECT seq FROM events WHERE seq>? ORDER BY seq LIMIT ?')
+        .all(start, pageSize + 1)
+      const after = Number(bounds[Math.min(bounds.length, pageSize) - 1]?.seq ?? start)
+      const groups = db
+        .prepare(`SELECT ${projection(provider)} FROM events WHERE seq>? AND seq<=? GROUP BY ${by}`)
+        .all(start, after)
+      return { generation, after, groups, source, more: bounds.length > pageSize }
+    },
+    provider
+  )
   const { generation, after, groups, more } = result
   return pageSchema.parse({
     version: 1,
+    ...(provider === 'claude' ? { provider, source: result.source } : {}),
     cursor: { generation, after },
     groups,
     more,
-    windows: more ? [] : readWindows(dir)
+    windows: more ? [] : readWindows(dir, provider)
   })
 }

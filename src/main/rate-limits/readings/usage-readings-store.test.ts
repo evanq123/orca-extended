@@ -9,7 +9,7 @@ import {
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { UsageReadingsStore } from './usage-readings-store'
 import { clearWindows, readWindows, recordCodexQuota } from '../../codex-history/quota'
-import { opaqueAccount } from '../../codex-history/identity'
+import { opaqueAccount, opaqueClaudeAccount } from '../../codex-history/identity'
 
 const BASE_MS = Date.UTC(2026, 4, 15, 12, 0, 0)
 const HOUR_MS = 60 * 60 * 1000
@@ -344,6 +344,74 @@ describe('UsageReadingsStore', () => {
         { window: 'session', incomplete: true, pointsPerHour: null, exhaustAt: null },
         { window: 'session', incomplete: true, pointsPerHour: null, exhaustAt: null }
       ])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('keeps Claude quota clear isolated and preserves the Fable window across a partial status line', () => {
+    const filePath = createTempFile()
+    const dataDir = dirname(filePath)
+    const legacy = JSON.stringify({
+      version: 1,
+      series: {
+        'local|codex|default|weekly': {
+          windowMinutes: 10080,
+          points: [[BASE_MS / 1000, 22, null]]
+        },
+        'local|claude|default|fableWeekly': {
+          windowMinutes: 10080,
+          points: [[BASE_MS / 1000, 42, null]]
+        },
+        'remote|claude|default|weekly': {
+          windowMinutes: 10080,
+          points: [[BASE_MS / 1000, 72, null]]
+        }
+      }
+    })
+    writeFileSync(filePath, legacy)
+    const account = opaqueClaudeAccount(JSON.stringify(['user-fixture', 'org-fixture']))
+    let now = BASE_MS
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      expect(readWindows(dataDir, 'claude')).toMatchObject([
+        { account: 'unknown', window: 'fableWeekly', used: 42, incomplete: true }
+      ])
+      expect(readWindows(dataDir)).toMatchObject([{ window: 'weekly', used: 22 }])
+
+      now += 60_000
+      const base = makeCodexLimits({ updatedAt: now, sessionUsed: 11, weeklyUsed: 36 })
+      const fable: ProviderRateLimits = {
+        ...base,
+        provider: 'claude',
+        session: null,
+        weekly: null,
+        fableWeekly: base.weekly
+      }
+      recordCodexQuota(dataDir, account, fable, now, 'claude')
+      now += 15 * 60_000
+      const statusLine: ProviderRateLimits = {
+        ...base,
+        provider: 'claude',
+        weekly: null,
+        updatedAt: now,
+        usageMetadata: { source: 'live-session' }
+      }
+      recordCodexQuota(dataDir, account, statusLine, now, 'claude')
+      expect(readWindows(dataDir, 'claude')).toMatchObject([
+        { account, window: 'session', used: 11, incomplete: false },
+        { account, window: 'fableWeekly', used: 36, incomplete: false },
+        { account: 'unknown', window: 'fableWeekly', used: 42, incomplete: true }
+      ])
+
+      const beganBeforeClear = now
+      now += 60_000
+      clearWindows(dataDir, 'claude')
+      now += 60_000
+      recordCodexQuota(dataDir, account, { ...fable, updatedAt: now }, beganBeforeClear, 'claude')
+      expect(readWindows(dataDir, 'claude')).toEqual([])
+      expect(readWindows(dataDir)).toMatchObject([{ window: 'weekly', used: 22 }])
+      expect(readFileSync(filePath, 'utf-8')).toBe(legacy)
     } finally {
       clock.mockRestore()
     }

@@ -4,7 +4,14 @@ import { SettingsBadge } from '@/components/settings/form-controls/SettingsFormC
 import { Progress } from '@/components/ui/progress'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { DashboardSelect, displayValue, MoreRows } from './DashboardControls'
-import { utcDay, type CodexDashboardData, type Period, type Quota } from './usage-history'
+import {
+  utcDay,
+  providerNames,
+  type UsageHistoryProvider,
+  type DashboardData,
+  type Period,
+  type Quota
+} from './usage-history'
 
 function WindowReading({
   row,
@@ -13,7 +20,7 @@ function WindowReading({
   current
 }: {
   row: Quota
-  hosts: CodexDashboardData['hosts']
+  hosts: DashboardData['hosts']
   now: number
   current: boolean
 }) {
@@ -25,19 +32,21 @@ function WindowReading({
   const host = hosts.find((source) => source.id === row.host)
   const account = displayValue(t, hosts, 'account', row.account)
   const window =
-    row.minutes === 300
-      ? t('fork.stats.dashboard.fiveHour', '5-hour limit')
-      : row.minutes === 10080 || (row.minutes === null && row.window === 'weekly')
-        ? t('fork.stats.dashboard.weekly', 'Weekly limit')
-        : row.window === 'monthly' && (row.minutes === null || row.minutes === 43200)
-          ? t('fork.stats.dashboard.monthly', 'Monthly limit')
-          : row.minutes
-            ? t('fork.stats.dashboard.minutes', '{{minutes}} min limit', {
-                minutes: number(row.minutes)
-              })
-            : row.window === 'session'
-              ? t('fork.stats.dashboard.sessionLimit', 'Session limit')
-              : row.window
+    row.window === 'fableWeekly'
+      ? t('fork.stats.dashboard.fableWeekly', 'Fable weekly limit')
+      : row.minutes === 300
+        ? t('fork.stats.dashboard.fiveHour', '5-hour limit')
+        : row.minutes === 10080 || (row.minutes === null && row.window === 'weekly')
+          ? t('fork.stats.dashboard.weekly', 'Weekly limit')
+          : row.window === 'monthly' && (row.minutes === null || row.minutes === 43200)
+            ? t('fork.stats.dashboard.monthly', 'Monthly limit')
+            : row.minutes
+              ? t('fork.stats.dashboard.minutes', '{{minutes}} min limit', {
+                  minutes: number(row.minutes)
+                })
+              : row.window === 'session'
+                ? t('fork.stats.dashboard.sessionLimit', 'Session limit')
+                : row.window
 
   const live = host?.status === 'live'
   const fresh =
@@ -113,11 +122,13 @@ function WindowReading({
 }
 
 export function QuotaHistory({
+  provider,
   data,
   period,
   now
 }: {
-  data: CodexDashboardData
+  provider: UsageHistoryProvider
+  data: DashboardData
   period: Period
   now: number
 }) {
@@ -153,7 +164,11 @@ export function QuotaHistory({
   return (
     <>
       <SettingsGroup
-        title={t('fork.stats.dashboard.current', 'Current limits')}
+        title={
+          <>
+            {providerNames[provider]} · {t('fork.stats.dashboard.current', 'Current limits')}
+          </>
+        }
         description={t(
           'fork.stats.dashboard.projected',
           'Shows the last observed values, including cached readings. Projections use recent provider percentages. Reset times are local.'

@@ -1,7 +1,12 @@
-import type { CodexDay, CodexDashboardData } from '#shared/agent-usage/analytics/codex-history'
+import type {
+  CodexDay as UsageDay,
+  CodexDashboardData as DashboardData,
+  UsageHistoryProvider
+} from '#shared/agent-usage/analytics/codex-history'
 
-export type { CodexDay, CodexDashboardData }
-export type Quota = CodexDashboardData['windows'][number]
+export type { UsageDay, DashboardData, UsageHistoryProvider }
+export const providerNames = { codex: 'Codex', claude: 'Claude Code' } as const
+export type Quota = DashboardData['windows'][number]
 export const DAY_MS = 86_400_000
 export const utcDay = (at: number): string => new Date(at).toISOString().slice(0, 10)
 export type Period = { start: string; end: string }
@@ -18,12 +23,14 @@ export const dimensions = [
   'day'
 ] as const
 export type Dimension = (typeof dimensions)[number]
-export const counters = ['total', 'input', 'cached', 'output', 'reasoning', 'count'] as const
-export const metrics = [...counters, 'costUsd'] as const
-export type Metric = (typeof metrics)[number]
+export const providerCounters = {
+  codex: ['total', 'input', 'cached', 'output', 'reasoning', 'count'],
+  claude: ['total', 'input', 'cached', 'cacheWrite', 'cacheWrite1h', 'output', 'count']
+} as const
+export type Metric = (typeof providerCounters)[UsageHistoryProvider][number] | 'costUsd'
 export type Filters = Partial<Record<Dimension, string | null>>
 
-export function dimensionValue(row: CodexDay, dimension: Dimension): string | null {
+export function dimensionValue(row: UsageDay, dimension: Dimension): string | null {
   if (dimension === 'account' && row.account === 'unknown') {
     return null
   }
@@ -33,13 +40,18 @@ export function dimensionValue(row: CodexDay, dimension: Dimension): string | nu
   return row[dimension]
 }
 
-type Counts = Pick<CodexDay, 'input' | 'cached' | 'output' | 'reasoning' | 'count' | 'costUsd'>
+type Counts = Pick<UsageDay, 'input' | 'cached' | 'output' | 'reasoning' | 'count' | 'costUsd'> & {
+  cacheWrite?: number | null
+  cacheWrite1h?: number | null
+}
 
 export function summarize(rows: Counts[]) {
-  const totals: Counts & { total: number; partial: boolean } = {
+  const totals: Required<Counts> & { total: number; partial: boolean } = {
     input: 0,
     output: 0,
     cached: 0,
+    cacheWrite: 0,
+    cacheWrite1h: 0,
     reasoning: 0,
     total: 0,
     count: 0,
@@ -50,6 +62,11 @@ export function summarize(rows: Counts[]) {
     totals.input += row.input
     totals.output += row.output
     totals.cached += row.cached
+    for (const key of ['cacheWrite', 'cacheWrite1h'] as const) {
+      const value = row[key]
+      const current = totals[key]
+      totals[key] = value == null || current === null ? null : current + value
+    }
     totals.reasoning += row.reasoning
     totals.total += row.input + row.output
     totals.count += row.count
@@ -62,8 +79,8 @@ export function summarize(rows: Counts[]) {
   return totals
 }
 
-export function groupUsage(rows: CodexDay[], dimension: Dimension) {
-  const groups = new Map<string | null, CodexDay[]>()
+export function groupUsage(rows: UsageDay[], dimension: Dimension) {
+  const groups = new Map<string | null, UsageDay[]>()
   for (const row of rows) {
     const value = dimensionValue(row, dimension)
     const group = groups.get(value)
@@ -76,7 +93,7 @@ export function groupUsage(rows: CodexDay[], dimension: Dimension) {
   return Array.from(groups, ([value, days]) => ({ value, ...summarize(days) }))
 }
 
-export function chartUsage(rows: CodexDay[], { start, end }: Period) {
+export function chartUsage(rows: UsageDay[], { start, end }: Period) {
   const first = Date.parse(start)
   const last = Date.parse(end)
   const length = (last - first) / DAY_MS + 1
@@ -117,14 +134,23 @@ function aliases(label: string) {
   }
 }
 
-// Only allow public Codex model names and fixed vocabulary in free-text columns.
-export function redactedUsageCsv(rows: CodexDay[]): string {
+// Keep private model aliases and spreadsheet formulas out of exported text.
+const publicModel = {
+  codex:
+    /^(?:gpt-\d+(?:\.\d+)?|o[134]|codex)(?:-(?:mini|nano|pro|codex|max|spark|preview|\d{4}-\d{2}-\d{2}))*$/i,
+  claude:
+    /^claude-(?:(?:opus|sonnet|haiku|fable|mythos)-\d{1,2}(?:[-.]\d{1,2})?|\d{1,2}(?:-\d{1,2})?-(?:opus|sonnet|haiku|fable|mythos))(?:-\d{8}|-1m)?$/i
+}
+
+export function redactedUsageCsv(provider: UsageHistoryProvider, rows: UsageDay[]): string {
   const host = aliases('machine')
   const account = aliases('account')
   const project = aliases('project')
   const session = aliases('session')
   const lines = [
-    'day_utc,machine,account,project,root,session,agent,model,effort,tier,events,input,cached_input,output,reasoning_output,estimated_api_usd'
+    provider === 'claude'
+      ? 'day_utc,machine,account,project,root,session,agent,model,effort,speed,turns,input,cache_read,cache_write,cache_write_1h,output,estimated_api_usd'
+      : 'day_utc,machine,account,project,root,session,agent,model,effort,tier,events,input,cached_input,output,reasoning_output,estimated_api_usd'
   ]
   for (const row of rows) {
     lines.push(
@@ -136,12 +162,7 @@ export function redactedUsageCsv(rows: CodexDay[]): string {
         session(dimensionValue(row, 'root')),
         session(row.session),
         row.agent ?? 'unknown',
-        row.model &&
-        /^(?:gpt-\d+(?:\.\d+)?|o[134]|codex)(?:-(?:mini|nano|pro|codex|max|spark|preview|\d{4}-\d{2}-\d{2}))*$/i.test(
-          row.model
-        )
-          ? row.model
-          : 'unknown',
+        row.model && publicModel[provider].test(row.model) ? row.model : 'unknown',
         row.effort && /^(?:none|minimal|low|medium|high|xhigh|max)$/i.test(row.effort)
           ? row.effort
           : 'unknown',
@@ -149,8 +170,9 @@ export function redactedUsageCsv(rows: CodexDay[]): string {
         row.count,
         row.input,
         row.cached,
-        row.output,
-        row.reasoning,
+        ...(provider === 'claude'
+          ? [row.cacheWrite, row.cacheWrite1h, row.output]
+          : [row.output, row.reasoning]),
         row.costUsd
       ].join(',')
     )

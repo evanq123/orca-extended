@@ -99,10 +99,13 @@ jobs:
         run: pnpm run build:desktop:assets
       - name: Check dated release manifests and installer selection
         run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
-      - name: Check Codex history, quota resets and paired-host cache isolation
+      - name: Check Claude and Codex history, quota resets and paired-host cache isolation
         run: >-
           pnpm test
           src/main/codex-history/dashboard.test.ts
+          src/main/claude-usage/worktree-change-rescan.test.ts
+          src/main/rate-limits/providers/claude/claude-active-usage-fetch.test.ts
+          src/main/rate-limits/service/service-claude-weekly-usage.test.ts
           src/main/usage/background-run-usage.test.ts
           src/main/rate-limits/readings/usage-readings-store.test.ts
           src/main/rate-limits/providers/codex/codex-app-server-usage.test.ts

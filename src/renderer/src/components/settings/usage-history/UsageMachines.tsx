@@ -17,13 +17,13 @@ import {
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { DashboardSelect, displayValue } from './DashboardControls'
-import type { CodexDashboardData } from './usage-history'
-import type { useCodexDashboard } from '@/components/stats/use-codex-dashboard'
+import { providerNames, type DashboardData } from './usage-history'
+import type { useUsageDashboard } from '@/components/stats/use-usage-dashboard'
 
-type Host = CodexDashboardData['hosts'][number]
+type Host = DashboardData['hosts'][number]
 type Actions = Pick<
-  ReturnType<typeof useCodexDashboard>,
-  'setEnabled' | 'loading' | 'link' | 'clear'
+  ReturnType<typeof useUsageDashboard>,
+  'provider' | 'setEnabled' | 'loading' | 'link' | 'clear'
 >
 export function sourceStatus(t: Translate, locale: string, host: Host): string {
   const statuses = {
@@ -46,9 +46,10 @@ export function sourceStatus(t: Translate, locale: string, host: Host): string {
     .join(' · ')
 }
 
-export function UsageMachines({ data, actions }: { data: CodexDashboardData; actions: Actions }) {
+export function UsageMachines({ data, actions }: { data: DashboardData; actions: Actions }) {
   const t = useTranslate()
   const locale = useIntlLocale()
+  const name = providerNames[actions.provider]
   const local = data.hosts.find((host) => host.id === 'local')
   const accounts = local?.accounts.filter((account) => account !== 'unknown') ?? []
   const accountName = (value: string) => displayValue(t, data.hosts, 'account', value)
@@ -57,10 +58,15 @@ export function UsageMachines({ data, actions }: { data: CodexDashboardData; act
   return (
     <>
       <SettingsGroup
-        title={t('fork.stats.dashboard.machines', 'Machines')}
+        title={
+          <>
+            {name} · {t('fork.stats.dashboard.machines', 'Machines')}
+          </>
+        }
         description={t(
           'fork.stats.dashboard.sync',
-          'Enable a machine to cache its Codex usage summaries and reset readings here for up to 12 months. Turning sync off removes that machine’s cached usage and account links.'
+          'Enable a machine to cache its {{name}} usage summaries and reset readings here for up to 12 months. Turning sync off removes that machine’s cached {{name}} usage and account links.',
+          { name }
         )}
       >
         {local && (
@@ -161,12 +167,15 @@ export function UsageMachines({ data, actions }: { data: CodexDashboardData; act
               <DialogContent size="confirm" initialFocus="cancel">
                 <DialogHeader>
                   <DialogTitle>
-                    {t('fork.stats.dashboard.clearTitle', 'Clear Codex dashboard history?')}
+                    {t('fork.stats.dashboard.clearTitle', 'Clear {{name}} dashboard history?', {
+                      name
+                    })}
                   </DialogTitle>
                   <DialogDescription>
                     {t(
                       'fork.stats.dashboard.clearHelp',
-                      'This removes local dashboard records, account links and cached summaries from every machine. Remote sync turns off. Original Codex files and usage tracking settings stay unchanged. This cannot be undone.'
+                      'This deletes {{name}} history, account links and cached summaries on this computer and turns off {{name}} sync. Original files, usage tracking settings and other providers stay unchanged. This cannot be undone.',
+                      { name }
                     )}
                   </DialogDescription>
                 </DialogHeader>

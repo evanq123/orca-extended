@@ -95,7 +95,12 @@ export async function projectClaudeUsageScanFile(
   timeZone: string,
   claimKey: (key: string) => boolean,
   previous?: ClaudeUsagePersistedFile,
-  deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>
+  deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>,
+  recordHistory?: (
+    turn: ClaudeUsageParsedSourceTurn,
+    project: string | null,
+    correction: boolean
+  ) => void
 ): Promise<ClaudeUsagePersistedFile> {
   const retained = read.resumed ? previous : undefined
   const sessions = new Map<string, ClaudeUsageSession>()
@@ -126,6 +131,7 @@ export async function projectClaudeUsageScanFile(
   const newTurns: ClaudeUsageParsedSourceTurn[] = []
   for (const rawTurn of read.turns) {
     if (rawTurn.dedupeKey && !claimKey(rawTurn.dedupeKey)) {
+      recordHistory?.(rawTurn, null, true)
       hasDeferredClaims = true
       deferredMap.set(
         rawTurn.dedupeKey,
@@ -141,6 +147,7 @@ export async function projectClaudeUsageScanFile(
       const correction = owned.increase(promoted.dedupeKey, promoted)
       if (correction) {
         applyTokenCorrection(correction, sessions, daily)
+        recordHistory?.(promoted, null, true)
       }
     } else {
       newTurns.push(promoted)
@@ -152,6 +159,13 @@ export async function projectClaudeUsageScanFile(
     const attribution = Number.isNaN(new Date(turn.timestamp).getTime())
       ? undefined
       : attributed[attributedIndex++]
+    if (attribution) {
+      recordHistory?.(
+        turn,
+        attribution.projectKey === 'unscoped' ? null : attribution.projectLabel,
+        false
+      )
+    }
     if (turn.dedupeKey) {
       owned.append(
         turn.dedupeKey,

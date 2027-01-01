@@ -135,6 +135,6 @@ export async function stopUsageScanWorker(): Promise<void> {
   await opened?.dispose()
 }
 
-export async function codexHistoryViaWorker(dir: string, task: HistoryTask): Promise<unknown> {
+export async function usageHistoryViaWorker(dir: string, task: HistoryTask): Promise<unknown> {
   return (await getSharedClient()).history(dir, task)
 }

@@ -1,3 +1,4 @@
+import type { UsageHistoryProvider } from '#shared/agent-usage/analytics/codex-history'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
@@ -44,7 +45,7 @@ export type UsageScanWorkerScanBody =
       sourceCache: UsageSourceCacheRef
     }
 
-export type HistoryTask =
+export type HistoryTask = { provider: UsageHistoryProvider } & (
   | { kind: 'record'; account: string | null; reading: ProviderRateLimits; startedAt: number }
   | { kind: 'summary'; cursor: unknown }
   | {
@@ -53,6 +54,7 @@ export type HistoryTask =
       request: unknown
     }
   | { kind: 'forget'; host: string }
+)
 export type UsageScanWorkerRequestBody =
   | { operation: 'history'; providerId: 'history'; dir: string; task: HistoryTask }
   | UsageScanWorkerScanBody

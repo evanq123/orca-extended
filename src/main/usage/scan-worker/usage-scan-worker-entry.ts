@@ -69,13 +69,13 @@ function createProgressReporter(id: number): (count: number) => void {
 function runHistory(dir: string, task: HistoryTask): unknown {
   switch (task.kind) {
     case 'dashboard':
-      return dashboard(dir, task.pairs, task.request)
+      return dashboard(dir, task.pairs, task.request, task.provider)
     case 'forget':
-      return forgetHost(dir, task.host)
+      return forgetHost(dir, task.host, task.provider)
     case 'summary':
-      return summaryPage(dir, cursorSchema.nullable().parse(task.cursor))
+      return summaryPage(dir, cursorSchema.nullable().parse(task.cursor), task.provider)
     case 'record':
-      return recordCodexQuota(dir, task.account, task.reading, task.startedAt)
+      return recordCodexQuota(dir, task.account, task.reading, task.startedAt, task.provider)
   }
 }
 
@@ -113,7 +113,8 @@ async function runScan(
         request.profileDirs,
         previous.verifiedSources,
         (files) =>
-          checkpointSourceCache(() => writeClaudeUsageSourceCache(request.sourceCache, files))
+          checkpointSourceCache(() => writeClaudeUsageSourceCache(request.sourceCache, files)),
+        dirname(request.sourceCache.path)
       )
       try {
         await persistClaudeUsageSourceCache(request.sourceCache, result.processedFiles, previous)

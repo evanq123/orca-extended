@@ -1,6 +1,6 @@
 import { closeSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CodexWindow } from '#shared/agent-usage/analytics/codex-history'
+import type { CodexWindow, UsageHistoryProvider } from '#shared/agent-usage/analytics/codex-history'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   DEFAULT_USAGE_READINGS_ACCOUNT_KEY,
@@ -13,7 +13,12 @@ import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import SyncDatabase from '../sqlite/sync-database'
 import { oldestDay, transaction } from './events'
 
-import { opaqueAccount, CODEX_QUOTA_HISTORY_FILE } from './identity'
+import {
+  opaqueAccount,
+  opaqueClaudeAccount,
+  CLAUDE_QUOTA_HISTORY_FILE,
+  CODEX_QUOTA_HISTORY_FILE
+} from './identity'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -24,8 +29,11 @@ const MAX_TREND_GAP_MS = 45 * MINUTE_MS
 const RESET_JITTER_MS = MINUTE_MS
 const MAX_LEGACY_BYTES = 2 * 1024 * 1024
 const UNKNOWN = 'unknown'
-const WINDOWS = ['session', 'weekly', 'monthly'] as const
-type Window = (typeof WINDOWS)[number]
+type Window = 'session' | 'weekly' | 'monthly' | 'fableWeekly'
+const WINDOWS: Record<UsageHistoryProvider, readonly Window[]> = {
+  codex: ['session', 'weekly', 'monthly'],
+  claude: ['session', 'weekly', 'monthly', 'fableWeekly']
+}
 
 type Sample = {
   account: string
@@ -49,17 +57,20 @@ type WindowSummary = Pick<
   rank: number
 }
 
-function isWindow(window: string): window is Window {
-  return WINDOWS.some((name) => name === window)
+function isWindow(provider: UsageHistoryProvider, window: string): window is Window {
+  return WINDOWS[provider].some((name) => name === window)
 }
 
 function cutoff(now: number): number {
   return Date.parse(oldestDay(now))
 }
 
-function open(dataDir: string): SyncDatabase {
+function open(dataDir: string, provider: UsageHistoryProvider): SyncDatabase {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 })
-  const path = join(dataDir, CODEX_QUOTA_HISTORY_FILE)
+  const path = join(
+    dataDir,
+    provider === 'claude' ? CLAUDE_QUOTA_HISTORY_FILE : CODEX_QUOTA_HISTORY_FILE
+  )
   closeSync(openSync(path, 'a', 0o600))
   hardenSqliteDatabaseFiles(path)
   const db = new SyncDatabase(path, { timeout: 100 })
@@ -142,7 +153,7 @@ function insertSamples(db: SyncDatabase, samples: readonly Sample[]): void {
   }
 }
 
-function readLegacy(dataDir: string, now: number): Sample[] | null {
+function readLegacy(dataDir: string, now: number, provider: UsageHistoryProvider): Sample[] | null {
   const path = join(dataDir, 'orca-usage-readings.json')
   let legacy: ReturnType<typeof parseUsageReadingsSnapshot>
   try {
@@ -164,15 +175,16 @@ function readLegacy(dataDir: string, now: number): Sample[] | null {
     if (
       !parsed ||
       parsed.hostId !== LOCAL_USAGE_READINGS_HOST_ID ||
-      parsed.provider !== 'codex' ||
-      !isWindow(parsed.windowKey)
+      parsed.provider !== provider ||
+      !isWindow(provider, parsed.windowKey)
     ) {
       continue
     }
+    const opaque = provider === 'claude' ? opaqueClaudeAccount : opaqueAccount
     const account =
       normalizeUsageReadingAccountKey(parsed.accountKey) === DEFAULT_USAGE_READINGS_ACCOUNT_KEY
         ? UNKNOWN
-        : opaqueAccount(JSON.stringify(['legacy', parsed.accountKey]))
+        : opaque(JSON.stringify(['legacy', parsed.accountKey]))
     for (const [seconds, used, resetSeconds] of series.points) {
       const at = seconds * 1000
       if (at >= earliest && at <= now) {
@@ -193,11 +205,16 @@ function readLegacy(dataDir: string, now: number): Sample[] | null {
   return samples
 }
 
-function importLegacy(db: SyncDatabase, dataDir: string, now: number): void {
+function importLegacy(
+  db: SyncDatabase,
+  dataDir: string,
+  now: number,
+  provider: UsageHistoryProvider
+): void {
   if (readMeta(db, 'legacy_imported') > 0) {
     return
   }
-  const samples = readLegacy(dataDir, now)
+  const samples = readLegacy(dataDir, now, provider)
   if (!samples) {
     return
   }
@@ -218,12 +235,13 @@ export function recordCodexQuota(
   dataDir: string,
   account: string | null,
   reading: ProviderRateLimits,
-  startedAt: number
+  startedAt: number,
+  provider: UsageHistoryProvider = 'codex'
 ): void {
   const now = Date.now()
   const at = reading.updatedAt
   if (
-    reading.provider !== 'codex' ||
+    reading.provider !== provider ||
     reading.status !== 'ok' ||
     reading.error !== null ||
     reading.usageMetadata?.apiKeyBilling ||
@@ -236,7 +254,7 @@ export function recordCodexQuota(
   const opaque = account ?? UNKNOWN
   let windows = 0
   const samples: Sample[] = []
-  for (const [index, window] of WINDOWS.entries()) {
+  for (const [index, window] of WINDOWS[provider].entries()) {
     const value = reading[window]
     if (
       !value ||
@@ -263,9 +281,10 @@ export function recordCodexQuota(
   if (samples.length === 0 && account === null) {
     return
   }
-  const db = open(dataDir)
+  const partial = provider === 'claude' && reading.usageMetadata?.source === 'live-session'
+  const db = open(dataDir, provider)
   try {
-    importLegacy(db, dataDir, now)
+    importLegacy(db, dataDir, now, provider)
     transaction(db, () => {
       if (startedAt <= readMeta(db, 'cleared_at')) {
         return
@@ -273,9 +292,10 @@ export function recordCodexQuota(
       insertSamples(db, samples)
       db.prepare(`
         INSERT INTO quota_latest (account, at, windows) VALUES (?, ?, ?)
-        ON CONFLICT (account) DO UPDATE SET at = excluded.at, windows = excluded.windows
+        ON CONFLICT (account) DO UPDATE SET at = excluded.at,
+          windows = CASE WHEN ? THEN quota_latest.windows | excluded.windows ELSE excluded.windows END
         WHERE excluded.at >= quota_latest.at
-      `).run(opaque, at, windows)
+      `).run(opaque, at, windows, partial ? 1 : 0)
       prune(db, now)
     })
   } finally {
@@ -316,12 +336,17 @@ function readTrends(db: SyncDatabase, now: number): Map<string, TrendPoint[]> {
   return trends
 }
 
-function summarize(row: WindowSummary, points: TrendPoint[] | undefined, now: number): CodexWindow {
+function summarize(
+  row: WindowSummary,
+  points: TrendPoint[] | undefined,
+  now: number,
+  provider: UsageHistoryProvider
+): CodexWindow {
   const { account, window, minutes, cycle, firstAt, lastAt, used, samples, live, reported, rank } =
     row
   const resetAt = cycle > 0 ? cycle : null
   const coverageEnd = resetAt === null ? now : Math.min(now, resetAt)
-  const missing = reported !== null && (reported & (1 << WINDOWS.indexOf(window))) === 0
+  const missing = reported !== null && (reported & (1 << WINDOWS[provider].indexOf(window))) === 0
   const incomplete =
     account === UNKNOWN ||
     !live ||
@@ -369,11 +394,14 @@ function summarize(row: WindowSummary, points: TrendPoint[] | undefined, now: nu
   }
 }
 
-export function readWindows(dataDir: string): CodexWindow[] {
+export function readWindows(
+  dataDir: string,
+  provider: UsageHistoryProvider = 'codex'
+): CodexWindow[] {
   const now = Date.now()
-  const db = open(dataDir)
+  const db = open(dataDir, provider)
   try {
-    importLegacy(db, dataDir, now)
+    importLegacy(db, dataDir, now, provider)
     prune(db, now)
     const trends = readTrends(db, now)
     const rows = db
@@ -397,14 +425,16 @@ export function readWindows(dataDir: string): CodexWindow[] {
     `)
       .all(cutoff(now), now)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection matches WindowSummary, including the nullable outer join.
-    return (rows as WindowSummary[]).map((row) => summarize(row, trends.get(periodKey(row)), now))
+    return (rows as WindowSummary[]).map((row) =>
+      summarize(row, trends.get(periodKey(row)), now, provider)
+    )
   } finally {
     db.close()
   }
 }
 
-export function clearWindows(dataDir: string): void {
-  const db = open(dataDir)
+export function clearWindows(dataDir: string, provider: UsageHistoryProvider = 'codex'): void {
+  const db = open(dataDir, provider)
   try {
     transaction(db, () => {
       db.exec('DELETE FROM quota_samples; DELETE FROM quota_latest;')

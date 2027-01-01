@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { UsageHistoryProvider } from '#shared/agent-usage/analytics/codex-history'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
@@ -124,11 +125,11 @@ const LOCAL_STATS_HOST: StatsHost = { target: { kind: 'local' }, name: null }
 export function StatsPane({
   host = LOCAL_STATS_HOST,
   localBudget,
-  localCodex
+  localHistory
 }: {
   host?: StatsHost
   localBudget?: React.ReactNode
-  localCodex?: React.ReactNode
+  localHistory?: Partial<Record<UsageHistoryProvider, React.ReactNode>>
 }): React.JSX.Element {
   return (
     <StatsHostScope host={host}>
@@ -137,7 +138,7 @@ export function StatsPane({
           key={usageHostKey(host.target)}
           hostName={host.name}
           localBudget={localBudget}
-          localCodex={host.target.kind === 'local' ? localCodex : undefined}
+          localHistory={host.target.kind === 'local' ? localHistory : undefined}
           usageSupport={usageSupport}
           view={view}
         />
@@ -149,13 +150,13 @@ export function StatsPane({
 function StatsPaneContent({
   hostName,
   localBudget,
-  localCodex,
+  localHistory,
   usageSupport,
   view
 }: {
   hostName: string | null
   localBudget?: React.ReactNode
-  localCodex?: React.ReactNode
+  localHistory?: Partial<Record<UsageHistoryProvider, React.ReactNode>>
   usageSupport: StatsHostUsageSupport
   /** The store's view of this host; a new one (contact returned) reads it again. */
   view: number
@@ -278,9 +279,9 @@ function StatsPaneContent({
           ) : activeUsageTab === 'overview' ? (
             <UsageOverviewPane />
           ) : activeUsageTab === 'claude' ? (
-            <ClaudeUsagePane />
+            (localHistory?.claude ?? <ClaudeUsagePane />)
           ) : activeUsageTab === 'codex' ? (
-            (localCodex ?? <CodexUsagePane />)
+            (localHistory?.codex ?? <CodexUsagePane />)
           ) : activeUsageTab === 'opencode' ? (
             <OpenCodeUsagePane />
           ) : activeUsageTab === 'muse' ? (

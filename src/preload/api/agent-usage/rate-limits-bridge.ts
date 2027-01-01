@@ -15,6 +15,7 @@ import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-lim
 import type { PreloadApi } from '../../api-types'
 
 export const rateLimitsApi = {
+  claudeHistory: (request) => ipcRenderer.invoke('rateLimits:claudeHistory', request),
   codexHistory: (request) => ipcRenderer.invoke('rateLimits:codexHistory', request),
   getProviderBudgets: () => ipcRenderer.invoke('rateLimits:providerBudgets'),
   onProviderBudgetsChanged: (listener) =>

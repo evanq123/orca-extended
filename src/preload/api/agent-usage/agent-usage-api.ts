@@ -74,6 +74,7 @@ export type OpenCodeUsageApi = UsageProviderApi<OpenCodeUsageSnapshot, OpenCodeU
 export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdownKind>
 
 export type RateLimitsApi = BudgetBridge & {
+  claudeHistory?: (request: HistoryCommand) => Promise<HistoryState | void>
   codexHistory?: (request: HistoryCommand) => Promise<HistoryState | void>
   get: () => Promise<RateLimitState>
   getReadings?: (hostId?: string) => Promise<UsageReadingsSnapshot>

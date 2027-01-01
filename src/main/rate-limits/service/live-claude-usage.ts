@@ -21,6 +21,10 @@ import {
   clearOutdatedNoPlanHolds,
   resolveClaudeUsageHomeKey
 } from '../providers/claude/claude-usage-holds'
+import {
+  claudeQuotaIdentity,
+  recordClaudeQuota
+} from '../providers/claude/claude-quota-observation'
 import type { ActiveReadings } from './active-readings'
 import type { ClaudeUsageAccount } from './claude-usage-account'
 import type { FailureBackoff } from './failure-backoff'
@@ -123,6 +127,10 @@ function liveClaudeReading(
 /** Usage that running Claude terminals report in their status line. */
 export class LiveClaudeUsage {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
+  private readonly recordedQuota = new WeakMap<
+    RateLimitWindow,
+    { account: string | null; at: number }
+  >()
   resolveAccount: LiveUsageAccountResolver = () => undefined
 
   constructor(
@@ -207,6 +215,7 @@ export class LiveClaudeUsage {
     if (droppedStale && repeatsPrevious) {
       return
     }
+    this.recordQuota(fresh, login, report, usedAt, slot)
     if (cacheId === null) {
       this.rememberLiveUsage(login, fresh, now)
     }
@@ -223,6 +232,57 @@ export class LiveClaudeUsage {
       cacheId,
       !slot
     )
+  }
+
+  private recordQuota(
+    fresh: Pick<ProviderRateLimits, 'session' | 'weekly'>,
+    login: ReportedClaudeLogin,
+    report: ClaudeStatusLineReport,
+    at: number,
+    slot?: LiveUsageAccount
+  ): void {
+    const runtime = slot?.account.runtime ?? this.deps.claude.target.runtime
+    if (runtime === 'wsl' || !Number.isSafeInteger(at) || at <= 0 || at > report.now) {
+      return
+    }
+    const identity = claudeQuotaIdentity(login.readingAccount)
+    const sessionStartedAt = report.sessionStartedAt ?? 0
+    const account =
+      identity &&
+      at >= identity.authenticatedAt &&
+      (slot || sessionStartedAt >= identity.authenticatedAt)
+        ? identity.account
+        : null
+    const unrecorded = (window: RateLimitWindow | null): RateLimitWindow | null => {
+      if (!window) {
+        return null
+      }
+      const last = this.recordedQuota.get(window)
+      if (last?.account === account && last.at >= at) {
+        return null
+      }
+      this.recordedQuota.set(window, { account, at })
+      return window
+    }
+    const session = unrecorded(fresh.session)
+    const weekly = unrecorded(fresh.weekly)
+    if (session || weekly) {
+      recordClaudeQuota(
+        {
+          provider: 'claude',
+          status: 'ok',
+          error: null,
+          session,
+          weekly,
+          updatedAt: at,
+          usageMetadata: { source: 'live-session' }
+        },
+        at,
+        account,
+        runtime,
+        login.home ?? login.configDir
+      )
+    }
   }
 
   /** When this login last ran, or 0: an idle status line repeats old numbers, which prove nothing. */

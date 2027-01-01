@@ -7,7 +7,8 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { CodexDashboardData, Dimension } from './usage-history'
+import { formatCost, formatTokens } from '@/components/stats/usage-formatters'
+import type { DashboardData, Dimension, Metric, UsageHistoryProvider } from './usage-history'
 
 export function DashboardSelect<T extends string>({
   label,
@@ -51,7 +52,7 @@ export function MoreRows({ remaining, show }: { remaining: number; show: () => v
 
 export function displayValue(
   t: Translate,
-  hosts: CodexDashboardData['hosts'],
+  hosts: DashboardData['hosts'],
   dimension: Dimension,
   value: string | null
 ): string {
@@ -81,4 +82,34 @@ export function displayValue(
     case 'project':
       return value
   }
+}
+
+export function metricLabels(t: Translate, provider: UsageHistoryProvider): Record<Metric, string> {
+  return {
+    total: t('fork.stats.dashboard.total', 'Total tokens'),
+    input: t('fork.stats.dashboard.input', 'Input'),
+    cached:
+      provider === 'claude'
+        ? t('fork.stats.dashboard.cacheRead', 'Cache reads')
+        : t('fork.stats.dashboard.cached', 'Cached input'),
+    cacheWrite: t('fork.stats.dashboard.cacheWrite', 'Cache writes'),
+    cacheWrite1h: t('fork.stats.dashboard.cacheWrite1h', '1h writes'),
+    output: t('fork.stats.dashboard.output', 'Output'),
+    reasoning: t('fork.stats.dashboard.reasoning', 'Reasoning output'),
+    count:
+      provider === 'claude'
+        ? t('fork.stats.dashboard.turns', 'Turns')
+        : t('fork.stats.dashboard.events', 'Events'),
+    costUsd: t('fork.stats.dashboard.cost', 'Est. API cost')
+  }
+}
+
+export function displayMetric(key: Metric, value: number | null, locale: string): string {
+  if (value === null) {
+    return '—'
+  }
+  if (key === 'costUsd') {
+    return formatCost(value)
+  }
+  return key === 'count' ? value.toLocaleString(locale) : formatTokens(value, locale)
 }

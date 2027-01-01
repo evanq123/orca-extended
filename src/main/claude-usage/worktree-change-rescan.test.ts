@@ -1,5 +1,5 @@
 import { rmSync } from 'node:fs'
-import { mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
+import { appendFile, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -8,6 +8,8 @@ import { normalizeClaudeUsageSourceFiles } from './persisted-projection-validati
 import { readClaudeUsageSourceCache, writeClaudeUsageSourceCache } from './persisted-source-cache'
 import { listClaudeTranscriptFiles } from './transcript-file-discovery'
 import { getUsageWorktreeFingerprint } from '../usage/worktree-attribution/usage-worktree-refs'
+import { dashboard } from '../codex-history/dashboard'
+import type { ClaudeUsagePersistedFile } from './types'
 
 vi.mock('./transcript-file-discovery', () => ({ listClaudeTranscriptFiles: vi.fn() }))
 
@@ -35,6 +37,83 @@ const turn = (sessionId: string, id: number, inputTokens: number, outputTokens =
   })}\n`
 
 class WorkerStopped extends Error {}
+
+it('backfills a streamed Claude reply once, retaining its owner and repricing later cache and output maxima', async () => {
+  const timestamp = '2026-10-09T12:00:00.000Z'
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(timestamp))
+  const owner = join(directory, 'b-owner.jsonl')
+  const fork = join(directory, 'a-fork.jsonl')
+  const cwd = join(directory, 'project')
+  const worktrees = [{ path: cwd, repoId: 'r', worktreeId: 'w', displayName: 'Example' }]
+  const reply = (output: number, copied = false) =>
+    `${JSON.stringify({
+      type: 'assistant',
+      timestamp,
+      cwd,
+      sessionId: copied ? 'fork' : 'lead',
+      isSidechain: !copied,
+      agentId: copied ? undefined : 'helper',
+      effort: 'low',
+      perTurnEffort: 'high',
+      requestId: 'request',
+      message: {
+        id: 'answer',
+        model: 'claude-opus-4-8',
+        usage: {
+          speed: 'fast',
+          input_tokens: copied ? 2 : 5,
+          output_tokens: output,
+          cache_read_input_tokens: copied ? 11 : 10,
+          cache_creation_input_tokens: 20,
+          cache_creation: { ephemeral_1h_input_tokens: 4 }
+        }
+      }
+    })}\n`
+  const scan = (previous: ClaudeUsagePersistedFile[]) =>
+    scanClaudeUsageFiles(worktrees, previous, undefined, [], undefined, undefined, directory)
+  const read = () => dashboard(directory, [], { kind: 'read', scope: 'local' }, 'claude')
+
+  // A retained owner sorts after the newly discovered copy. Keep the owner large enough to resume.
+  await writeFile(
+    owner,
+    `${JSON.stringify({ type: 'user', content: 'x'.repeat(16_384) })}\n${reply(1)}`
+  )
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([owner])
+  const legacy = await scanClaudeUsageFiles(worktrees)
+  await writeFile(fork, reply(8, true))
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([fork, owner])
+  const first = await scan(legacy.processedFiles)
+  expect(read()).toMatchObject({
+    days: [
+      {
+        count: 1,
+        session: 'helper',
+        root: 'lead',
+        agent: 'subagent',
+        project: 'Example',
+        model: 'claude-opus-4-8',
+        effort: 'high',
+        tier: 'fast',
+        account: null,
+        input: 36,
+        output: 8,
+        cached: 11,
+        cacheWrite: 20,
+        cacheWrite1h: 4,
+        costUsd: 0.000741
+      }
+    ]
+  })
+  await appendFile(owner, reply(13))
+  const next = await scan(first.processedFiles)
+  expect(read()).toMatchObject({ days: [{ count: 1, input: 36, output: 13, costUsd: 0.000991 }] })
+  expect(next.sessions).toMatchObject([
+    { totalInputTokens: 5, totalOutputTokens: 13, totalCacheReadTokens: 11 }
+  ])
+  dashboard(directory, [], { kind: 'clear' }, 'claude')
+  await scan(next.processedFiles)
+  expect(read()).toMatchObject({ days: [] })
+})
 
 // Fork `b` copies owner `a`'s turn; `a` owns it and `b` defers it until `a` disappears.
 async function forkedHistory() {

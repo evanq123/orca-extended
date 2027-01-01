@@ -3,7 +3,7 @@ import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-li
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { readCodexAuthIdentity } from '../../../codex-accounts/credentials/codex-auth-identity'
 import { opaqueAccount, CODEX_QUOTA_HISTORY_FILE } from '../../../codex-history/identity'
-import { codexHistoryViaWorker } from '../../../usage/scan-worker/usage-scan-worker-spawn'
+import { usageHistoryViaWorker } from '../../../usage/scan-worker/usage-scan-worker-spawn'
 import { hostUsageCacheFile } from '../../../usage/host-usage-analytics'
 import { getCodexHomePath, readCodexBackendFile } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
@@ -56,8 +56,9 @@ export function beginCodexQuotaObservation(
     }
     try {
       const { provider, status, error, updatedAt, session, weekly, monthly } = reading
-      await codexHistoryViaWorker(dataDir, {
+      await usageHistoryViaWorker(dataDir, {
         kind: 'record',
+        provider: 'codex',
         account: before === after ? before : null,
         reading: { provider, status, error, updatedAt, session, weekly, monthly },
         startedAt

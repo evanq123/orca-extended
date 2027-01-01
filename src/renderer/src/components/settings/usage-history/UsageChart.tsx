@@ -2,23 +2,27 @@ import { useMemo, useState } from 'react'
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatCost, formatTokens } from '@/components/stats/usage-formatters'
-import { DashboardSelect } from './DashboardControls'
+import { formatCost } from '@/components/stats/usage-formatters'
+import { DashboardSelect, metricLabels, displayMetric } from './DashboardControls'
 import {
   chartUsage,
   summarize,
-  metrics,
+  providerCounters,
+  providerNames,
+  type UsageHistoryProvider,
   type Metric,
-  type CodexDay,
+  type UsageDay,
   type Period
 } from './usage-history'
 
 export function UsageChart({
+  provider,
   rows,
   period,
   selectPeriod
 }: {
-  rows: CodexDay[]
+  provider: UsageHistoryProvider
+  rows: UsageDay[]
   period: Period
   selectPeriod: (period: Period) => void
 }) {
@@ -33,15 +37,8 @@ export function UsageChart({
     () => new Set(rows.map((row) => row.session).filter(Boolean)).size,
     [rows]
   )
-  const labels: Record<Metric, string> = {
-    total: t('fork.stats.dashboard.total', 'Total tokens'),
-    input: t('fork.stats.dashboard.input', 'Input'),
-    cached: t('fork.stats.dashboard.cached', 'Cached input'),
-    output: t('fork.stats.dashboard.output', 'Output'),
-    reasoning: t('fork.stats.dashboard.reasoning', 'Reasoning output'),
-    count: t('fork.stats.dashboard.events', 'Events'),
-    costUsd: t('fork.stats.dashboard.cost', 'Est. API cost')
-  }
+  const labels = metricLabels(t, provider)
+  const metrics: Metric[] = [...providerCounters[provider], 'costUsd']
   const peak = Math.max(...points.map((p) => p[metric] ?? 0)) || 1
   const format = (value: number | undefined | null) =>
     value == null ? '—' : metric === 'costUsd' ? formatCost(value) : value.toLocaleString(locale)
@@ -50,11 +47,14 @@ export function UsageChart({
   return (
     <SettingsGroup
       title={
-        interval === 'month'
-          ? t('fork.stats.dashboard.monthlyUsage', 'Monthly usage')
-          : interval === 'week'
-            ? t('fork.stats.dashboard.weeklyUsage', 'Weekly usage')
-            : t('fork.stats.dashboard.daily', 'Daily usage')
+        <>
+          {providerNames[provider]} ·{' '}
+          {interval === 'month'
+            ? t('fork.stats.dashboard.monthlyUsage', 'Monthly usage')
+            : interval === 'week'
+              ? t('fork.stats.dashboard.weeklyUsage', 'Weekly usage')
+              : t('fork.stats.dashboard.daily', 'Daily usage')}
+        </>
       }
       description={t(
         'fork.stats.dashboard.pickDay',
@@ -111,13 +111,17 @@ export function UsageChart({
           <span>{start}</span>
           {start !== end && <span>{end}</span>}
         </div>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 @md:grid-cols-4">
+        <dl
+          className={
+            provider === 'claude'
+              ? 'grid grid-cols-2 gap-x-3 gap-y-2 @sm:grid-cols-3'
+              : 'grid grid-cols-2 gap-x-3 gap-y-2 @md:grid-cols-4'
+          }
+        >
           {metrics.map((key) => (
             <div key={key}>
               <dt className="text-xs text-muted-foreground">{labels[key]}</dt>
-              <dd className="text-sm font-medium">
-                {key === 'costUsd' ? formatCost(totals.costUsd) : formatTokens(totals[key], locale)}
-              </dd>
+              <dd className="text-sm font-medium">{displayMetric(key, totals[key], locale)}</dd>
             </div>
           ))}
           <div>
@@ -130,10 +134,15 @@ export function UsageChart({
           </div>
         </dl>
         <p className="text-xs text-muted-foreground">
-          {t(
-            'fork.stats.dashboard.includes',
-            'Input includes cached tokens. Output includes reasoning. API estimates exclude subscription charges.'
-          )}
+          {provider === 'claude'
+            ? t(
+                'fork.stats.dashboard.claudeIncludes',
+                'Input includes cache reads and writes. One-hour writes are part of cache writes. API estimates exclude subscription charges.'
+              )
+            : t(
+                'fork.stats.dashboard.includes',
+                'Input includes cached tokens. Output includes reasoning. API estimates exclude subscription charges.'
+              )}
           {totals.partial &&
             ` ${t('fork.stats.dashboard.partialCost', 'Some usage has no price.')}`}
         </p>

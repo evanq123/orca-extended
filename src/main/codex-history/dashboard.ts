@@ -1,16 +1,16 @@
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { z } from 'zod'
 import type {
+  UsageHistoryProvider,
   HistoryHost,
   HistoryState,
   CodexWindow,
   SyncTarget
 } from '#shared/agent-usage/analytics/codex-history'
 import type SyncDatabase from '../sqlite/sync-database'
-import { oldestDay, transaction, withHistory } from './events'
+import { historyPath, oldestDay, transaction, withHistory } from './events'
 import { clearWindows, readWindows } from './quota'
 import { accountKey, cursorSchema, localGroups, pageSchema, type SummaryGroup } from './summary'
 
@@ -35,12 +35,13 @@ const command = lazyZodSchema(() =>
   ])
 )
 
-function setup(db: SyncDatabase): void {
+function setup(db: SyncDatabase, provider: UsageHistoryProvider): void {
   db.exec(`
     PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS peers (
       id TEXT PRIMARY KEY, revision REAL NOT NULL, consent TEXT NOT NULL,
       generation TEXT, position INTEGER, synced INTEGER, windows TEXT
+      ${provider === 'claude' ? ', source TEXT' : ''}
     );
     CREATE TABLE IF NOT EXISTS summaries (
       host TEXT REFERENCES peers(id) ON DELETE CASCADE, day TEXT, payload TEXT
@@ -53,28 +54,77 @@ function setup(db: SyncDatabase): void {
     );
   `)
 }
-export function forgetHost(dir: string, id: string): void {
-  if (!existsSync(join(dir, 'codex-history-v1.sqlite'))) {
+export function forgetHost(
+  dir: string,
+  id: string,
+  provider: UsageHistoryProvider = 'codex'
+): void {
+  if (!existsSync(historyPath(dir, provider))) {
     return
   }
-  withHistory(dir, (db) => {
-    setup(db)
-    db.prepare('DELETE FROM peers WHERE id=?').run(id)
-  })
+  withHistory(
+    dir,
+    (db) => {
+      setup(db, provider)
+      db.prepare('DELETE FROM peers WHERE id=?').run(id)
+    },
+    provider
+  )
 }
 
 function sameCursor(a: SyncTarget['cursor'], b: SyncTarget['cursor']): boolean {
   return a?.generation === b?.generation && a?.after === b?.after
 }
 
-function receive(db: SyncDatabase, peer: SyncTarget, pages: z.infer<typeof pageSchema>[]): void {
+function validPage(page: z.infer<typeof pageSchema>, provider: UsageHistoryProvider) {
+  if (provider === 'codex') {
+    return (
+      !page.provider &&
+      !page.source &&
+      page.groups.every((row) => row.cacheWrite === undefined && row.cacheWrite1h === undefined) &&
+      page.windows.every((row) => row.window !== 'fableWeekly')
+    )
+  }
+  return (
+    page.provider === 'claude' &&
+    !!page.source &&
+    page.groups.every(
+      (row) =>
+        row.cacheWrite !== undefined &&
+        row.cacheWrite1h !== undefined &&
+        row.cacheWrite1h <= row.cacheWrite &&
+        row.cacheWrite + row.cached <= row.input &&
+        row.reasoning === 0
+    )
+  )
+}
+
+function receive(
+  db: SyncDatabase,
+  peer: SyncTarget,
+  pages: z.infer<typeof pageSchema>[],
+  provider: UsageHistoryProvider
+): void {
+  const { source } = pages[0]
   const generation = pages[0].cursor.generation
+  if (pages.some((page) => page.source !== source || !validPage(page, provider))) {
+    throw new Error('Invalid usage history source')
+  }
   let after = 0
   if (peer.cursor?.generation === generation) {
     after = peer.cursor.after
   } else {
     db.prepare('DELETE FROM summaries WHERE host=?').run(peer.id)
-    db.prepare('DELETE FROM links WHERE host=?').run(peer.id)
+    // Streaming corrections invalidate the totals, but keep links to the same source.
+    if (
+      !source ||
+      db.prepare('SELECT source FROM peers WHERE id=?').get(peer.id)?.source !== source
+    ) {
+      db.prepare('DELETE FROM links WHERE host=?').run(peer.id)
+      if (source) {
+        db.prepare('UPDATE peers SET source=? WHERE id=?').run(source, peer.id)
+      }
+    }
   }
   const insert = db.prepare('INSERT INTO summaries VALUES (?,?,?)')
   const cutoff = oldestDay()
@@ -86,7 +136,7 @@ function receive(db: SyncDatabase, peer: SyncTarget, pages: z.infer<typeof pageS
       page.cursor.after < after ||
       (page.more && page.cursor.after === after)
     ) {
-      throw new Error('Incomplete Codex usage snapshot')
+      throw new Error('Incomplete usage snapshot')
     }
     after = page.cursor.after
     for (const row of page.groups) {
@@ -121,7 +171,8 @@ function readDashboard(
   db: SyncDatabase,
   pairs: Pair[],
   scope: string,
-  localWindows: CodexWindow[]
+  localWindows: CodexWindow[],
+  provider: UsageHistoryProvider
 ): HistoryState {
   const result: HistoryState = {
     partial: false,
@@ -217,7 +268,7 @@ function readDashboard(
       syncedAt: Date.now(),
       accounts: []
     },
-    localGroups(db),
+    localGroups(db, provider),
     localWindows
   )
   for (const { id, name } of pairs) {
@@ -251,84 +302,98 @@ function readDashboard(
   return result
 }
 
-export function dashboard(dir: string, pairs: Pair[], request: unknown): HistoryState | void {
+export function dashboard(
+  dir: string,
+  pairs: Pair[],
+  request: unknown,
+  provider: UsageHistoryProvider = 'codex'
+): HistoryState | void {
   const op = command.parse(request)
-  const localWindows = op.kind === 'read' ? readWindows(dir) : []
+  const localWindows = op.kind === 'read' ? readWindows(dir, provider) : []
   if (op.kind === 'clear') {
-    clearWindows(dir)
+    clearWindows(dir, provider)
   }
-  return withHistory(dir, (db) => {
-    setup(db)
-    return transaction(db, () => {
-      const revisions = new Map(pairs.map((p) => [p.id, p.pairingRevision ?? p.createdAt]))
-      const cutoff = oldestDay()
-      db.prepare('DELETE FROM summaries WHERE day<?').run(cutoff)
-      for (const row of db.prepare('SELECT * FROM peers').all()) {
-        const host = String(row.id)
-        if (revisions.get(host) !== row.revision) {
-          db.prepare('DELETE FROM peers WHERE id=?').run(host)
-        } else if (row.windows) {
-          const prior = pageSchema.shape.windows.parse(JSON.parse(String(row.windows)))
-          const kept = prior.filter((w) => w.lastAt >= Date.parse(cutoff))
-          if (kept.length !== prior.length) {
-            db.prepare('UPDATE peers SET windows=? WHERE id=?').run(JSON.stringify(kept), host)
+  return withHistory(
+    dir,
+    (db) => {
+      setup(db, provider)
+      return transaction(db, () => {
+        const revisions = new Map(pairs.map((p) => [p.id, p.pairingRevision ?? p.createdAt]))
+        const cutoff = oldestDay()
+        db.prepare('DELETE FROM summaries WHERE day<?').run(cutoff)
+        for (const row of db.prepare('SELECT * FROM peers').all()) {
+          const host = String(row.id)
+          if (revisions.get(host) !== row.revision) {
+            db.prepare('DELETE FROM peers WHERE id=?').run(host)
+          } else if (row.windows) {
+            const prior = pageSchema.shape.windows.parse(JSON.parse(String(row.windows)))
+            const kept = prior.filter((w) => w.lastAt >= Date.parse(cutoff))
+            if (kept.length !== prior.length) {
+              db.prepare('UPDATE peers SET windows=? WHERE id=?').run(JSON.stringify(kept), host)
+            }
           }
         }
-      }
-      switch (op.kind) {
-        case 'read':
-          return readDashboard(db, pairs, op.scope, localWindows)
-        case 'clear':
-          db.exec('DELETE FROM events; DELETE FROM peers;')
-          db.prepare('UPDATE history SET cleared=?,generation=?').run(Date.now(), randomUUID())
-          return undefined
-        case 'enable': {
-          const revision = revisions.get(op.id)
-          if (revision === undefined) {
-            throw new Error('Host no longer paired')
+        switch (op.kind) {
+          case 'read':
+            return readDashboard(db, pairs, op.scope, localWindows, provider)
+          case 'clear':
+            db.exec('DELETE FROM events; DELETE FROM peers;')
+            if (provider === 'claude') {
+              db.exec('UPDATE history SET revision=NULL')
+            }
+            db.prepare('UPDATE history SET cleared=?,generation=?').run(Date.now(), randomUUID())
+            return undefined
+          case 'enable': {
+            const revision = revisions.get(op.id)
+            if (revision === undefined) {
+              throw new Error('Host no longer paired')
+            }
+            if (op.enabled) {
+              db.prepare('INSERT OR IGNORE INTO peers(id,revision,consent) VALUES(?,?,?)').run(
+                op.id,
+                revision,
+                randomUUID()
+              )
+            } else {
+              db.prepare('DELETE FROM peers WHERE id=?').run(op.id)
+            }
+            return undefined
           }
-          if (op.enabled) {
-            db.prepare('INSERT OR IGNORE INTO peers(id,revision,consent) VALUES(?,?,?)').run(
-              op.id,
-              revision,
-              randomUUID()
-            )
-          } else {
-            db.prepare('DELETE FROM peers WHERE id=?').run(op.id)
+          case 'link':
+            if (op.account === 'unknown' || op.localAccount === 'unknown') {
+              throw new Error('Unknown usage account')
+            }
+            if (op.localAccount) {
+              db.prepare('INSERT OR REPLACE INTO links VALUES (?,?,?)').run(
+                op.id,
+                op.account,
+                op.localAccount
+              )
+            } else {
+              db.prepare('DELETE FROM links WHERE host=? AND account=?').run(op.id, op.account)
+            }
+            return undefined
+          case 'receive':
+          case 'revoke': {
+            const current = peerTarget(db, op.target.id)
+            if (
+              current?.consent !== op.target.consent ||
+              !sameCursor(current.cursor, op.target.cursor)
+            ) {
+              throw new Error(
+                provider === 'claude' ? 'Stale Claude usage request' : 'Stale Codex usage request'
+              )
+            }
+            if (op.kind === 'receive') {
+              receive(db, current, op.pages, provider)
+            } else {
+              db.prepare('DELETE FROM peers WHERE id=?').run(current.id)
+            }
+            return undefined
           }
-          return undefined
         }
-        case 'link':
-          if (op.account === 'unknown' || op.localAccount === 'unknown') {
-            throw new Error('Unknown Codex account')
-          }
-          if (op.localAccount) {
-            db.prepare('INSERT OR REPLACE INTO links VALUES (?,?,?)').run(
-              op.id,
-              op.account,
-              op.localAccount
-            )
-          } else {
-            db.prepare('DELETE FROM links WHERE host=? AND account=?').run(op.id, op.account)
-          }
-          return undefined
-        case 'receive':
-        case 'revoke': {
-          const current = peerTarget(db, op.target.id)
-          if (
-            current?.consent !== op.target.consent ||
-            !sameCursor(current.cursor, op.target.cursor)
-          ) {
-            throw new Error('Stale Codex usage request')
-          }
-          if (op.kind === 'receive') {
-            receive(db, current, op.pages)
-          } else {
-            db.prepare('DELETE FROM peers WHERE id=?').run(current.id)
-          }
-          return undefined
-        }
-      }
-    })
-  })
+      })
+    },
+    provider
+  )
 }

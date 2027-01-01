@@ -11,7 +11,7 @@ import {
 } from '../usage/reporting/range-query/usage-calendar-range'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import {
-  codexHistoryViaWorker,
+  usageHistoryViaWorker,
   stopUsageScanWorker
 } from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { UsageProviderKey } from '../../shared/backend/backend-service-contract'
@@ -145,16 +145,19 @@ export function createUsageService(host: UsageStoreHost) {
       }
     )
   })
-  handlers.set('codexUsage:historyV1', async (params) => {
-    const scan = await stores.codexUsage.refresh()
-    if (!scan.enabled) {
-      return { version: 1, disabled: true }
-    }
-    if (scan.lastScanError) {
-      throw new Error('Codex usage scan failed')
-    }
-    return codexHistoryViaWorker(host.userDataPath, { kind: 'summary', cursor: params })
-  })
+  for (const provider of ['codex', 'claude'] as const) {
+    const key = `${provider}Usage` as const
+    handlers.set(`${key}:historyV1`, async (params) => {
+      const scan = await stores[key].refresh()
+      if (!scan.enabled) {
+        return { version: 1, disabled: true }
+      }
+      if (scan.lastScanError) {
+        throw new Error('Usage scan failed')
+      }
+      return usageHistoryViaWorker(host.userDataPath, { kind: 'summary', provider, cursor: params })
+    })
+  }
   registerUsageQueries(handlers, 'codexUsage', stores.codexUsage, async () => {
     const t = await stores.codexUsage.getTodayTotals()
     return (
@@ -215,7 +218,8 @@ export function createUsageService(host: UsageStoreHost) {
     if (!accepting) {
       throw new Error('Usage service is stopping. Try again after Orca reconnects.')
     }
-    if (privileged && method === 'codexUsage:dashboard') {
+    if (privileged && (method === 'codexUsage:dashboard' || method === 'claudeUsage:dashboard')) {
+      const provider = method === 'codexUsage:dashboard' ? 'codex' : 'claude'
       const { pairs, request } = z
         .object({
           pairs: z.array(
@@ -229,11 +233,17 @@ export function createUsageService(host: UsageStoreHost) {
           request: z.unknown()
         })
         .parse(params)
-      return codexHistoryViaWorker(host.userDataPath, { kind: 'dashboard', pairs, request })
+      return usageHistoryViaWorker(host.userDataPath, {
+        kind: 'dashboard',
+        provider,
+        pairs,
+        request
+      })
     }
-    if (privileged && method === 'codexUsage:forgetHost') {
-      return codexHistoryViaWorker(host.userDataPath, {
+    if (privileged && (method === 'codexUsage:forgetHost' || method === 'claudeUsage:forgetHost')) {
+      return usageHistoryViaWorker(host.userDataPath, {
         kind: 'forget',
+        provider: method === 'codexUsage:forgetHost' ? 'codex' : 'claude',
         host: z.string().parse(params)
       })
     }

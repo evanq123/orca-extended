@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
-  CodexDashboardData,
+  CodexDashboardData as DashboardData,
+  UsageHistoryProvider,
   HistoryCommand,
   HistoryCursor,
   HistoryHost,
   SyncTarget
 } from '#shared/agent-usage/analytics/codex-history'
-import { CODEX_HISTORY_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
+import {
+  CLAUDE_HISTORY_CAPABILITY,
+  CODEX_HISTORY_CAPABILITY
+} from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
@@ -22,19 +26,24 @@ import {
   RuntimeRpcCallError
 } from '@/runtime/rpc/calls/runtime-rpc-result'
 
-function invoke(request: HistoryCommand) {
-  const api = window.api.rateLimits.codexHistory
+function invoke(provider: UsageHistoryProvider, request: HistoryCommand) {
+  const api =
+    provider === 'claude' ? window.api.rateLimits.claudeHistory : window.api.rateLimits.codexHistory
   if (!api) {
     throw new Error('Desktop access required')
   }
   return api(request)
 }
 
-async function syncHost(target: SyncTarget, signal: AbortSignal): Promise<HistoryHost['status']> {
+async function syncHost(
+  provider: UsageHistoryProvider,
+  target: SyncTarget,
+  signal: AbortSignal
+): Promise<HistoryHost['status']> {
   try {
     const proof = await runtimeEnvironmentCapabilityProof(
       target.id,
-      CODEX_HISTORY_CAPABILITY,
+      provider === 'claude' ? CLAUDE_HISTORY_CAPABILITY : CODEX_HISTORY_CAPABILITY,
       8000,
       { wake: false }
     )
@@ -53,7 +62,10 @@ async function syncHost(target: SyncTarget, signal: AbortSignal): Promise<Histor
       }>(
         { kind: 'environment', environmentId: target.id },
         'usage.call',
-        { method: 'codexUsage:historyV1', params: cursor },
+        {
+          method: provider === 'claude' ? 'claudeUsage:historyV1' : 'codexUsage:historyV1',
+          params: cursor
+        },
         {
           signal,
           timeoutMs: 15_000,
@@ -68,7 +80,7 @@ async function syncHost(target: SyncTarget, signal: AbortSignal): Promise<Histor
         return 'unsupported'
       }
       if (page.disabled) {
-        await invoke({ kind: 'revoke', target })
+        await invoke(provider, { kind: 'revoke', target })
         return 'disabled'
       }
       pages.push(page)
@@ -85,7 +97,7 @@ async function syncHost(target: SyncTarget, signal: AbortSignal): Promise<Histor
       }
       cursor = page.cursor
     }
-    await invoke({ kind: 'receive', target, pages })
+    await invoke(provider, { kind: 'receive', target, pages })
     return 'live'
   } catch (error) {
     if (
@@ -93,7 +105,7 @@ async function syncHost(target: SyncTarget, signal: AbortSignal): Promise<Histor
       isRuntimeScopeForbiddenError(error) ||
       (error instanceof RuntimeRpcCallError && error.code === 'unauthorized')
     ) {
-      await invoke({ kind: 'revoke', target })
+      await invoke(provider, { kind: 'revoke', target })
       return 'disabled'
     }
     return error instanceof RuntimeRpcCallError ? 'error' : 'offline'
@@ -101,16 +113,17 @@ async function syncHost(target: SyncTarget, signal: AbortSignal): Promise<Histor
 }
 
 async function refreshHistory(
+  provider: UsageHistoryProvider,
   scope: string,
   op: HistoryCommand | undefined,
   force: boolean,
   signal: AbortSignal,
-  publish: (data: CodexDashboardData) => void
+  publish: (data: DashboardData) => void
 ): Promise<void> {
   if (op) {
-    await invoke(op)
+    await invoke(provider, op)
   }
-  const initial = await invoke({ kind: 'read', scope })
+  const initial = await invoke(provider, { kind: 'read', scope })
   if (signal.aborted || !initial) {
     return
   }
@@ -119,7 +132,8 @@ async function refreshHistory(
     return
   }
   const states = new Map<string, HistoryHost['status']>()
-  const local = window.api.codexUsage.refresh({ force }).then(
+  const usage = provider === 'claude' ? window.api.claudeUsage : window.api.codexUsage
+  const local = usage.refresh({ force }).then(
     (scan) => {
       if (scan.lastScanError) {
         states.set('local', 'error')
@@ -131,12 +145,12 @@ async function refreshHistory(
   async function syncNext() {
     while (queue.length && !signal.aborted) {
       const target = queue.shift()!
-      states.set(target.id, await syncHost(target, signal))
+      states.set(target.id, await syncHost(provider, target, signal))
     }
   }
   await Promise.all([local, syncNext(), syncNext()])
   signal.throwIfAborted()
-  const updated = await invoke({ kind: 'read', scope })
+  const updated = await invoke(provider, { kind: 'read', scope })
   if (!updated || signal.aborted) {
     return
   }
@@ -156,12 +170,20 @@ async function refreshHistory(
   })
 }
 
-export function useCodexDashboard(scope: string) {
-  const [snapshot, setSnapshot] = useState<{ scope: string; data: CodexDashboardData } | null>(null)
+export function useUsageDashboard(provider: UsageHistoryProvider) {
+  const [scope, setScope] = useState('local')
+  const [snapshot, setSnapshot] = useState<{
+    provider: UsageHistoryProvider
+    scope: string
+    data: DashboardData
+  } | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
   const active = useRef<AbortController | null>(null)
-  const tracked = useAppStoreKey('codexUsageScanState', (state) => state?.enabled)
+  const tracked = useAppStoreKey(
+    provider === 'claude' ? 'claudeUsageScanState' : 'codexUsageScanState',
+    (state) => state?.enabled
+  )
   const load = useCallback(
     async (op?: HistoryCommand, force = false) => {
       active.current?.abort()
@@ -169,12 +191,22 @@ export function useCodexDashboard(scope: string) {
       active.current = request
       const { signal } = request
       setLoading(true)
-      setError(null)
+      setFailed(false)
       try {
-        await refreshHistory(scope, op, force, signal, (data) => setSnapshot({ scope, data }))
+        await refreshHistory(provider, scope, op, force, signal, (data) => {
+          // A host can be retired or revoke access while its summaries are open.
+          if (
+            scope !== 'local' &&
+            scope !== 'all' &&
+            !data.hosts.some((host) => host.id === scope && host.enabled)
+          ) {
+            setScope('local')
+          }
+          setSnapshot({ provider, scope, data })
+        })
       } catch {
         if (!signal.aborted) {
-          setError('Could not refresh Codex usage history.')
+          setFailed(true)
         }
       }
       if (!signal.aborted) {
@@ -182,9 +214,9 @@ export function useCodexDashboard(scope: string) {
         active.current = null
       }
     },
-    [scope]
+    [provider, scope]
   )
-  const data = snapshot?.scope === scope ? snapshot.data : null
+  const data = snapshot?.provider === provider && snapshot.scope === scope ? snapshot.data : null
   const watched = JSON.stringify(
     data?.hosts.filter((host) => host.id !== 'local' && host.enabled).map((host) => host.id) ?? []
   )
@@ -227,7 +259,10 @@ export function useCodexDashboard(scope: string) {
   return {
     data,
     loading,
-    error,
+    failed,
+    provider,
+    scope,
+    setScope,
     refresh: (): void => void load(undefined, true),
     setEnabled: (id: string, enabled: boolean): void => void load({ kind: 'enable', id, enabled }),
     clear: (): void => void load({ kind: 'clear' }),

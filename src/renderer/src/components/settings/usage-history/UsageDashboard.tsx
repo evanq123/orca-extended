@@ -7,28 +7,24 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { DashboardSelect } from './DashboardControls'
-import { DAY_MS, utcDay, type Period } from './usage-history'
+import { DAY_MS, providerNames, utcDay, type Period } from './usage-history'
 import { QuotaHistory } from './QuotaHistory'
 import { UsageBreakdown } from './UsageBreakdown'
 import { sourceStatus, UsageMachines } from './UsageMachines'
-import type { useCodexDashboard } from '@/components/stats/use-codex-dashboard'
+import type { useUsageDashboard } from '@/components/stats/use-usage-dashboard'
 
 type Range = '7' | '30' | '90' | 'year' | 'custom'
 export type View = 'overview' | 'limits' | 'machines' | 'tracking'
 
-export function CodexDashboard({
+export function UsageDashboard({
   state,
   now,
-  scope,
-  setScope,
   view,
   setView,
   tracking
 }: {
-  state: ReturnType<typeof useCodexDashboard>
+  state: ReturnType<typeof useUsageDashboard>
   now: number
-  scope: string
-  setScope: (scope: string) => void
   view: View
   setView: (view: View) => void
   tracking: React.ReactNode
@@ -40,7 +36,8 @@ export function CodexDashboard({
     start: utcDay(now - 29 * DAY_MS),
     end: utcDay(now)
   })
-  const { data, loading, error } = state
+  const { data, loading, failed, provider, scope, setScope } = state
+  const name = providerNames[provider]
   const today = utcDay(now)
   const yearAgo = new Date(now)
   yearAgo.setUTCFullYear(yearAgo.getUTCFullYear() - 1)
@@ -68,7 +65,7 @@ export function CodexDashboard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SettingsSegmentedControl<View>
           size="sm"
-          ariaLabel={t('fork.stats.dashboard.title', 'Codex usage')}
+          ariaLabel={t('fork.stats.dashboard.title', '{{name}} usage', { name })}
           value={view}
           onChange={setView}
           options={[
@@ -91,12 +88,16 @@ export function CodexDashboard({
         <>
           {loading && (
             <DelayedLoadingStatus
-              label={t('fork.stats.dashboard.loading', 'Refreshing Codex history…')}
+              label={t('fork.stats.dashboard.loading', 'Refreshing {{name}} history…', { name })}
             />
           )}
-          {error && (
+          {failed && (
             <p role="alert" className="text-sm text-destructive wrap-anywhere">
-              {error}
+              {t(
+                'fork.stats.dashboard.refreshFailure',
+                'Could not refresh {{name}} usage history.',
+                { name }
+              )}
             </p>
           )}
           {data &&
@@ -177,9 +178,16 @@ export function CodexDashboard({
                     )}
                   </p>
                 ) : view === 'limits' ? (
-                  <QuotaHistory key={scope} data={data} period={period} now={now} />
+                  <QuotaHistory
+                    key={scope}
+                    provider={provider}
+                    data={data}
+                    period={period}
+                    now={now}
+                  />
                 ) : (
                   <UsageBreakdown
+                    provider={provider}
                     key={scope}
                     data={data}
                     period={period}
