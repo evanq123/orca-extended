@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest'
 import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
-import { matchesLinuxAsset } from './fork-linux'
-import { forkReleaseSchema, parseForkManifest, resolveForkRelease } from './fork-manifest'
+import {
+  matchesNativeAsset,
+  forkReleaseSchema,
+  parseForkManifest,
+  resolveForkRelease
+} from './fork-manifest'
 import { fetchChangelog } from './updater-changelog'
 
 const intel = {
@@ -101,6 +105,47 @@ it('keeps the dated feed and changelog while comparing Linux metadata with the m
     sha512: image.sha512,
     files: [{ url: image.name, size: image.size, sha512: image.sha512 }]
   }
-  expect(matchesLinuxAsset(metadata, result.manifest)).toBe(true)
-  expect(matchesLinuxAsset({ ...metadata, version: '2027.2.2' }, result.manifest)).toBe(false)
+  expect(matchesNativeAsset(metadata, result.manifest)).toBe(true)
+  expect(matchesNativeAsset({ ...metadata, version: '2027.2.2' }, result.manifest)).toBe(false)
+})
+
+it('binds native Apple silicon updates to the ZIP and keeps the DMG for manual installs', async () => {
+  const dmg = { ...intel, name: 'orca-macos-arm64.dmg' }
+  const zip = { ...intel, name: 'orca-macos-arm64.zip', size: 421 }
+  const release = {
+    tag_name: manifest.tag,
+    name: null,
+    published_at: '2027-02-09T12:00:00Z',
+    draft: false,
+    prerelease: false,
+    assets: [dmg, intel, { name: 'fork-release.json' }]
+  }
+  const load = async () => ({ ...manifest, files: [intel, dmg] })
+  const legacy = await resolveForkRelease(release, 'darwin', 'arm64', load)
+  expect(legacy?.manifest.nativeAsset).toBeNull()
+  const current = { ...release, assets: [...release.assets, zip, { name: 'latest-mac.yml' }] }
+  const withZip = async () => ({ ...manifest, files: [intel, dmg, zip] })
+  await expect(resolveForkRelease(current, 'darwin', 'arm64', load)).rejects.toThrow('Incomplete')
+  await expect(resolveForkRelease(release, 'darwin', 'arm64', withZip)).rejects.toThrow(
+    'Incomplete'
+  )
+  const x64 = await resolveForkRelease(current, 'darwin', 'x64', withZip)
+  expect(x64?.manifest.nativeAsset).toBeNull()
+  const result = await resolveForkRelease(current, 'darwin', 'arm64', withZip)
+  if (!result) {
+    throw new Error('Missing update')
+  }
+  expect(result.build.installerUrl).toMatch(/orca-macos-arm64\.dmg$/)
+  const feed = {
+    version: manifest.version,
+    vendor: { daemonProtocolVersion: 75 },
+    path: zip.name,
+    sha512: zip.sha512,
+    files: [{ url: zip.name, size: 421, sha512: zip.sha512 }]
+  }
+  expect(matchesNativeAsset(feed, result.manifest)).toBe(true)
+  expect(
+    matchesNativeAsset({ ...feed, files: [{ ...feed.files[0], url: dmg.name }] }, result.manifest)
+  ).toBe(false)
+  expect(matchesNativeAsset({ ...feed, sha512: 'wrong' }, result.manifest)).toBe(false)
 })

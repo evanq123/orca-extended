@@ -428,7 +428,7 @@ export class UpdateDownloads {
       )
       return
     }
-    if (feed.fork && process.platform !== 'linux') {
+    if (feed.fork && !feed.fork.offer?.nativeAsset) {
       feed.fork.downloadInstaller(automatic)
       return
     }
@@ -501,7 +501,7 @@ export class UpdateDownloads {
     }
     try {
       if (feed.fork) {
-        await feed.fork.prepareLinuxDownload(attempt.version)
+        await feed.fork.prepareNativeDownload(attempt.version)
         if (!this.isAttemptActive(attempt)) {
           return
         }
