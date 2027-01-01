@@ -1,6 +1,6 @@
-import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { NativeChatLineDecoder } from './transcript-decoded-line'
-import { resolveNativeChatTranscriptFormat } from '../../../shared/native-chat/native-chat-agent-support'
+import { resolveNativeChatTranscriptFormat } from '#shared/native-chat/native-chat-agent-support'
 import { decodeClaudeChatTranscriptLine } from './transcript-line-decoders-claude'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
 import { decodeCopilotTranscriptLine } from './transcript-line-decoders-copilot'

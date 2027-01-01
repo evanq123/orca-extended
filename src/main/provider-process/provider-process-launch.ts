@@ -1,7 +1,7 @@
-import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import { removeAppImageRuntimeEnv } from '../pty/shell-startup/appimage-terminal-env'
 import { removeChromiumCrashpadPipeName } from '../pty/shell-startup/chromium-crashpad-pipe-env'
-import { boundWindowsPathEnv } from '../../shared/shell/launch/windows-path-budget'
+import { boundWindowsPathEnv } from '#shared/shell/launch/windows-path-budget'
 
 export type ProviderProcessLaunch = {
   /** Host-local validation after spawn admission. Never sent to the child or daemon. */

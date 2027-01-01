@@ -10,7 +10,11 @@ import {
   type GrokCliCommandOptions
 } from './grok-cli-binary'
 import { recordProviderQuota } from '../quota-observation'
-import { grokRejectedUsageCommand, parseGrokCliReading } from './grok-usage-result'
+import {
+  grokRefusedPlanUsage,
+  grokRejectedUsageCommand,
+  parseGrokCliReading
+} from './grok-usage-result'
 
 export type { GrokCliCommandOptions } from './grok-cli-binary'
 
@@ -22,7 +26,7 @@ const MAX_REFRESH_COOLDOWN_ENTRIES = 16
 
 export type GrokCliUsageOutcome =
   | { kind: 'ok'; limits: ProviderRateLimits }
-  | { kind: 'unsupported' }
+  | { kind: 'unsupported'; reason?: 'plan' }
   | { kind: 'error'; message: string }
 
 type SharedRun<T> = { controller: AbortController; consumers: number; promise: Promise<T> }
@@ -122,6 +126,9 @@ export async function fetchGrokCliUsage(
           return { kind: 'error', message: 'Grok usage request timed out' }
         }
         if (proc.code !== 0) {
+          if (grokRefusedPlanUsage(`${proc.stderr}\n${proc.stdout}`)) {
+            return { kind: 'unsupported', reason: 'plan' }
+          }
           if (grokRejectedUsageCommand(proc.stderr)) {
             markGrokUsageSubcommandUnsupported(resolved.program)
             return { kind: 'unsupported' }

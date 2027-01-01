@@ -1,4 +1,4 @@
-import { extractString } from '../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { asPlainRecord, isPlainRecord } from '#shared/validation/plain-record'
 import { opaqueAccount } from '../codex-history/identity'
 import {

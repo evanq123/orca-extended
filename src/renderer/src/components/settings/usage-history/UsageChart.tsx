@@ -43,7 +43,11 @@ export function UsageChart({
   const reported = isAcpHistory(provider)
   const peak = Math.max(...points.map((p) => p[metric] ?? 0)) || 1
   const format = (value: number | undefined | null) =>
-    value == null ? '—' : metric === 'costUsd' ? formatCost(value) : value.toLocaleString(locale)
+    value == null
+      ? '—'
+      : metric === 'costUsd'
+        ? formatCost(value, locale)
+        : value.toLocaleString(locale)
   const active = points.find((p) => p.start === hover)
   const span = ({ start, end }: Period) => (start === end ? start : `${start} – ${end}`)
   return (

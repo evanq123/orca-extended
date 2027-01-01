@@ -2,8 +2,8 @@ import { readTerminalEffortRange } from '#shared/agent-session/options/model-cat
 import { promisify } from 'node:util'
 import { zstdCompress, zstdDecompress } from 'node:zlib'
 import type { KeyedJsonRow } from '../../sqlite/row-cache/keyed-json-row-cache'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   agentModelCatalogEntry,
   type AgentModelCatalogConfiguredDefault,
@@ -13,8 +13,8 @@ import {
 import { serializedAgentModelCatalogListing } from './agent-model-catalog-listing-key'
 import { configuredDeclarationModels } from './agent-model-catalog-models'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
-import { isStructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { asPlainRecord } from '../../../shared/validation/plain-record'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const compressZstd = promisify(zstdCompress)
 const decompressZstd = promisify(zstdDecompress)
@@ -217,6 +217,26 @@ export function parseCatalogEntry(
     unavailable,
     verifiedAt
   )
+  const retention = asPlainRecord(row.hermesRetention)
+  if (
+    entry?.agent === 'hermes' &&
+    discovered &&
+    !inputStamp &&
+    verifiedAt === undefined &&
+    typeof retention?.stamp === 'string' &&
+    typeof retention.at === 'number' &&
+    Number.isFinite(retention.at) &&
+    retention.at <= entry.fetchedAt
+  ) {
+    entry.hermesRetention = {
+      stamp: retention.stamp,
+      at: retention.at,
+      restored: true,
+      ...(retention.recovery === true && { recovery: true }),
+      ...(Array.isArray(retention.added) &&
+        retention.added.every((id) => typeof id === 'string') && { added: retention.added })
+    }
+  }
   const fallback = asPlainRecord(row.startupFallback)
   if (
     entry?.agent === 'dsh' &&
@@ -244,6 +264,7 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
     ...(entry.configured ? { configured: entry.configured } : {}),
     ...(entry.inputStamp !== undefined ? { inputStamp: entry.inputStamp } : {}),
     ...(entry.verifiedAt !== undefined ? { verifiedAt: entry.verifiedAt } : {}),
+    ...(entry.hermesRetention && { hermesRetention: entry.hermesRetention }),
     ...(entry.startupFallback &&
       entry.verifiedAt === undefined && { startupFallback: entry.startupFallback }),
     ...(entry.unavailable ? { unavailable: true } : {})

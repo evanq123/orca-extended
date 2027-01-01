@@ -116,7 +116,7 @@ export function displayMetric(key: Metric, value: number | null, locale: string)
     return '—'
   }
   if (key === 'costUsd') {
-    return formatCost(value)
+    return formatCost(value, locale)
   }
   return key === 'count' ? value.toLocaleString(locale) : formatTokens(value, locale)
 }

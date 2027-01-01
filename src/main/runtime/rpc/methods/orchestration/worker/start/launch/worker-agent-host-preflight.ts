@@ -14,16 +14,17 @@ import {
 } from '../../../../../../orchestration/workers/launch/worker-agent-computer-words'
 import {
   joinWorkerStartWarnings,
-  settleWorkerLaunchPreferencesForMode
+  settleWorkerLaunchPreferencesForMode,
+  type ResolvedWorkerLaunch
 } from './worker-launch-preferences'
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 
 import { chatWorkerMode } from '../../../chat-assignee-admission'
+import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
 import { lineageModeForResolvedAgent } from '../worker-chat-lineage'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveWorkerStartModeOnHost } from '../../../structured-workers/orchestration-worker-start-mode'
+import { readAntigravityConfiguredEffort } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import { structuredAgentChatProgramInstalled } from '../../../../../../agent-session/launch/structured-agent-availability'
 
 export const WORKER_AGENT_UNAVAILABLE = 'worker_agent_unavailable'
@@ -38,13 +39,7 @@ export async function preflightWorkerLaunchMode(
     creationTarget?: { repoSelector: string }
     chat: OrcaSessionId | null
     reopensTerminal?: true
-    resolvedLaunch: {
-      launch: {
-        preferences: AgentLaunchPreferences | undefined
-        receipt: OrchestrationWorkerLaunchReceipt
-      }
-      warning?: string
-    }
+    resolvedLaunch: { launch: ResolvedWorkerLaunch; warning?: string }
   }
 ) {
   const decided = lineageModeForResolvedAgent(args.runtime, args.mode, args)
@@ -59,13 +54,13 @@ export async function preflightWorkerLaunchMode(
     }),
     args.chat
   )
-  const launch = { ...args.resolvedLaunch.launch }
+  const resolved = { ...args.resolvedLaunch.launch }
   if (mode.mode === 'terminal' && !args.reopensTerminal) {
     try {
-      launch.preferences = await admitTerminalWrapper(
+      resolved.preferences = await admitTerminalWrapper(
         args.runtime,
         args.agent,
-        launch.preferences,
+        resolved.preferences,
         {
           repo: args.creationTarget?.repoSelector,
           worktree: args.resolvedWorktree ? `id:${args.resolvedWorktree.id}` : undefined
@@ -86,17 +81,64 @@ export async function preflightWorkerLaunchMode(
     args.agent,
     args.reopensTerminal ? 'terminal' : mode.mode,
     args.params.inheritedLaunchPreferences,
-    launch,
+    mode.mode === 'terminal'
+      ? await withoutBotLaunchChoicesOffHost({
+          workers: args.runtime.parts.workers,
+          params: args.params,
+          agent: args.agent,
+          launch: resolved,
+          target: launchTarget(args)
+        })
+      : resolved,
     args.resolvedLaunch.warning
   )
+  const launch =
+    mode.mode === 'terminal' && !args.reopensTerminal && !args.params.inheritedLaunchPreferences
+      ? await withAntigravityConfiguredEffort(args, settled.launch)
+      : settled.launch
   await assertExternalFastMode(
     args.runtime,
     args.agent,
-    settled.launch.preferences,
+    launch.preferences,
     args.resolvedWorktree ? `id:${args.resolvedWorktree.id}` : undefined,
     mode.mode === 'terminal' && !args.reopensTerminal
   )
-  return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
+  return { mode, launch, warning: joinWorkerStartWarnings(settled.warning) }
+}
+
+function launchTarget({
+  creationTarget,
+  resolvedWorktree
+}: Pick<Parameters<typeof preflightWorkerLaunchMode>[0], 'creationTarget' | 'resolvedWorktree'>) {
+  return creationTarget
+    ? { repo: creationTarget.repoSelector }
+    : { worktree: resolvedWorktree && `id:${resolvedWorktree.id}` }
+}
+
+/** A chat takes agy's configured level itself; a terminal's bare `--model` needs it spelled out. */
+async function withAntigravityConfiguredEffort(
+  args: Pick<
+    Parameters<typeof preflightWorkerLaunchMode>[0],
+    'runtime' | 'agent' | 'resolvedWorktree' | 'creationTarget'
+  >,
+  launch: Parameters<typeof preflightWorkerLaunchMode>[0]['resolvedLaunch']['launch']
+) {
+  const { model, effort } = launch.preferences ?? {}
+  if (args.agent !== 'antigravity' || !model || effort) {
+    return launch
+  }
+  const configured = await readAntigravityConfiguredEffort(args.runtime, model, async () =>
+    launchTarget(args)
+  )
+  return configured && launch.receipt.effective
+    ? {
+        preferences: { ...launch.preferences, ...configured },
+        receipt: {
+          ...launch.receipt,
+          effective: { ...launch.receipt.effective, effort: configured.effort }
+        }
+      }
+    : launch
 }
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */

@@ -18,6 +18,7 @@ import type {
   CodexUsageSession
 } from './types'
 
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   createUsageScanCheckpointClock,
   UsageScanReadBudget,
@@ -26,6 +27,7 @@ import {
 
 const YIELD_EVERY_FILES = 10
 const HISTORY_BATCH_SIZE = 512
+const MAX_SCAN_ATTEMPTS = 5
 
 const { finalizeSessions, mergeSessions, mergeDailyAggregates, sortDailyAggregates } =
   codexUsageAggregation
@@ -102,17 +104,48 @@ function createHistoryBatch(dir: string) {
   }
 }
 
+type CodexUsageScanResult = {
+  processedFiles: CodexUsagePersistedFile[]
+  sessions: CodexUsageSession[]
+  dailyAggregates: CodexUsageDailyAggregate[]
+}
+
 export async function scanCodexUsageFiles(
   worktrees: CodexUsageWorktreeRef[],
   previousProcessedFiles: CodexUsagePersistedFile[],
   onFilesScanned?: (count: number) => void,
   onCheckpoint?: UsageScanCheckpoint<CodexUsagePersistedFile>,
   historyDir?: string
-): Promise<{
-  processedFiles: CodexUsagePersistedFile[]
-  sessions: CodexUsageSession[]
-  dailyAggregates: CodexUsageDailyAggregate[]
-}> {
+): Promise<CodexUsageScanResult> {
+  let savedFiles = previousProcessedFiles
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await scanListedCodexUsageFiles(
+        worktrees,
+        savedFiles,
+        onFilesScanned,
+        async (files) => {
+          savedFiles = files
+          await onCheckpoint?.(files)
+        },
+        historyDir
+      )
+    } catch (error) {
+      // Archiving moves a rollout: skipping it would hand the turns it shares to a fork, so list again.
+      if (!isDefinitiveAbsence(error) || attempt === MAX_SCAN_ATTEMPTS) {
+        throw error
+      }
+    }
+  }
+}
+
+async function scanListedCodexUsageFiles(
+  worktrees: CodexUsageWorktreeRef[],
+  previousProcessedFiles: CodexUsagePersistedFile[],
+  onFilesScanned: ((count: number) => void) | undefined,
+  onCheckpoint: UsageScanCheckpoint<CodexUsagePersistedFile>,
+  historyDir?: string
+): Promise<CodexUsageScanResult> {
   const files = await listCodexSessionFiles()
   const history = historyDir ? createHistoryBatch(historyDir) : null
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
@@ -250,7 +283,7 @@ export async function scanCodexUsageFiles(
     await parseAndPublish(filePath, resumeByPath.get(filePath))
     await readBudget.consume(readBytesByPath.get(filePath) ?? 0)
     // A pending reclaim must finish first: a checkpoint would erase the lost owner that triggers it.
-    if (onCheckpoint && !lostOwnerKeys && checkpointDue()) {
+    if (!lostOwnerKeys && checkpointDue()) {
       history?.flush()
       // Unparsed files keep their previous record, so ownership matches a scan that stopped here.
       await onCheckpoint(

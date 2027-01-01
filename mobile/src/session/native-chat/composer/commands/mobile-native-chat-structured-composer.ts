@@ -1,4 +1,3 @@
-import type { ChatRenameCommand } from '../../../../../../src/shared/native-chat/input/commands/native-chat-orca-commands'
 import type { MobileComposerStructuredCatalog } from '../menus/mobile-native-chat-composer-menu'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import type { MobileStructuredThreadGoal } from '../../input/tasks/use-mobile-structured-thread-goal'
@@ -7,7 +6,6 @@ import type { MobileStructuredAccountUsage } from '../../usage/use-mobile-struct
 
 export type MobileNativeChatStructuredComposer = {
   catalog: MobileComposerStructuredCatalog
-  rename?: (command: ChatRenameCommand) => string | null
   onSlashMenuOpen?: () => void
   onSlashMenuDemand?: (open: boolean) => void
   onAttachFiles?: () => void

@@ -47,7 +47,6 @@ export type MobileComposerStructuredCatalog = {
   mcpPanel?: boolean
   /** `/fork` forks the chat, and `/side` and `/btw` are Orca's, as on desktop. */
   fork?: boolean
-  rename?: boolean
   /** `/usage` opens the chat's account usage. */
   accountUsage?: boolean
 }
@@ -120,14 +119,6 @@ function withMobileOrcaCommands(
   const desktopOnly = mobileDesktopOnlyCommandNotice(t)
   const rows = withNativeChatOrcaCommands(commands, {
     resume: desktopOnly,
-    ...(structured.rename
-      ? {
-          rename: t(
-            'components.native-chat.rename.description',
-            'Rename this chat or use auto to name it from the full conversation'
-          )
-        }
-      : {}),
     ...(structured.accountUsage
       ? {
           usage: t(

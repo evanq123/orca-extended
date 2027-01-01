@@ -139,6 +139,7 @@ export async function getAntigravityAccountService(
       )
     service = createService(backend, getAntigravityAccountVaultPath(), {
       launchRestore: {
+        current: AGY_HOST_SELECTION.current,
         signInHoldsLogin: antigravitySignInHoldsNativeLogin,
         mayHaveDrifted: AGY_HOST_SELECTION.mayHaveDrifted,
         driftGeneration: AGY_HOST_SELECTION.driftGeneration,

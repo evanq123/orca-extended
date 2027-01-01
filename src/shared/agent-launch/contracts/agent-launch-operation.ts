@@ -5,7 +5,7 @@ import { parseAgentSessionOperationTimestamp } from '../../agent-session/lifecyc
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 
 /** Digest launch behavior, excluding its operation ID and mutable host settings; changed defaults must not conflict with an honest retry. */
-export type AgentLaunchFingerprintInput = {
+type AgentLaunchFingerprintInput = {
   agent: string
   target:
     | { kind: 'existing'; worktree: string }

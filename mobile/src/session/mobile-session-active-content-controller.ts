@@ -11,8 +11,6 @@ export type MobileSessionActiveContentController = Pick<
   MobileSessionGroups,
   | 'route'
   | 'connection'
-  | 'sheets'
-  | 'closeActions'
   | 'workspace'
   | 'screenLayout'
   | 'tabState'
@@ -31,6 +29,7 @@ export type MobileSessionActiveContentController = Pick<
   | 'dictationControls'
   | 'nativeChat'
   | 'subscriptions'
+  | 'terminalSubscriber'
   | 'diffNoteActions'
   | 'tabReconciliation'
   | 'keyboardState'

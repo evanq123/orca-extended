@@ -12,6 +12,7 @@ export type RegisteredUpdaterService = {
 }
 
 export const deferredMacQuitCancelled = createListenerSet()
+export const updateInstallAborted = createListenerSet()
 
 let registered: RegisteredUpdaterService | null = null
 

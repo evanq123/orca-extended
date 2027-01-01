@@ -1,8 +1,8 @@
-import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { recordProviderQuota } from '../quota-observation'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
@@ -183,7 +183,7 @@ async function fetchBillingData(
   session: GrokAuthSession,
   signal?: AbortSignal
 ): Promise<GrokBillingFetchOutcome> {
-  const res = await getMainHttpClient().fetch(url, {
+  const res = await getRateLimitHttpClient().fetch(url, {
     headers: grokRequestHeaders(session),
     signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
   })
@@ -241,6 +241,7 @@ export async function fetchGrokRateLimits(
   }
   let session = readResult.session
   let loginSession = session
+  let planRefused = false
   const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
@@ -250,13 +251,14 @@ export async function fetchGrokRateLimits(
     if (cliUsage.kind === 'error') {
       return result('error', cliUsage.message, { source: 'cli' })
     }
+    planRefused = cliUsage.reason === 'plan'
     if (readResult.cursorIssued) {
       return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
         unsupportedUsage: true
       })
     }
   }
-  if (!isGrokAccessTokenFresh(session)) {
+  if (!planRefused && !isGrokAccessTokenFresh(session)) {
     // Ask Grok CLI to silently refresh its expired xAI token once before surfacing delegated-refresh guidance (#36679).
     const refreshedCli = await refreshGrokCliSession(session, options)
     if (options.signal?.aborted) {
@@ -287,7 +289,8 @@ export async function fetchGrokRateLimits(
       {
         failureKind: 'delegated-refresh-required',
         source: 'oauth',
-        loginIdentity: grokLoginIdentity(loginSession)
+        loginIdentity: grokLoginIdentity(loginSession),
+        ...(planRefused && { grokPlanRefused: true })
       }
     )
   }
