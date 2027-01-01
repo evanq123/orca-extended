@@ -3052,13 +3052,6 @@
         "skipDelay": "Ignorer le délai",
         "restart": "Redémarrer",
         "checkForUpdates": "Rechercher des mises à jour"
-      },
-      "channel": {
-        "unknownVersion": "Orca {{version}} n'est pas une version publiée, son canal ne peut donc pas être changé ici.",
-        "running": "En cours",
-        "title": "Canal",
-        "switch": "Basculer",
-        "unvetted": "Les versions non vérifiées peuvent ne pas fonctionner ; le retour à une version antérieure est possible."
       }
     },
     "integrations": {
@@ -15591,18 +15584,11 @@
           "setUpRecipes": "Configurer les recettes"
         },
         "ReleaseChannelSection": {
-          "switchFailed": "Impossible de passer à cette version.",
-          "loadingBuilds": "Chargement des versions…",
-          "noBuilds": "Aucune version trouvée",
-          "refresh": "Actualiser la liste des versions",
           "webUnavailable": "Le changement de version est uniquement disponible dans l’application de bureau.",
-          "downloadInstaller": "Télécharger l’installateur",
-          "manualInstallHint": "Les versions du canal « {{value0}} » ne sont pas signées sous Windows. La mise à jour intégrée ne peut donc pas les installer par-dessus une version signée. Exécutez une fois le programme d’installation téléchargé ; Windows affichera un avertissement concernant un éditeur inconnu. Vous pourrez ensuite changer de version depuis ici, y compris pour revenir au canal « {{stable}} ».",
           "stableLabel": "Stable",
           "rcLabel": "RC",
           "hourlyLabel": "Horaire",
-          "adhocLabel": "Ponctuel",
-          "devChannelPlatforms": "macOS, Windows et Linux"
+          "adhocLabel": "Ponctuel"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Valeur par défaut du système",
@@ -16480,12 +16466,6 @@
           "replaceMovesCopyToBackup": "Le remplacement déplace la copie actuelle, y compris les fichiers supplémentaires, vers une sauvegarde.",
           "replaceMovesCopyToFolder": "Le remplacement déplace la copie actuelle, y compris les fichiers supplémentaires, vers {{folder}}.",
           "replaceMovesCopyToFolderOnHost": "Le remplacement déplace la copie actuelle, y compris les fichiers supplémentaires, vers {{folder}} sur {{host}}."
-        },
-        "ReleaseBuildPicker": {
-          "build": "Version",
-          "searchPlaceholder": "Rechercher des versions…",
-          "searchLabel": "Rechercher des versions",
-          "noMatches": "Aucune version correspondante."
         },
         "AppearanceThemeControl": {
           "useTerminalTheme": "Utiliser les couleurs du thème",

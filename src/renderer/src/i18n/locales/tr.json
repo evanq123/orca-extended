@@ -3528,13 +3528,6 @@
         "skipDelay": "Gecikmeyi atla",
         "restart": "Yeniden başlat",
         "checkForUpdates": "Güncellemeleri denetle"
-      },
-      "channel": {
-        "unknownVersion": "Orca {{version}} bir sürüm derlemesi değil, bu yüzden kanalı burada değiştirilemez.",
-        "running": "Çalışıyor",
-        "title": "Kanal",
-        "switch": "Geç",
-        "unvetted": "Doğrulanmamış sürümler çalışmayabilir; eski sürümlere dönmek mümkündür."
       }
     },
     "integrations": {
@@ -15857,25 +15850,12 @@
           "cardDescription": "Her çalışma alanı için bir ortam tarifinden oluşturulur.",
           "setUpRecipes": "Tarifleri ayarla"
         },
-        "ReleaseBuildPicker": {
-          "build": "Sürüm",
-          "searchLabel": "Sürüm ara",
-          "searchPlaceholder": "Sürüm ara…",
-          "noMatches": "Eşleşen sürüm yok."
-        },
         "ReleaseChannelSection": {
-          "switchFailed": "O sürüme geçilemedi.",
-          "loadingBuilds": "Sürümler yükleniyor…",
-          "noBuilds": "Sürüm bulunamadı",
-          "refresh": "Sürüm listesini yenile",
           "webUnavailable": "Sürüm değiştirme yalnızca masaüstü uygulamasında kullanılabilir.",
-          "downloadInstaller": "Yükleyiciyi indir",
-          "manualInstallHint": "“{{value0}}” kanalındaki sürümler Windows'ta imzasızdır, bu yüzden uygulama içi güncelleyici bunu imzalı bir sürümün üzerine yükleyemez. İndirilen yükleyiciyi bir kez çalıştırın; Windows bilinmeyen bir yayımcı konusunda uyaracaktır ve “{{stable}}” kanalına dönüş dahil sonraki her geçiş buradan çalışır.",
           "stableLabel": "Kararlı",
           "rcLabel": "RC",
           "hourlyLabel": "Saatlik",
-          "adhocLabel": "Tek seferlik",
-          "devChannelPlatforms": "macOS, Windows ve Linux"
+          "adhocLabel": "Tek seferlik"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Sistem varsayılanı",

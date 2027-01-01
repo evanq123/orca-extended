@@ -3757,13 +3757,6 @@
         "skipDelay": "Пропустить задержку",
         "restart": "Перезапуск",
         "checkForUpdates": "Проверить обновления"
-      },
-      "channel": {
-        "unknownVersion": "Orca {{version}} — не релизная сборка, поэтому канал здесь изменить нельзя.",
-        "running": "Работает",
-        "title": "Канал",
-        "switch": "Переключить",
-        "unvetted": "Непроверенные сборки могут не работать; переход на более раннюю сборку разрешён."
       }
     },
     "integrations": {
@@ -16392,25 +16385,12 @@
           "cardDescription": "Создаются для каждого рабочего пространства по рецепту окружения.",
           "setUpRecipes": "Настроить рецепты"
         },
-        "ReleaseBuildPicker": {
-          "build": "Сборка",
-          "searchLabel": "Поиск сборок",
-          "searchPlaceholder": "Поиск сборок…",
-          "noMatches": "Подходящие сборки не найдены."
-        },
         "ReleaseChannelSection": {
-          "switchFailed": "Не удалось переключиться на эту сборку.",
-          "loadingBuilds": "Загрузка сборок…",
-          "noBuilds": "Сборки не найдены",
-          "refresh": "Обновить список сборок",
           "webUnavailable": "Переключение сборок доступно только в настольном приложении.",
-          "downloadInstaller": "Скачать установщик",
-          "manualInstallHint": "Сборки канала «{{value0}}» не подписаны в Windows, поэтому встроенный механизм обновлений не может установить их поверх подписанной сборки. Один раз запустите скачанный установщик — Windows предупредит о неизвестном издателе. После этого любые переключения, включая возврат на канал «{{stable}}», работают отсюда.",
           "stableLabel": "Стабильный",
           "rcLabel": "RC",
           "hourlyLabel": "Почасовой",
-          "adhocLabel": "Разовый",
-          "devChannelPlatforms": "macOS, Windows и Linux"
+          "adhocLabel": "Разовый"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Как в системе",

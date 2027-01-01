@@ -2220,13 +2220,6 @@
         "skipDelay": "遅延をスキップ",
         "restart": "再起動",
         "checkForUpdates": "アップデートを確認"
-      },
-      "channel": {
-        "unknownVersion": "Orca {{version}} はリリースビルドではないため、ここではチャンネルを変更できません。",
-        "running": "実行中",
-        "title": "チャンネル",
-        "switch": "切り替え",
-        "unvetted": "未検証のバージョンは正常に動作しない場合があります。ダウングレードも可能です。"
       }
     },
     "integrations": {
@@ -14622,18 +14615,11 @@
           "defaultBehaviorLabel": "既定の動作を使う"
         },
         "ReleaseChannelSection": {
-          "switchFailed": "そのバージョンに切り替えられませんでした。",
-          "loadingBuilds": "バージョンを読み込み中…",
-          "noBuilds": "バージョンが見つかりません",
-          "refresh": "バージョン一覧を更新",
           "webUnavailable": "バージョンの切り替えはデスクトップアプリでのみ利用できます。",
-          "downloadInstaller": "インストーラーをダウンロード",
-          "manualInstallHint": "「{{value0}}」チャンネルの Windows 版は署名されていないため、アプリ内の更新機能では署名済みのバージョンに上書きインストールできません。ダウンロードしたインストーラーを一度実行してください。Windows に発行元不明の警告が表示されます。その後は、「{{stable}}」に戻す場合も含め、ここからバージョンを切り替えられます。",
           "stableLabel": "安定版",
           "rcLabel": "RC",
           "hourlyLabel": "毎時",
-          "adhocLabel": "ブランチ版",
-          "devChannelPlatforms": "macOS、Windows、Linux"
+          "adhocLabel": "ブランチ版"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "システムのデフォルト",
@@ -15466,12 +15452,6 @@
           "replaceMovesCopyToBackup": "置き換えると、追加のファイルを含む現在のコピーがバックアップに移動されます。",
           "replaceMovesCopyToFolder": "置き換えると、追加のファイルを含む現在のコピーが {{folder}} に移動されます。",
           "replaceMovesCopyToFolderOnHost": "置き換えると、追加のファイルを含む現在のコピーが {{host}} 上の {{folder}} に移動されます。"
-        },
-        "ReleaseBuildPicker": {
-          "build": "バージョン",
-          "searchLabel": "バージョンの検索",
-          "searchPlaceholder": "バージョンを検索…",
-          "noMatches": "一致するバージョンが見つかりません。"
         },
         "AppearanceThemeControl": {
           "useTerminalTheme": "テーマの色を使用",

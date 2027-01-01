@@ -4640,13 +4640,6 @@
         "skipDelay": "Pular atraso",
         "restart": "Reiniciar",
         "checkForUpdates": "Verificar atualizações"
-      },
-      "channel": {
-        "unknownVersion": "O Orca {{version}} não é uma versão de lançamento, então o canal não pode ser alterado aqui.",
-        "running": "Em execução",
-        "title": "Canal",
-        "switch": "Alternar",
-        "unvetted": "Versões não verificadas podem falhar; é possível voltar a uma versão anterior."
       }
     },
     "integrations": {
@@ -11138,18 +11131,11 @@
           "empty": "Os catálogos configurados não listam nenhum plugin."
         },
         "ReleaseChannelSection": {
-          "switchFailed": "Não foi possível mudar para essa versão.",
-          "loadingBuilds": "Carregando versões…",
-          "noBuilds": "Nenhuma versão encontrada",
-          "refresh": "Atualizar lista de versões",
           "webUnavailable": "Só é possível mudar de versão no aplicativo para computador.",
-          "downloadInstaller": "Baixar instalador",
-          "manualInstallHint": "As versões do canal “{{value0}}” não são assinadas no Windows. O atualizador do aplicativo não consegue instalá-las sobre uma versão assinada. Execute o instalador baixado uma vez. O Windows vai avisar sobre um editor desconhecido. Depois, você pode mudar de versão aqui, inclusive voltar ao canal “{{stable}}”.",
           "stableLabel": "Estável",
           "rcLabel": "RC",
           "hourlyLabel": "Por hora",
-          "adhocLabel": "Pontual",
-          "devChannelPlatforms": "macOS, Windows e Linux"
+          "adhocLabel": "Pontual"
         },
         "ManageSessionsSection": {
           "33c2a1e1b4": "Encerrar sessão {{value0}}",
@@ -13210,12 +13196,6 @@
           "replaceMovesCopyToBackup": "Ao substituir, a cópia atual, incluindo arquivos extras, é movida para um backup.",
           "replaceMovesCopyToFolder": "Ao substituir, a cópia atual, incluindo arquivos extras, é movida para {{folder}}.",
           "replaceMovesCopyToFolderOnHost": "Ao substituir, a cópia atual, incluindo arquivos extras, é movida para {{folder}} em {{host}}."
-        },
-        "ReleaseBuildPicker": {
-          "build": "Versão",
-          "searchLabel": "Pesquisar versões",
-          "searchPlaceholder": "Pesquisar versões…",
-          "noMatches": "Nenhuma versão correspondente."
         },
         "pluginInstallAction": {
           "installed": "{{value0}} instalado",

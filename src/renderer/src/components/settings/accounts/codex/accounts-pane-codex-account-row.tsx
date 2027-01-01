@@ -154,8 +154,6 @@ export function renderCodexAccountRow(
               t,
               intlLocale
             )
-          ) : needsSignIn ? (
-            <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
           ) : (
             <AccountUsageDetails limits={reading} />
           )}

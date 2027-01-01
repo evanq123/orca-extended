@@ -160,7 +160,12 @@ function findBrokenPaths(root, tracked) {
     for (const target of new Set(CODE_GUIDES.includes(document) ? codePaths(markdown) : [])) {
       // Nested guides name paths from their own folder as well as from the root.
       const nested = path.posix.join(path.posix.dirname(document), target)
-      if (!tracked.has(target) && !tracked.has(nested)) {
+      // Stock guides name upstream workflows in code spans. The fork archives them outside
+      // the active workflow directory. Actual links above must still resolve as written.
+      const archivedWorkflow =
+        target.startsWith('.github/workflows/') &&
+        tracked.has(target.replace('.github/workflows/', '.github/upstream-workflows/'))
+      if (!tracked.has(target) && !tracked.has(nested) && !archivedWorkflow) {
         broken.push({ document, target, resolved: target })
       }
     }

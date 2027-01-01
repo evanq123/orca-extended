@@ -3516,13 +3516,6 @@
         "restart": "Restart",
         "checkForUpdates": "Check for updates"
       },
-      "channel": {
-        "unknownVersion": "Orca {{version}} isn't a release build, so its channel can't be changed here.",
-        "running": "Running",
-        "title": "Channel",
-        "switch": "Switch",
-        "unvetted": "Unvetted builds can break. Downgrades allowed."
-      },
       "status": {
         "checking": "Checking…",
         "upToDate": "Up to date",
@@ -15890,25 +15883,12 @@
           "cardDescription": "Created per workspace from an environment recipe.",
           "setUpRecipes": "Set up recipes"
         },
-        "ReleaseBuildPicker": {
-          "build": "Build",
-          "searchLabel": "Search builds",
-          "searchPlaceholder": "Search builds…",
-          "noMatches": "No matching builds."
-        },
         "ReleaseChannelSection": {
-          "switchFailed": "Could not switch to that build.",
-          "loadingBuilds": "Loading builds…",
-          "noBuilds": "No builds found",
-          "refresh": "Refresh build list",
           "webUnavailable": "Switching builds is only available in the desktop app.",
-          "downloadInstaller": "Download installer",
-          "manualInstallHint": "{{value0}} builds are unsigned on Windows, so the in-app updater cannot install one over a signed build. Run the downloaded installer once — Windows will warn about an unknown publisher — and every later switch, including back to {{stable}}, works from here.",
           "stableLabel": "Stable",
           "rcLabel": "RC",
           "hourlyLabel": "Hourly",
-          "adhocLabel": "Ad hoc",
-          "devChannelPlatforms": "macOS, Windows, and Linux"
+          "adhocLabel": "Ad hoc"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "System default",

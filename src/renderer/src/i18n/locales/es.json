@@ -2268,13 +2268,6 @@
         "skipDelay": "Omitir retraso",
         "restart": "Reiniciar",
         "checkForUpdates": "Buscar actualizaciones"
-      },
-      "channel": {
-        "unknownVersion": "Orca {{version}} no es una versión publicada, así que aquí no se puede cambiar su canal.",
-        "running": "En ejecución",
-        "title": "Canal",
-        "switch": "Cambiar",
-        "unvetted": "Las versiones sin verificar pueden fallar; puedes volver a una versión anterior."
       }
     },
     "integrations": {
@@ -15167,18 +15160,11 @@
           "defaultBehaviorLabel": "Usar comportamiento predeterminado"
         },
         "ReleaseChannelSection": {
-          "switchFailed": "No se pudo cambiar a esa versión.",
-          "loadingBuilds": "Cargando versiones…",
-          "noBuilds": "No se encontraron versiones",
-          "refresh": "Actualizar lista de versiones",
           "webUnavailable": "Solo puedes cambiar de versión en la aplicación de escritorio.",
-          "downloadInstaller": "Descargar instalador",
-          "manualInstallHint": "Las versiones del canal «{{value0}}» no están firmadas en Windows, por lo que el actualizador de la aplicación no puede instalarlas sobre una versión firmada. Ejecuta una vez el instalador descargado; Windows mostrará una advertencia de editor desconocido. Después podrás cambiar de versión desde aquí, incluso para volver al canal «{{stable}}».",
           "stableLabel": "Estable",
           "rcLabel": "RC",
           "hourlyLabel": "Cada hora",
-          "adhocLabel": "Puntual",
-          "devChannelPlatforms": "macOS, Windows y Linux"
+          "adhocLabel": "Puntual"
         },
         "TerminalRenderingSection": {
           "fffab5890b": "Muestra gráficos SIXEL, iTerm2 (IIP) y Kitty en los terminales.",
@@ -15696,12 +15682,6 @@
           "replaceMovesCopyToBackup": "Al reemplazar, la copia actual, incluidos los archivos adicionales, se mueve a una copia de seguridad.",
           "replaceMovesCopyToFolder": "Al reemplazar, la copia actual, incluidos los archivos adicionales, se mueve a {{folder}}.",
           "replaceMovesCopyToFolderOnHost": "Al reemplazar, la copia actual, incluidos los archivos adicionales, se mueve a {{folder}} en {{host}}."
-        },
-        "ReleaseBuildPicker": {
-          "build": "Versión",
-          "searchLabel": "Buscar versiones",
-          "noMatches": "No hay versiones que coincidan.",
-          "searchPlaceholder": "Buscar versiones…"
         },
         "AppearanceThemeControl": {
           "useTerminalTheme": "Usar colores del tema",

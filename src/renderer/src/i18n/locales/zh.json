@@ -2208,13 +2208,6 @@
         "skipDelay": "跳过延迟",
         "restart": "重启",
         "checkForUpdates": "检查更新"
-      },
-      "channel": {
-        "unknownVersion": "Orca {{version}} 不是正式发布版本，因此无法在此更改其渠道。",
-        "running": "运行中",
-        "title": "渠道",
-        "switch": "切换",
-        "unvetted": "未经验证的版本可能无法运行；允许降级到旧版。"
       }
     },
     "integrations": {
@@ -14636,18 +14629,11 @@
           "plainClickNoneWebLinkHintNonMac": "终端中的网页链接同样需要 Ctrl+点击。聊天中的网页链接仍可单击打开。"
         },
         "ReleaseChannelSection": {
-          "switchFailed": "无法切换到此版本",
-          "loadingBuilds": "正在加载版本…",
-          "noBuilds": "未找到版本",
-          "refresh": "刷新版本列表",
           "webUnavailable": "只能在桌面应用中切换版本",
-          "downloadInstaller": "下载安装程序",
-          "manualInstallHint": "“{{value0}}”渠道的 Windows 版本未签名，应用内更新无法将其安装到已签名的版本上。请运行一次下载的安装程序，Windows 会提示发布者未知。此后可以在这里切换版本，包括切回{{stable}}",
           "stableLabel": "稳定版",
           "rcLabel": "RC",
           "hourlyLabel": "每小时版",
-          "adhocLabel": "分支版",
-          "devChannelPlatforms": "macOS、Windows 和 Linux"
+          "adhocLabel": "分支版"
         },
         "TerminalTccAttributionNotice": {
           "body": "终端守护进程由已不存在的 Orca 安装启动，因此 macOS 无法将其命令归属于 Orca：“辅助功能”和“自动化”授权会被静默忽略（osascript 失败，错误 -25211）。重启守护进程即可修复；正在运行的终端会话将会关闭",
@@ -15473,12 +15459,6 @@
           "helpTooltip": "Orca 在新的 Claude CLI 终端中加载本地插件并添加快捷键。需要 Claude 2.1.300+ 和智能体状态钩子。已删除的快捷键不会恢复。",
           "policyTitle": "已自动跳过。",
           "policyBody": "你所在组织的 Claude 策略阻止了插件，因此 Claude CLI 会不带该插件正常启动。"
-        },
-        "ReleaseBuildPicker": {
-          "build": "版本",
-          "searchPlaceholder": "搜索版本…",
-          "noMatches": "没有匹配的版本",
-          "searchLabel": "搜索版本"
         },
         "AppearanceThemeControl": {
           "useTerminalTheme": "使用主题配色",

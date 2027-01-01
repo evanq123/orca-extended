@@ -3528,13 +3528,6 @@
         "skipDelay": "Verzögerung überspringen",
         "restart": "Neu starten",
         "checkForUpdates": "Nach Updates suchen"
-      },
-      "channel": {
-        "unknownVersion": "Orca {{version}} ist kein Release-Build, daher lässt sich der Kanal hier nicht ändern.",
-        "running": "Läuft",
-        "title": "Kanal",
-        "switch": "Wechseln",
-        "unvetted": "Ungeprüfte Versionen funktionieren möglicherweise nicht; Downgrades sind erlaubt."
       }
     },
     "integrations": {
@@ -15854,25 +15847,12 @@
           "cardDescription": "Werden für jeden Arbeitsbereich aus einem Umgebungsrezept erstellt.",
           "setUpRecipes": "Rezepte einrichten"
         },
-        "ReleaseBuildPicker": {
-          "build": "Version",
-          "searchLabel": "Versionen suchen",
-          "searchPlaceholder": "Versionen suchen…",
-          "noMatches": "Keine passenden Versionen."
-        },
         "ReleaseChannelSection": {
-          "switchFailed": "Wechsel zu dieser Version fehlgeschlagen.",
-          "loadingBuilds": "Versionen werden geladen…",
-          "noBuilds": "Keine Versionen gefunden",
-          "refresh": "Versionsliste aktualisieren",
           "webUnavailable": "Ein Versionswechsel ist nur in der Desktop-App möglich.",
-          "downloadInstaller": "Installationsprogramm herunterladen",
-          "manualInstallHint": "Windows-Versionen aus dem Kanal „{{value0}}“ sind nicht signiert. Der integrierte Updater kann sie nicht über eine signierte Version installieren. Führe das heruntergeladene Installationsprogramm einmal aus. Windows warnt dabei vor einem unbekannten Herausgeber. Danach kannst du hier die Version wechseln, auch zurück zum Kanal „{{stable}}“.",
           "stableLabel": "Stabil",
           "rcLabel": "RC",
           "hourlyLabel": "Stündlich",
-          "adhocLabel": "Ad hoc",
-          "devChannelPlatforms": "macOS, Windows und Linux"
+          "adhocLabel": "Ad hoc"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "Systemstandard",
