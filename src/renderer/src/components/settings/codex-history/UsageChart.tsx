@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatCost, formatTokens } from '../usage-formatters'
+import { formatCost, formatTokens } from '@/components/stats/usage-formatters'
 import { DashboardSelect } from './DashboardControls'
 import {
   chartUsage,
@@ -88,7 +88,8 @@ export function UsageChart({
             <Button
               key={point.start}
               variant="ghost-inset"
-              className="group h-full min-w-0 max-w-12 flex-1 items-end rounded-none p-0 disabled:opacity-100"
+              size="inline"
+              className="group h-full min-w-0 max-w-12 flex-1 items-end"
               disabled={point.count === 0}
               aria-label={[span(point), labels[metric], format(point[metric])].join(' · ')}
               onFocus={() => setHover(point.start)}

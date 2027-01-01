@@ -1,6 +1,6 @@
 import { extractString } from '../../shared/text/trimmed-string'
-import { asPlainRecord, isPlainRecord } from '../../shared/validation/plain-record'
-import { opaqueAccount } from '../codex-history/events'
+import { asPlainRecord, isPlainRecord } from '#shared/validation/plain-record'
+import { opaqueAccount } from '../codex-history/identity'
 import {
   buildCodexUsageEventKey,
   normalizeRawUsage,
@@ -163,13 +163,20 @@ export function parseCodexUsageRecord(
     return null
   }
 
-  const info = parsed.payload.info
-  if (!isPlainRecord(info)) {
+  return parseTokenCount(parsed.payload, parsed.timestamp, context)
+}
+
+function parseTokenCount(
+  payload: Record<string, unknown>,
+  timestamp: string,
+  context: CodexUsageParseContext
+): CodexUsageParsedEvent | null {
+  const record = payload.info
+  if (!isPlainRecord(record)) {
     // Rate-limit updates legitimately emit token_count records with null info.
     return null
   }
 
-  const record = info
   const totalUsage = normalizeRawUsage(record.total_token_usage)
   const lastUsage = normalizeRawUsage(record.last_token_usage)
   if (context.totalOnlyBaselinePending) {
@@ -215,22 +222,22 @@ export function parseCodexUsageRecord(
 
   // Price long context per request; total-only deltas may span several requests.
   const isLongContext = lastUsage !== null && delta.inputTokens > LONG_CONTEXT_THRESHOLD_TOKENS
-  const resolvedModel = extractModel(parsed.payload) ?? context.currentModel
+  const resolvedModel = extractModel(payload) ?? context.currentModel
   const hasInferredPricing = resolvedModel === null
   const tier =
-    extractServiceTier(record) ?? extractServiceTier(parsed.payload) ?? context.currentServiceTier
+    extractServiceTier(record) ?? extractServiceTier(payload) ?? context.currentServiceTier
 
   return {
     agent: context.agent ?? null,
-    effort: extractEffort(record) ?? extractEffort(parsed.payload) ?? context.currentEffort ?? null,
+    effort: extractEffort(record) ?? extractEffort(payload) ?? context.currentEffort ?? null,
     tier: eventTier(tier),
-    account: eventAccount(record) ?? eventAccount(parsed.payload),
+    account: eventAccount(record) ?? eventAccount(payload),
     sessionId: context.sessionId,
     rootSessionId: context.rootSessionId,
-    timestamp: parsed.timestamp,
+    timestamp,
     eventKey: buildCodexUsageEventKey(
       // Fork copies rewrite timestamps but keep turn ids; last-only deltas need the timestamp to stay distinct.
-      totalUsage && context.currentTurnId ? context.currentTurnId : parsed.timestamp,
+      totalUsage && context.currentTurnId ? context.currentTurnId : timestamp,
       totalUsage,
       lastUsage
     ),

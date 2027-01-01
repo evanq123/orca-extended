@@ -11,9 +11,9 @@ import {
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import SyncDatabase from '../sqlite/sync-database'
-import { oldestDay, opaqueAccount, transaction } from './events'
+import { oldestDay, transaction } from './events'
 
-export const CODEX_QUOTA_HISTORY_FILE = 'codex-quota-history.sqlite'
+import { opaqueAccount, CODEX_QUOTA_HISTORY_FILE } from './identity'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -304,7 +304,7 @@ function readTrends(db: SyncDatabase, now: number): Map<string, TrendPoint[]> {
   `)
     .iterate(now - TREND_LOOKBACK_MS, now, now, UNKNOWN)
   for (const row of rows) {
-    const key = `${row.account}|${row.window}|${row.cycle}`
+    const key = `${String(row.account)}|${String(row.window)}|${String(row.cycle)}`
     const point = { at: Number(row.at), used: Number(row.used) }
     const points = trends.get(key)
     if (points) {

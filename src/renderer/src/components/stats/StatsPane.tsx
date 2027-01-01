@@ -4,8 +4,6 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { CodexStatsPane } from './CodexStatsPane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
@@ -125,10 +123,12 @@ const LOCAL_STATS_HOST: StatsHost = { target: { kind: 'local' }, name: null }
 /** Stats & Usage for the host picked in Settings; this computer when none is. */
 export function StatsPane({
   host = LOCAL_STATS_HOST,
-  localBudget
+  localBudget,
+  localCodex
 }: {
   host?: StatsHost
   localBudget?: React.ReactNode
+  localCodex?: React.ReactNode
 }): React.JSX.Element {
   return (
     <StatsHostScope host={host}>
@@ -137,6 +137,7 @@ export function StatsPane({
           key={usageHostKey(host.target)}
           hostName={host.name}
           localBudget={localBudget}
+          localCodex={host.target.kind === 'local' ? localCodex : undefined}
           usageSupport={usageSupport}
           view={view}
         />
@@ -148,11 +149,13 @@ export function StatsPane({
 function StatsPaneContent({
   hostName,
   localBudget,
+  localCodex,
   usageSupport,
   view
 }: {
   hostName: string | null
   localBudget?: React.ReactNode
+  localCodex?: React.ReactNode
   usageSupport: StatsHostUsageSupport
   /** The store's view of this host; a new one (contact returned) reads it again. */
   view: number
@@ -277,11 +280,7 @@ function StatsPaneContent({
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />
           ) : activeUsageTab === 'codex' ? (
-            !hostName && !isWebClientLocation() && window.api?.rateLimits?.codexHistory ? (
-              <CodexStatsPane />
-            ) : (
-              <CodexUsagePane />
-            )
+            (localCodex ?? <CodexUsagePane />)
           ) : activeUsageTab === 'opencode' ? (
             <OpenCodeUsagePane />
           ) : activeUsageTab === 'muse' ? (

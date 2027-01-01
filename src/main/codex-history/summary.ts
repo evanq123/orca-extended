@@ -1,54 +1,65 @@
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import type { HistoryCursor } from '#shared/agent-usage/analytics/codex-history'
 import type SyncDatabase from '../sqlite/sync-database'
 import { withHistory } from './events'
 import { readWindows } from './quota'
 
-const count = z.number().int().nonnegative()
-const fingerprint = z.string().regex(/^[a-f0-9]{32}$/)
-export const accountKey = z.union([fingerprint, z.literal('unknown')])
-export const cursorSchema = z.object({ generation: z.string().uuid(), after: count })
-const label = z
-  .string()
-  .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/)
-  .nullable()
-const group = z.object({
-  day: z.iso.date(),
-  input: count,
-  cached: count,
-  output: count,
-  reasoning: count,
-  costUsd: z.number().nonnegative().nullable(),
-  model: label,
-  effort: label,
-  tier: z.enum(['fast', 'standard']).nullable(),
-  agent: z.enum(['parent', 'subagent']).nullable(),
-  account: accountKey.nullable(),
-  keys: z.string().regex(/^(?:[a-f0-9]{32},)*[a-f0-9]{32}$/)
-})
-const windowSchema = z.object({
-  account: accountKey,
-  window: z.enum(['session', 'weekly', 'monthly']),
-  minutes: z.number().nonnegative().nullable(),
-  resetAt: count.nullable(),
-  firstAt: count,
-  lastAt: count,
-  used: z.number().min(0).max(100),
-  samples: count,
-  incomplete: z.boolean(),
-  pointsPerHour: z.number().nullable(),
-  exhaustAt: count.nullable()
-})
-const pageSize = 1000
-export const pageSchema = z
-  .object({
-    version: z.literal(1),
-    cursor: cursorSchema,
-    more: z.boolean(),
-    groups: z.array(group.strict()).max(pageSize),
-    windows: z.array(windowSchema.strict()).max(8192)
+const count = lazyZodSchema(() => z.number().int().nonnegative())
+const fingerprint = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{32}$/))
+export const accountKey = lazyZodSchema(() => z.union([fingerprint, z.literal('unknown')]))
+export const cursorSchema = lazyZodSchema(() =>
+  z.object({ generation: z.string().uuid(), after: count })
+)
+const label = lazyZodSchema(() =>
+  z
+    .string()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/)
+    .nullable()
+)
+const group = lazyZodSchema(() =>
+  z.object({
+    day: z.iso.date(),
+    input: count,
+    cached: count,
+    output: count,
+    reasoning: count,
+    costUsd: z.number().nonnegative().nullable(),
+    model: label,
+    effort: label,
+    tier: z.enum(['fast', 'standard']).nullable(),
+    agent: z.enum(['parent', 'subagent']).nullable(),
+    account: accountKey.nullable(),
+    keys: z.string().regex(/^(?:[a-f0-9]{32},)*[a-f0-9]{32}$/)
   })
-  .strict()
+)
+const windowSchema = lazyZodSchema(() =>
+  z.object({
+    account: accountKey,
+    window: z.enum(['session', 'weekly', 'monthly']),
+    minutes: z.number().nonnegative().nullable(),
+    resetAt: count.nullable(),
+    firstAt: count,
+    lastAt: count,
+    used: z.number().min(0).max(100),
+    samples: count,
+    incomplete: z.boolean(),
+    pointsPerHour: z.number().nullable(),
+    exhaustAt: count.nullable()
+  })
+)
+const pageSize = 1000
+export const pageSchema = lazyZodSchema(() =>
+  z
+    .object({
+      version: z.literal(1),
+      cursor: cursorSchema,
+      more: z.boolean(),
+      groups: z.array(group.strict()).max(pageSize),
+      windows: z.array(windowSchema.strict()).max(8192)
+    })
+    .strict()
+)
 export type SummaryGroup = z.infer<typeof group>
 
 // Keep per-session labels and timestamps on the host. Only opaque fingerprints cross for deduplication.
@@ -57,11 +68,13 @@ const totals = `day,model,effort,tier,agent,account,sum(input) input,sum(cached)
   CASE WHEN count(costUsd)=count(*) THEN sum(costUsd) END costUsd,
   group_concat(fingerprint) keys`
 const by = 'day,model,effort,tier,agent,account'
-const local = group.extend({
-  project: z.string().nullable(),
-  session: z.string().nullable(),
-  root: z.string().nullable()
-})
+const local = lazyZodSchema(() =>
+  group.extend({
+    project: z.string().nullable(),
+    session: z.string().nullable(),
+    root: z.string().nullable()
+  })
+)
 export function localGroups(db: SyncDatabase) {
   return db
     .prepare(

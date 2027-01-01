@@ -9,7 +9,7 @@ import {
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { UsageReadingsStore } from './usage-readings-store'
 import { clearWindows, readWindows, recordCodexQuota } from '../../codex-history/quota'
-import { opaqueAccount } from '../../codex-history/events'
+import { opaqueAccount } from '../../codex-history/identity'
 
 const BASE_MS = Date.UTC(2026, 4, 15, 12, 0, 0)
 const HOUR_MS = 60 * 60 * 1000

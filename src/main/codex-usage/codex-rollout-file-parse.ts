@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs'
 import { basename } from 'node:path'
-import type { CodexEvent } from '../../shared/agent-usage/analytics/codex-history'
+import type { CodexEvent } from '#shared/agent-usage/analytics/codex-history'
 import { withoutFastLabel } from './codex-model-pricing'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
 import {

@@ -11,7 +11,7 @@ import { DAY_MS, utcDay, type Period } from './usage-history'
 import { QuotaHistory } from './QuotaHistory'
 import { UsageBreakdown } from './UsageBreakdown'
 import { sourceStatus, UsageMachines } from './UsageMachines'
-import type { useCodexDashboard } from '../use-codex-dashboard'
+import type { useCodexDashboard } from '@/components/stats/use-codex-dashboard'
 
 type Range = '7' | '30' | '90' | 'year' | 'custom'
 export type View = 'overview' | 'limits' | 'machines' | 'tracking'

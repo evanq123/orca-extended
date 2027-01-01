@@ -75,7 +75,10 @@ export function displayValue(
       return value === 'parent'
         ? t('fork.stats.dashboard.parent', 'Parent')
         : t('fork.stats.dashboard.subagent', 'Subagent')
-    default:
+    case 'day':
+    case 'effort':
+    case 'model':
+    case 'project':
       return value
   }
 }

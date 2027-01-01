@@ -1,4 +1,4 @@
-import type { CodexEvent } from '../../shared/agent-usage/analytics/codex-history'
+import type { CodexEvent } from '#shared/agent-usage/analytics/codex-history'
 import type { CodexUsageRawUsage } from './codex-usage-token-delta'
 
 /** Store long-context subsets as counts so pricing changes can reprice history without rescanning. */

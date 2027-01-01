@@ -18,7 +18,7 @@ import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { DashboardSelect, displayValue } from './DashboardControls'
 import type { CodexDashboardData } from './usage-history'
-import type { useCodexDashboard } from '../use-codex-dashboard'
+import type { useCodexDashboard } from '@/components/stats/use-codex-dashboard'
 
 type Host = CodexDashboardData['hosts'][number]
 type Actions = Pick<

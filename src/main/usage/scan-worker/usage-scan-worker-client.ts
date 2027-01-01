@@ -6,6 +6,7 @@ import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../op
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
+  HistoryTask,
   UsageScanWorkerProviderId,
   UsageScanWorkerRequestBody,
   UsageScanWorkerScanBody,
@@ -77,6 +78,14 @@ export class UsageScanWorkerClient {
         ? {}
         : { reportIntegrityVerified: value.reportIntegrityVerified })
     }
+  }
+
+  async history(dir: string, task: HistoryTask): Promise<unknown> {
+    const answer = await this.dispatch({ operation: 'history', providerId: 'history', dir, task })
+    if (answer.operation !== 'history') {
+      throw new Error('Invalid Codex history worker reply')
+    }
+    return answer.result
   }
 
   private async dispatch(body: UsageScanWorkerRequestBody): Promise<UsageScanWorkerValue> {

@@ -7,6 +7,7 @@ import type {
   SyncTarget
 } from '#shared/agent-usage/analytics/codex-history'
 import { CODEX_HISTORY_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -99,6 +100,62 @@ async function syncHost(target: SyncTarget, signal: AbortSignal): Promise<Histor
   }
 }
 
+async function refreshHistory(
+  scope: string,
+  op: HistoryCommand | undefined,
+  force: boolean,
+  signal: AbortSignal,
+  publish: (data: CodexDashboardData) => void
+): Promise<void> {
+  if (op) {
+    await invoke(op)
+  }
+  const initial = await invoke({ kind: 'read', scope })
+  if (signal.aborted || !initial) {
+    return
+  }
+  publish(initial)
+  if (op?.kind === 'clear') {
+    return
+  }
+  const states = new Map<string, HistoryHost['status']>()
+  const local = window.api.codexUsage.refresh({ force }).then(
+    (scan) => {
+      if (scan.lastScanError) {
+        states.set('local', 'error')
+      }
+    },
+    () => states.set('local', 'error')
+  )
+  const queue = initial.targets.slice()
+  async function syncNext() {
+    while (queue.length && !signal.aborted) {
+      const target = queue.shift()!
+      states.set(target.id, await syncHost(target, signal))
+    }
+  }
+  await Promise.all([local, syncNext(), syncNext()])
+  signal.throwIfAborted()
+  const updated = await invoke({ kind: 'read', scope })
+  if (!updated || signal.aborted) {
+    return
+  }
+  const hosts = updated.hosts.map((host) => {
+    const status = states.get(host.id)
+    if (!status || !host.enabled || (status === 'offline' && host.syncedAt !== null)) {
+      return host
+    }
+    return { ...host, status }
+  })
+  publish({
+    ...updated,
+    hosts,
+    partial:
+      updated.partial ||
+      hosts.some((host) => (scope === 'all' || scope === host.id) && host.status === 'error')
+  })
+}
+
 export function useCodexDashboard(scope: string) {
   const [snapshot, setSnapshot] = useState<{ scope: string; data: CodexDashboardData } | null>(null)
   const [loading, setLoading] = useState(true)
@@ -114,67 +171,15 @@ export function useCodexDashboard(scope: string) {
       setLoading(true)
       setError(null)
       try {
-        if (op) {
-          await invoke(op)
-        }
-        const initial = await invoke({ kind: 'read', scope })
-        if (signal.aborted || !initial) {
-          return
-        }
-        setSnapshot({ scope, data: initial })
-        if (op?.kind === 'clear') {
-          return
-        }
-        const states = new Map<string, HistoryHost['status']>()
-        const local = window.api.codexUsage.refresh({ force }).then(
-          (scan) => {
-            if (scan.lastScanError) {
-              states.set('local', 'error')
-            }
-          },
-          () => states.set('local', 'error')
-        )
-        const queue = initial.targets.slice()
-        async function syncNext() {
-          while (queue.length && !signal.aborted) {
-            const target = queue.shift()!
-            states.set(target.id, await syncHost(target, signal))
-          }
-        }
-        await Promise.all([local, syncNext(), syncNext()])
-        signal.throwIfAborted()
-        const updated = await invoke({ kind: 'read', scope })
-        if (!updated || signal.aborted) {
-          return
-        }
-        const hosts = updated.hosts.map((host) => {
-          const status = states.get(host.id)
-          if (!status || !host.enabled || (status === 'offline' && host.syncedAt !== null)) {
-            return host
-          }
-          return { ...host, status }
-        })
-        setSnapshot({
-          scope,
-          data: {
-            ...updated,
-            hosts,
-            partial:
-              updated.partial ||
-              hosts.some(
-                (host) => (scope === 'all' || scope === host.id) && host.status === 'error'
-              )
-          }
-        })
+        await refreshHistory(scope, op, force, signal, (data) => setSnapshot({ scope, data }))
       } catch {
         if (!signal.aborted) {
           setError('Could not refresh Codex usage history.')
         }
-      } finally {
-        if (!signal.aborted) {
-          setLoading(false)
-          active.current = null
-        }
+      }
+      if (!signal.aborted) {
+        setLoading(false)
+        active.current = null
       }
     },
     [scope]
@@ -196,14 +201,16 @@ export function useCodexDashboard(scope: string) {
     }
     const off = onRuntimeEnvironmentsRetired(retire)
     const changed = onRuntimeEnvironmentRevisionsChanged(retire)
-    const timer = setInterval(refresh, 5 * 60_000)
-    document.addEventListener('visibilitychange', refresh)
+    const stopRefresh = installWindowVisibilityInterval({
+      run: refresh,
+      intervalMs: 5 * 60_000,
+      slowWhileUnfocused: true
+    })
     return () => {
       active.current?.abort()
       off()
       changed()
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', refresh)
+      stopRefresh()
     }
   }, [load, tracked])
   useEffect(() => {

@@ -1,5 +1,7 @@
 import { ProviderBudgetSettings } from '../ProviderBudgetSettings'
 import { StatsPane } from '../../stats/StatsPane'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { CodexStatsPane } from '../codex-history/CodexStatsPane'
 import { AppearancePane } from '../appearance/AppearancePane'
 import { ChatSettingsSection } from '../chat/ChatSettingsSection'
 import { InputPane } from '../input/InputPane'
@@ -195,6 +197,11 @@ export function renderStatsSettingsSection(
           <StatsPane
             host={{ target: hostTarget, name: hostName }}
             localBudget={<ProviderBudgetSettings />}
+            localCodex={
+              !isWebClientLocation() && window.api?.rateLimits?.codexHistory ? (
+                <CodexStatsPane />
+              ) : undefined
+            }
           />
         </SettingsGroup>
       )}

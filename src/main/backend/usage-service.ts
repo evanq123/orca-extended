@@ -10,7 +10,10 @@ import {
   type UsageCalendarRange
 } from '../usage/reporting/range-query/usage-calendar-range'
 import type { UsageStoreHost } from '../usage/usage-store-host'
-import { stopUsageScanWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
+import {
+  codexHistoryViaWorker,
+  stopUsageScanWorker
+} from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { UsageProviderKey } from '../../shared/backend/backend-service-contract'
 import type { ProviderApiSpend } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -143,8 +146,6 @@ export function createUsageService(host: UsageStoreHost) {
     )
   })
   handlers.set('codexUsage:historyV1', async (params) => {
-    const { cursorSchema, summaryPage } = await import('../codex-history/summary')
-    const cursor = cursorSchema.nullable().parse(params)
     const scan = await stores.codexUsage.refresh()
     if (!scan.enabled) {
       return { version: 1, disabled: true }
@@ -152,7 +153,7 @@ export function createUsageService(host: UsageStoreHost) {
     if (scan.lastScanError) {
       throw new Error('Codex usage scan failed')
     }
-    return summaryPage(host.userDataPath, cursor)
+    return codexHistoryViaWorker(host.userDataPath, { kind: 'summary', cursor: params })
   })
   registerUsageQueries(handlers, 'codexUsage', stores.codexUsage, async () => {
     const t = await stores.codexUsage.getTodayTotals()
@@ -215,7 +216,6 @@ export function createUsageService(host: UsageStoreHost) {
       throw new Error('Usage service is stopping. Try again after Orca reconnects.')
     }
     if (privileged && method === 'codexUsage:dashboard') {
-      const { dashboard } = await import('../codex-history/dashboard')
       const { pairs, request } = z
         .object({
           pairs: z.array(
@@ -229,11 +229,13 @@ export function createUsageService(host: UsageStoreHost) {
           request: z.unknown()
         })
         .parse(params)
-      return dashboard(host.userDataPath, pairs, request)
+      return codexHistoryViaWorker(host.userDataPath, { kind: 'dashboard', pairs, request })
     }
     if (privileged && method === 'codexUsage:forgetHost') {
-      const { forgetHost } = await import('../codex-history/dashboard')
-      return forgetHost(host.userDataPath, z.string().parse(params))
+      return codexHistoryViaWorker(host.userDataPath, {
+        kind: 'forget',
+        host: z.string().parse(params)
+      })
     }
     if (privileged && method === 'claudeUsage:getAutomationRunUsage') {
       return stores.claudeUsage.getAutomationRunUsage(automationSchema.parse(params))

@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,21 +15,25 @@ import { clearWindows, readWindows } from './quota'
 import { accountKey, cursorSchema, localGroups, pageSchema, type SummaryGroup } from './summary'
 
 type Pair = { id: string; name: string; createdAt: number; pairingRevision?: number }
-const id = z.string().min(1).max(512)
-const target = z.object({ id, consent: z.string().uuid(), cursor: cursorSchema.nullable() })
-const command = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('read'), scope: id }),
-  z.object({ kind: z.literal('clear') }),
-  z.object({ kind: z.literal('enable'), id, enabled: z.boolean() }),
-  z.object({
-    kind: z.literal('link'),
-    id,
-    account: accountKey,
-    localAccount: accountKey.nullable()
-  }),
-  z.object({ kind: z.literal('receive'), target, pages: z.array(pageSchema).min(1) }),
-  z.object({ kind: z.literal('revoke'), target })
-])
+const id = lazyZodSchema(() => z.string().min(1).max(512))
+const target = lazyZodSchema(() =>
+  z.object({ id, consent: z.string().uuid(), cursor: cursorSchema.nullable() })
+)
+const command = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('read'), scope: id }),
+    z.object({ kind: z.literal('clear') }),
+    z.object({ kind: z.literal('enable'), id, enabled: z.boolean() }),
+    z.object({
+      kind: z.literal('link'),
+      id,
+      account: accountKey,
+      localAccount: accountKey.nullable()
+    }),
+    z.object({ kind: z.literal('receive'), target, pages: z.array(pageSchema).min(1) }),
+    z.object({ kind: z.literal('revoke'), target })
+  ])
+)
 
 function setup(db: SyncDatabase): void {
   db.exec(`

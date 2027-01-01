@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CodexEvent, HistoryState } from '#shared/agent-usage/analytics/codex-history'
 import { dashboard } from './dashboard'
-import { opaqueAccount, recordEvents } from './events'
+import { opaqueAccount } from './identity'
+import { recordEvents } from './events'
 import { summaryPage } from './summary'
 
 const now = Date.parse('2026-11-19T15:12:34.567Z')
@@ -163,9 +164,7 @@ it('keeps desktop mutations and unredacted history inaccessible to paired usage 
       version: 1,
       disabled: true
     })
-    await expect(
-      usage.invoke('codexUsage:dashboard', { pairs: [peer], request: requests[1] }, true)
-    ).resolves.toMatchObject({ days: [{ input: 100, session: 'private-session' }] })
+    expect(read().days).toMatchObject([{ input: 100, session: 'private-session' }])
   } finally {
     await usage.stop()
   }

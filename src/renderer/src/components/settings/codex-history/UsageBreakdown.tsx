@@ -5,7 +5,7 @@ import { saveNativeChatAttachment } from '@/components/native-chat/media/files/n
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatCost, formatTokens } from '../usage-formatters'
+import { formatCost, formatTokens } from '@/components/stats/usage-formatters'
 import { DashboardSelect, displayValue, MoreRows } from './DashboardControls'
 import {
   dimensionValue,
@@ -22,24 +22,24 @@ import {
 } from './usage-history'
 import { UsageChart } from './UsageChart'
 
+function* usageCsvChunks(rows: CodexDay[]) {
+  const bytes = new TextEncoder().encode(redactedUsageCsv(rows))
+  for (let i = 0; i < bytes.length; i += 64 * 1024) {
+    yield bytes.subarray(i, i + 64 * 1024)
+  }
+}
+
 function ExportUsage({ rows }: { rows: CodexDay[] }) {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
   const download = async () => {
     setSaving(true)
     try {
-      const bytes = new TextEncoder().encode(redactedUsageCsv(rows))
-      function* chunks() {
-        for (let i = 0; i < bytes.length; i += 64 * 1024) {
-          yield bytes.subarray(i, i + 64 * 1024)
-        }
-      }
-      await saveNativeChatAttachment('codex-usage.csv', chunks())
+      await saveNativeChatAttachment('codex-usage.csv', usageCsvChunks(rows))
     } catch {
       toast.error(t('fork.stats.dashboard.exportError', 'Could not save the usage CSV.'))
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
   return (
     <Button
@@ -258,9 +258,8 @@ function UsageTable({
                   }
                 >
                   <Button
-                    size="xs"
+                    size="xs-tight"
                     variant="ghost-inset"
-                    className="gap-1 px-1"
                     onClick={() =>
                       setSort({
                         key,
@@ -283,11 +282,11 @@ function UsageTable({
           <tbody>
             {groups.slice(0, limit).map((item) => (
               <tr className="border-t border-border" key={JSON.stringify(item.value)}>
-                <th scope="row" className="text-left">
+                <th scope="row" className="py-2 text-left">
                   <Button
                     variant="ghost-inset"
                     size="xs"
-                    className="h-auto max-w-48 px-1 py-2 text-left whitespace-normal wrap-anywhere"
+                    className="h-auto max-w-48 text-left whitespace-normal wrap-anywhere"
                     onClick={() => drill(item.value)}
                   >
                     {item.label}

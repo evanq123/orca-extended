@@ -2,8 +2,8 @@ import { dirname, join } from 'node:path'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { readCodexAuthIdentity } from '../../../codex-accounts/credentials/codex-auth-identity'
-import { opaqueAccount } from '../../../codex-history/events'
-import { CODEX_QUOTA_HISTORY_FILE, recordCodexQuota } from '../../../codex-history/quota'
+import { opaqueAccount, CODEX_QUOTA_HISTORY_FILE } from '../../../codex-history/identity'
+import { codexHistoryViaWorker } from '../../../usage/scan-worker/usage-scan-worker-spawn'
 import { hostUsageCacheFile } from '../../../usage/host-usage-analytics'
 import { getCodexHomePath, readCodexBackendFile } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
@@ -55,7 +55,13 @@ export function beginCodexQuotaObservation(
       return
     }
     try {
-      recordCodexQuota(dataDir, before === after ? before : null, reading, startedAt)
+      const { provider, status, error, updatedAt, session, weekly, monthly } = reading
+      await codexHistoryViaWorker(dataDir, {
+        kind: 'record',
+        account: before === after ? before : null,
+        reading: { provider, status, error, updatedAt, session, weekly, monthly },
+        startedAt
+      })
     } catch {
       console.warn('[codex-history] Failed to save a quota observation')
     }

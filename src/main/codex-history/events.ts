@@ -5,10 +5,6 @@ import type { CodexEvent } from '#shared/agent-usage/analytics/codex-history'
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import SyncDatabase from '../sqlite/sync-database'
 
-export function opaqueAccount(raw: string): string {
-  return createHash('sha256').update('codex-account-v1:').update(raw).digest('hex').slice(0, 32)
-}
-
 // Retain whole UTC days so the same cutoff applies to detailed and remote daily data.
 export function oldestDay(now = Date.now()): string {
   const cutoff = new Date(now)

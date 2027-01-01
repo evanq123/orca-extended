@@ -1,3 +1,4 @@
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
@@ -43,7 +44,17 @@ export type UsageScanWorkerScanBody =
       sourceCache: UsageSourceCacheRef
     }
 
+export type HistoryTask =
+  | { kind: 'record'; account: string | null; reading: ProviderRateLimits; startedAt: number }
+  | { kind: 'summary'; cursor: unknown }
+  | {
+      kind: 'dashboard'
+      pairs: { id: string; name: string; createdAt: number; pairingRevision?: number }[]
+      request: unknown
+    }
+  | { kind: 'forget'; host: string }
 export type UsageScanWorkerRequestBody =
+  | { operation: 'history'; providerId: 'history'; dir: string; task: HistoryTask }
   | UsageScanWorkerScanBody
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitRequest)
 
@@ -77,6 +88,7 @@ export type UsageScanWorkerScanValue =
     }
 
 export type UsageScanWorkerValue =
+  | { operation: 'history'; result: unknown }
   | UsageScanWorkerScanValue
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitResult)
 

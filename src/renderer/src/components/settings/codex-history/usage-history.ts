@@ -1,7 +1,4 @@
-import type {
-  CodexDay,
-  CodexDashboardData
-} from '../../../../../shared/agent-usage/analytics/codex-history'
+import type { CodexDay, CodexDashboardData } from '#shared/agent-usage/analytics/codex-history'
 
 export type { CodexDay, CodexDashboardData }
 export type Quota = CodexDashboardData['windows'][number]

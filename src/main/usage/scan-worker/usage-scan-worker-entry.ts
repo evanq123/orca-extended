@@ -1,3 +1,6 @@
+import { dashboard, forgetHost } from '../../codex-history/dashboard'
+import { recordCodexQuota } from '../../codex-history/quota'
+import { summaryPage, cursorSchema } from '../../codex-history/summary'
 import { dirname } from 'node:path'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
@@ -16,6 +19,7 @@ import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
 import type {
+  HistoryTask,
   UsageScanWorkerProgress,
   UsageScanWorkerRequest,
   UsageScanWorkerResponse,
@@ -62,10 +66,26 @@ function createProgressReporter(id: number): (count: number) => void {
   }
 }
 
+function runHistory(dir: string, task: HistoryTask): unknown {
+  switch (task.kind) {
+    case 'dashboard':
+      return dashboard(dir, task.pairs, task.request)
+    case 'forget':
+      return forgetHost(dir, task.host)
+    case 'summary':
+      return summaryPage(dir, cursorSchema.nullable().parse(task.cursor))
+    case 'record':
+      return recordCodexQuota(dir, task.account, task.reading, task.startedAt)
+  }
+}
+
 async function runRequest(
   request: UsageScanWorkerRequest,
   onFilesScanned: (count: number) => void
 ): Promise<UsageScanWorkerValue> {
+  if (request.operation === 'history') {
+    return { operation: 'history', result: runHistory(request.dir, request.task) }
+  }
   if (request.operation === 'splitCacheFile') {
     return {
       operation: 'splitCacheFile',

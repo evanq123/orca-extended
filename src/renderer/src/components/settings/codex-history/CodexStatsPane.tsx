@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
-import { CodexUsagePane } from './CodexUsagePane'
-import { CodexDashboard, type View } from './codex/CodexDashboard'
-import { useCodexDashboard } from './use-codex-dashboard'
+import { CodexUsagePane } from '@/components/stats/CodexUsagePane'
+import { CodexDashboard, type View } from './CodexDashboard'
+import { useCodexDashboard } from '@/components/stats/use-codex-dashboard'
 
 export function CodexStatsPane() {
   const now = useNow(60_000)

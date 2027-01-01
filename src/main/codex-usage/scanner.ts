@@ -1,4 +1,4 @@
-import type { CodexEvent } from '../../shared/agent-usage/analytics/codex-history'
+import type { CodexEvent } from '#shared/agent-usage/analytics/codex-history'
 import { historyGeneration, recordEvents } from '../codex-history/events'
 import { parseCodexRolloutThreadId } from '../codex/history/rollouts/codex-rollout-thread-id'
 import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
@@ -55,6 +55,53 @@ function orderRolloutsByCreation(paths: string[]): void {
   }
 }
 
+function createHistoryBatch(dir: string) {
+  let generation: string
+  try {
+    generation = historyGeneration(dir)
+  } catch {
+    console.warn('[codex-usage] Could not open event history. Will retry on the next scan.')
+    return null
+  }
+
+  const events: CodexEvent[] = []
+  const files: CodexUsagePersistedFile[] = []
+  let failed = false
+  function flush(): void {
+    try {
+      if (events.length) {
+        recordEvents(dir, events)
+      }
+      for (const file of files) {
+        file.historyGeneration = generation
+      }
+    } catch {
+      // Preserve ordinary usage. Unmarked sources will be retried by the next scan.
+      failed = true
+      console.warn('[codex-usage] Could not save event history. Will retry on the next scan.')
+    }
+    events.length = 0
+    files.length = 0
+  }
+  return {
+    generation,
+    flush,
+    commitEvent(event: CodexEvent) {
+      if (!failed) {
+        events.push(event)
+      }
+    },
+    commitFile(file: CodexUsagePersistedFile) {
+      if (!failed) {
+        files.push(file)
+        if (events.length >= HISTORY_BATCH_SIZE) {
+          flush()
+        }
+      }
+    }
+  }
+}
+
 export async function scanCodexUsageFiles(
   worktrees: CodexUsageWorktreeRef[],
   previousProcessedFiles: CodexUsagePersistedFile[],
@@ -67,14 +114,7 @@ export async function scanCodexUsageFiles(
   dailyAggregates: CodexUsageDailyAggregate[]
 }> {
   const files = await listCodexSessionFiles()
-  let generation: string | undefined
-  if (historyDir) {
-    try {
-      generation = historyGeneration(historyDir)
-    } catch {
-      console.warn('[codex-usage] Could not open event history. Will retry on the next scan.')
-    }
-  }
+  const history = historyDir ? createHistoryBatch(historyDir) : null
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
   // Share the per-cwd attribution cache across all files in this scan.
   const resolveWorktree = await createUsageWorktreeResolver(worktrees)
@@ -107,7 +147,7 @@ export async function scanCodexUsageFiles(
       const hasReusableRecord =
         previous &&
         // Backfill legacy files once, retaining their fork ownership during migration.
-        (!generation || previous.historyGeneration === generation) &&
+        (!history || previous.historyGeneration === history.generation) &&
         typeof previous.ctimeMs === 'number' &&
         (typeof previous.physicalFileId === 'string' || previous.physicalFileId === null) &&
         Array.isArray(previous.sessions) &&
@@ -169,26 +209,6 @@ export async function scanCodexUsageFiles(
   }
 
   const parsedByPath = new Map<string, CodexUsagePersistedFile>()
-  let pendingEvents: CodexEvent[] = []
-  const pendingFiles: CodexUsagePersistedFile[] = []
-  const flushHistory = (): void => {
-    if (historyDir && generation && pendingFiles.length) {
-      try {
-        if (pendingEvents.length) {
-          recordEvents(historyDir, pendingEvents)
-        }
-        for (const file of pendingFiles) {
-          file.historyGeneration = generation
-        }
-      } catch {
-        // Preserve ordinary usage. Unmarked sources will be retried by the next scan.
-        generation = undefined
-        console.warn('[codex-usage] Could not save event history. Will retry on the next scan.')
-      }
-      pendingEvents = []
-      pendingFiles.length = 0
-    }
-  }
   const readBudget = new UsageScanReadBudget()
   const checkpointDue = createUsageScanCheckpointClock()
   const releasedEventKeys = new Set<string>()
@@ -202,7 +222,7 @@ export async function scanCodexUsageFiles(
     const processed = await parseCodexUsageFile(filePath, resolveWorktree, {
       legacySourceSkipBytes: legacySourceSkipBytesByPath.get(filePath) ?? 0,
       resume,
-      commitEvent: generation ? (event) => pendingEvents.push(event) : undefined,
+      commitEvent: history?.commitEvent,
       canClaimEventKey: (eventKey) => {
         const owner = eventOwnerByKey.get(eventKey)
         return owner === undefined || owner === filePath
@@ -211,12 +231,7 @@ export async function scanCodexUsageFiles(
         eventOwnerByKey.set(eventKey, filePath)
       }
     })
-    if (generation) {
-      pendingFiles.push(processed)
-      if (pendingEvents.length >= HISTORY_BATCH_SIZE) {
-        flushHistory()
-      }
-    }
+    history?.commitFile(processed)
     const currentKeys = new Set(processed.ownedEventKeys)
     for (const key of previous?.ownedEventKeys ?? []) {
       if (eventOwnerByKey.get(key) === filePath && !currentKeys.has(key)) {
@@ -236,7 +251,7 @@ export async function scanCodexUsageFiles(
     await readBudget.consume(readBytesByPath.get(filePath) ?? 0)
     // A pending reclaim must finish first: a checkpoint would erase the lost owner that triggers it.
     if (onCheckpoint && !lostOwnerKeys && checkpointDue()) {
-      flushHistory()
+      history?.flush()
       // Unparsed files keep their previous record, so ownership matches a scan that stopped here.
       await onCheckpoint(
         files.flatMap(
@@ -275,7 +290,7 @@ export async function scanCodexUsageFiles(
     }
   }
 
-  flushHistory()
+  history?.flush()
   const processedFiles: CodexUsagePersistedFile[] = []
   const sessionsById = new Map<string, CodexUsageSession>()
   const dailyByKey = new Map<string, CodexUsageDailyAggregate>()
