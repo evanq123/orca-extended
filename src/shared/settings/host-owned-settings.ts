@@ -5,7 +5,6 @@ import {
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { resolveAutomaticUpdateMode } from '../updater/automatic-update-mode'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
 import {
@@ -330,12 +329,13 @@ export function resolveHostOwnedSetting<K extends HostOwnedSettingKey>(
   return readHostOwnedSetting(settings, key) ?? declared[key].fallback
 }
 
-/** Whether a server with no window installs updates by itself: the switch once someone set it, else
- *  the update mode of the profile it shares with a desktop. */
+/** The standalone server has its own switch. Preserve a prior opt-out even before the
+ *  switch was introduced. Desktop notification defaults must not disable server installs. */
 export function serverUpdatesItself(settings: Readonly<Record<string, unknown>>): boolean {
   return (
     readHostOwnedSetting(settings, 'serverAutomaticUpdates') ??
-    resolveAutomaticUpdateMode(settings) === 'auto'
+    (settings.automaticUpdateMode !== 'off' &&
+      !(settings.automaticUpdateMode === undefined && settings.automaticUpdates === false))
   )
 }
 

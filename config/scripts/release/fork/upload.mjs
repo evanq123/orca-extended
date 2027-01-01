@@ -14,7 +14,15 @@ function assets() {
   assert.equal(draft.tag_name, TAG)
   return draft.assets
 }
-for (const name of process.platform === 'linux' ? [ASSET, 'latest-linux.yml'] : [ASSET]) {
+for (const name of process.platform === 'linux'
+  ? [
+      ASSET,
+      'latest-linux.yml',
+      'orca-server-linux-x64.tar.gz',
+      'orca-server-sha256sums.txt',
+      'install-orca-server.sh'
+    ]
+  : [ASSET]) {
   const path = join('dist', name)
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(path)) {

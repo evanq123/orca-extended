@@ -329,7 +329,10 @@ describe('install-orca-server.sh', () => {
   itLinux(
     'rejects credential-bearing base URL without leaking credentials and enforces per-hop HTTPS redirects in wget',
     async () => {
-      const base = 'https://example.invalid/releases'
+      const base = 'https://github.com/evanq123/orca-extended/releases'
+      const foreign = await runSh(makeSandbox(), 'https://example.invalid/releases')
+      expect(foreign.status).not.toBe(0)
+      expect(foreign.stderr).toMatch(/fork release feed/)
       const credRes = await runSh(
         makeSandbox(),
         'https://alice:super-secret-token@example.invalid/releases'
@@ -353,10 +356,13 @@ describe('install-orca-server.sh', () => {
       expect(badWget.status).not.toBe(0)
       expect(badWget.stderr).toMatch(/--max-redirect/)
 
-      const v1 = buildFixtureTarball(noCurlBox, '1.9.0', 'x64')
+      const v1 = buildFixtureTarball(noCurlBox, '2027.1.9', 'x64')
       const sumsFile = join(noCurlBox, 'fixture-sums.txt')
       const archiveFile = join(noCurlBox, 'fixture-archive.tar.gz')
-      writeFileSync(sumsFile, `${v1.sha256}  ${v1.archiveName}\n`)
+      writeFileSync(
+        sumsFile,
+        `# Orca 2027.1.9 v2027.01.01.1.orca.1.4.329\n${v1.sha256}  ${v1.archiveName}\n`
+      )
       writeFileSync(archiveFile, v1.bytes)
 
       const downgradeLog = join(noCurlBox, 'wget-downgrade.log')
@@ -365,7 +371,7 @@ describe('install-orca-server.sh', () => {
         'wget',
         makeWgetShim(
           downgradeLog,
-          `  */releases/latest) printf '  HTTP/1.1 302 Found\\r\\n  Location: http://insecure.example/releases/tag/v1.9.0\\r\\n' >&2; exit 8 ;;
+          `  */releases/latest) printf '  HTTP/1.1 302 Found\\r\\n  Location: http://insecure.example/releases/tag/v2027.01.01.1.orca.1.4.329\\r\\n' >&2; exit 8 ;;
   */orca-server-sha256sums.txt) printf '  HTTP/1.1 200 OK\\r\\n' >&2; cat '${sumsFile}' > "$out"; exit 0 ;;
   */orca-server-linux-x64.tar.gz) printf '  HTTP/1.1 302 Found\\r\\n  Location: http://insecure.example/orca.tar.gz\\r\\n' >&2; exit 8 ;;`
         )
@@ -374,7 +380,7 @@ describe('install-orca-server.sh', () => {
       expect(latestDowngrade.status).not.toBe(0)
       expect(latestDowngrade.stderr).toMatch(/non-HTTPS redirect/i)
 
-      const archiveDowngrade = await runWget(['--version', 'v1.9.0'])
+      const archiveDowngrade = await runWget(['--version', 'v2027.01.01.1.orca.1.4.329'])
       expect(archiveDowngrade.status).not.toBe(0)
       expect(archiveDowngrade.stderr).toMatch(/non-HTTPS redirect/i)
       const downgradeCalls = readFileSync(downgradeLog, 'utf8').trim().split('\n')
@@ -388,11 +394,11 @@ describe('install-orca-server.sh', () => {
         'wget',
         makeWgetShim(
           okLog,
-          `  ${base}/latest) printf '  HTTP/1.1 302 Found\\r\\n  Location: /releases/tag/v1.9.0\\r\\n' >&2; exit 8 ;;
-  ${base}/tag/v1.9.0) printf '  HTTP/1.1 200 OK\\r\\n' >&2; exit 0 ;;
-  ${base}/download/v1.9.0/orca-server-sha256sums.txt) printf '  HTTP/1.1 302 Found\\r\\n  Location: https://cdn.example.invalid/sums.txt\\r\\n' >&2; exit 8 ;;
+          `  ${base}/latest) printf '  HTTP/1.1 302 Found\\r\\n  Location: /evanq123/orca-extended/releases/tag/v2027.01.01.1.orca.1.4.329\\r\\n' >&2; exit 8 ;;
+  ${base}/tag/v2027.01.01.1.orca.1.4.329) printf '  HTTP/1.1 200 OK\\r\\n' >&2; exit 0 ;;
+  ${base}/download/v2027.01.01.1.orca.1.4.329/orca-server-sha256sums.txt) printf '  HTTP/1.1 302 Found\\r\\n  Location: https://cdn.example.invalid/sums.txt\\r\\n' >&2; exit 8 ;;
   https://cdn.example.invalid/sums.txt) printf '  HTTP/1.1 200 OK\\r\\n' >&2; cat '${sumsFile}' > "$out"; exit 0 ;;
-  ${base}/download/v1.9.0/orca-server-linux-x64.tar.gz) printf '  HTTP/1.1 302 Found\\r\\n  Location: https://cdn.example.invalid/orca.tar.gz\\r\\n' >&2; exit 8 ;;
+  ${base}/download/v2027.01.01.1.orca.1.4.329/orca-server-linux-x64.tar.gz) printf '  HTTP/1.1 302 Found\\r\\n  Location: https://cdn.example.invalid/orca.tar.gz\\r\\n' >&2; exit 8 ;;
   https://cdn.example.invalid/orca.tar.gz) printf '  HTTP/1.1 200 OK\\r\\n' >&2; cat '${archiveFile}' > "$out"; exit 0 ;;`
         )
       )
@@ -401,10 +407,10 @@ describe('install-orca-server.sh', () => {
       const okCalls = readFileSync(okLog, 'utf8').trim().split('\n')
       expect(okCalls.length).toBe(6)
       expect(okCalls.every((c) => c.includes('--max-redirect=0'))).toBe(true)
-      expect(okCalls[1]).toContain(`${base}/tag/v1.9.0`)
+      expect(okCalls[1]).toContain(`${base}/tag/v2027.01.01.1.orca.1.4.329`)
       expect(okCalls[3]).toContain('https://cdn.example.invalid/sums.txt')
       expect(okCalls[5]).toContain('https://cdn.example.invalid/orca.tar.gz')
-      expect(readVersion(okInstall.wrapper)).toBe('orca-ide 1.9.0-x64')
+      expect(readVersion(okInstall.wrapper)).toBe('orca-ide 2027.1.9-x64')
     }
   )
 

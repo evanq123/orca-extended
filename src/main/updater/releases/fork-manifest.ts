@@ -37,6 +37,10 @@ const manifestSchema = lazyZodSchema(() =>
             .int()
             .positive()
             .lt(2 ** 31),
+          sha256: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
           sha512: z.string().regex(/^[A-Za-z0-9+/]{86}==$/)
         })
       )
@@ -44,7 +48,7 @@ const manifestSchema = lazyZodSchema(() =>
   })
 )
 
-export function parseForkManifest(value: unknown, tag: string, platform: string, arch: string) {
+export function parseForkIdentity(value: unknown, tag: string) {
   const manifest = manifestSchema.parse(value)
   const parsed = parseForkTag(tag)
   if (
@@ -55,6 +59,11 @@ export function parseForkManifest(value: unknown, tag: string, platform: string,
   ) {
     throw new Error('Fork tag and manifest disagree')
   }
+  return manifest
+}
+
+export function parseForkManifest(value: unknown, tag: string, platform: string, arch: string) {
+  const manifest = parseForkIdentity(value, tag)
   const name = forkAssetName(platform, arch)
   const matches = manifest.files.filter((file) => file.name === name)
   if (!name || matches.length !== 1) {

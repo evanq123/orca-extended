@@ -57,6 +57,7 @@ export function buildFixtureTarball(
     `#!/bin/sh\nif [ "\${1:-}" = "--version" ]; then\n  printf '%s\\n' '${banner}'\n  exit 0\nfi\nprintf 'args:%s\\n' "$*"\n`,
     { mode: 0o755 }
   )
+  writeFileSync(join(stage, topDir, 'VERSION'), `orca ${version}\ntarget linux-${arch}-glibc\n`)
   const archiveName = `orca-server-linux-${arch}.tar.gz`
   const archivePath = join(sandbox, `${version}-${archiveName}`)
   execFileSync('tar', ['-czf', archivePath, '-C', stage, topDir])

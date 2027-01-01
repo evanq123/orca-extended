@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_only:
-        description: Test a release branch without packaging, signing or uploading
+        description: Test a release branch without signing or uploading installers
         type: boolean
         default: false
       pr:
@@ -97,6 +97,17 @@ jobs:
       - name: Check desktop asset build and worker size budgets before release approval
         if: runner.os == 'Linux'
         run: pnpm run build:desktop:assets
+      - name: Check stock mobile types and build the standalone Linux server
+        if: runner.os == 'Linux'
+        env:
+          ORCA_LOCAL_BUILD_VERSION: '2027.1.1'
+          TAG: verification
+        run: |
+          pnpm -C mobile run typecheck
+          pnpm test config/scripts/orcad-distribution/install-orca-server.test.mjs --maxWorkers=2
+          bash config/scripts/release/fork/server.sh
+      - name: Check standalone server release policy and checksum binding
+        run: pnpm test src/main/orcad/updates/orcad-fork-release.test.ts --maxWorkers=2
       - name: Check dated release manifests and installer selection
         run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
       - name: Check Grok, Antigravity, Claude and Codex history, quota resets and paired-host cache isolation
@@ -327,6 +338,9 @@ jobs:
               ;;
           esac
           GITHUB_SHA="$SOURCE_SHA" node config/scripts/release/fork/verify.mjs dist build
+      - name: Build and exercise the Linux x64 server
+        if: runner.os == 'Linux'
+        run: bash config/scripts/release/fork/server.sh
       - name: Upload checked files to the coordinator draft
         if: inputs.draft_id != ''
         env:

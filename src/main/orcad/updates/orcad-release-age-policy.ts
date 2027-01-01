@@ -1,5 +1,7 @@
 import { isPerfPrereleaseAppVersion } from '#shared/app-lifecycle/identity/app-version'
-import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '#shared/updater/release-channel'
+import { FORK_REPO, FORK_VERSION } from '#shared/updater/fork-release'
+import { findForkServerTag, forkServerListing } from './orcad-fork-release'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
 import {
   compareVersions,
   isPrereleaseVersion,
@@ -41,6 +43,7 @@ async function fetchGithubJson(
     const timeout = AbortSignal.timeout(RELEASE_AGE_FETCH_TIMEOUT_MS)
     const response = await fetchFn(`${base}${path}`, {
       headers: GITHUB_API_HEADERS,
+      redirect: 'error',
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout
     })
     if (!response.ok) {
@@ -58,9 +61,17 @@ export async function fetchOrcadReleasePublishedAtMs(
   fetchFn: OrcadUpdatePolicyFetch,
   signal?: AbortSignal
 ): Promise<number | null> {
+  const version = normalizeTagToVersion(tag)
+  if (FORK_VERSION.test(version) && !resolveOrcadReleaseBaseUrl().fixtureOrigin) {
+    const dated = await findForkServerTag(version, fetchFn, signal).catch(() => null)
+    if (!dated) {
+      return null
+    }
+    tag = dated
+  }
   return parsePublishedAtMs(
     await fetchGithubJson(
-      `/repos/${MAIN_RELEASE_REPO}/releases/tags/${encodeURIComponent(tag)}`,
+      `/repos/${FORK_REPO}/releases/tags/${encodeURIComponent(tag)}`,
       fetchFn,
       signal
     )
@@ -74,7 +85,7 @@ export async function fetchQualifyingOrcadReleases(
   page = 1
 ): Promise<DatedOrcadRelease[] | null> {
   const body = await fetchGithubJson(
-    `/repos/${MAIN_RELEASE_REPO}/releases?per_page=${RELEASE_LIST_PAGE_SIZE}${page > 1 ? `&page=${page}` : ''}`,
+    `/repos/${FORK_REPO}/releases?per_page=${RELEASE_LIST_PAGE_SIZE}${page > 1 ? `&page=${page}` : ''}`,
     fetchFn,
     signal
   )
@@ -87,7 +98,14 @@ export async function fetchQualifyingOrcadReleases(
     if (publishedAtMs === null || typeof item.tag_name !== 'string') {
       continue
     }
-    const version = normalizeTagToVersion(item.tag_name.trim())
+    const version =
+      forkServerListing(item)?.version ??
+      (resolveOrcadReleaseBaseUrl().fixtureOrigin
+        ? normalizeTagToVersion(item.tag_name.trim())
+        : null)
+    if (!version) {
+      continue
+    }
     if (
       !isValidVersion(version) ||
       isPerfPrereleaseAppVersion(version) ||

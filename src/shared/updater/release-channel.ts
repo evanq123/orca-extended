@@ -45,9 +45,6 @@ const DEV_CHANNEL_PLATFORMS: Readonly<Record<DedicatedRepoChannel, readonly Node
   adhoc: ['darwin', 'win32', 'linux']
 }
 
-/** Shared availability copy must stay aligned with the platform table. */
-export const DEV_CHANNEL_PLATFORM_LABEL = 'macOS, Windows, and Linux'
-
 /** Bridge update channels for signed Windows stable/RC builds; pre-bridge clients keep `latest*.yml`. */
 export const WINDOWS_X64_UPDATE_CHANNEL = 'stable'
 export const WINDOWS_ARM64_UPDATE_CHANNEL = 'stable-arm64'

@@ -55,7 +55,7 @@ export async function answerOrcadReleaseCheck(options: {
     if (compareAppVersions(release.version, currentVersion) <= 0) {
       return without({ state: 'not-available', userInitiated: true })
     }
-    const latestRefused = targetTag ? null : await refusedByPolicy(release.tag)
+    const latestRefused = targetTag ? null : await refusedByPolicy(release.version)
     if (latestRefused) {
       return without(latestRefused)
     }

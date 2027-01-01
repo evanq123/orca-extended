@@ -1,9 +1,9 @@
 #!/bin/sh
 # User-level standalone Linux server installer for Orca (POSIX sh, no sudo/bash/python3).
-#   curl -fsSL https://github.com/stablyai/orca/releases/latest/download/install-orca-server.sh | sh
+#   curl -fsSL https://github.com/evanq123/orca-extended/releases/latest/download/install-orca-server.sh | sh
 set -eu
 
-releases_base="${ORCA_RELEASE_BASE_URL:-https://github.com/stablyai/orca/releases}"
+releases_base="${ORCA_RELEASE_BASE_URL:-https://github.com/evanq123/orca-extended/releases}"
 requested_version="${ORCA_VERSION:-}"
 install_root="${ORCA_INSTALL_DIR:-}"
 bin_dir="${ORCA_INSTALL_BIN_DIR:-}"
@@ -29,7 +29,7 @@ while [ "$#" -gt 0 ]; do
     --install-dir=*) install_root="${1#--install-dir=}"; shift ;;
     --bin-dir) [ "$#" -ge 2 ] || fail "--bin-dir requires a value."; bin_dir="$2"; shift 2 ;;
     --bin-dir=*) bin_dir="${1#--bin-dir=}"; shift ;;
-    -h | --help) printf 'Usage: install-orca-server.sh [--version <vX.Y.Z>] [--install-dir <dir>] [--bin-dir <dir>]\n'; exit 0 ;;
+    -h | --help) printf 'Usage: install-orca-server.sh [--version <dated-fork-tag>] [--install-dir <dir>] [--bin-dir <dir>]\n'; exit 0 ;;
     *) fail "Unknown option: $1 (run with --help for usage)." ;;
   esac
 done
@@ -70,7 +70,8 @@ case "$releases_base" in
     ;;
 esac
 case "$releases_base" in
-  https://[!/?#]*) https_only=true ;;
+  https://github.com/evanq123/orca-extended/releases) https_only=true ;;
+  https://*) fail 'Only the fork release feed is supported.' ;;
   http://127.0.0.1/* | http://127.0.0.1:* | http://localhost/* | http://localhost:* | http://\[::1\]/* | http://\[::1\]:*)
     https_only=false ;;
   *) fail "Refusing non-HTTPS release base URL: ${releases_base}" ;;
@@ -489,6 +490,31 @@ case "$version" in [0-9]*.[0-9]*.[0-9]*) ;; *) fail "Invalid release version: ${
 tag="v${version}"
 
 archive="orca-server-linux-${arch}.tar.gz"
+fetch_checksums() {
+  download_tmp="$(mktemp -d)"
+  chmod 700 "$download_tmp"
+  sums_url="${releases_base}/download/${tag}/orca-server-sha256sums.txt"
+  archive_url="${releases_base}/download/${tag}/${archive}"
+
+  fetch_status=0; fetch_file "$sums_url" "${download_tmp}/orca-server-sha256sums.txt" || fetch_status=$?
+  [ "$fetch_status" -ne 44 ] || fail "Release ${tag} does not have Linux server artifacts published yet (HTTP 404)."
+  [ "$fetch_status" -eq 0 ] || fail "Could not download ${sums_url}."
+
+}
+case "$tag" in
+  *.orca.*)
+    fetch_checksums
+    printf '%s\n' "$tag" | grep -Eq '^v20[0-9]{2}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])\.[1-9][0-9]*\.orca\.[0-9]+\.[0-9]+\.[0-9]+$' || fail "Invalid fork tag."
+    header="$(head -n 1 "$download_tmp/orca-server-sha256sums.txt")"
+    version="$(printf '%s\n' "$header" | cut -d ' ' -f 3)"
+    printf '%s\n' "$version" | grep -Eq '^20[0-9]{2}\.([1-9]|1[0-2])\.[1-9][0-9]{0,3}$' || fail "Invalid server version."
+    [ "$header" = "# Orca $version $tag" ] || fail "Release checksum header mismatch."
+    month="$(printf '%s\n' "$tag" | cut -d . -f2)"
+    year="${tag#v}"
+    [ "${version%.*}" = "${year%%.*}.${month#0}" ] || fail "Release month mismatch."
+    ;;
+  *) [ "$https_only" = false ] || fail "Expected a dated fork tag." ;;
+esac
 slot_name=""
 if is_complete_install "${versions_dir}/${version}"; then
   slot_name="${version}"
@@ -513,20 +539,12 @@ if [ -n "$slot_name" ]; then
   target_dir="${versions_dir}/${slot_name}"
   printf 'Orca Server %s is already installed at %s.\n' "$version" "$target_dir" >&2
 else
-  download_tmp="$(mktemp -d)"
-  chmod 700 "$download_tmp"
-  sums_url="${releases_base}/download/${tag}/orca-server-sha256sums.txt"
-  archive_url="${releases_base}/download/${tag}/${archive}"
-
   printf 'Installing Orca Server %s (%s)...\n' "$version" "$arch" >&2
-  fetch_status=0; fetch_file "$sums_url" "${download_tmp}/orca-server-sha256sums.txt" || fetch_status=$?
-  [ "$fetch_status" -ne 44 ] || fail "Release ${tag} does not have Linux server artifacts published yet (HTTP 404)."
-  [ "$fetch_status" -eq 0 ] || fail "Could not download ${sums_url}."
-
+  [ -n "$download_tmp" ] || fetch_checksums
   archive_re="$(printf '%s' "$archive" | sed 's/\./\\./g')"
   expected_sha="$(tr -d '\r' < "${download_tmp}/orca-server-sha256sums.txt" |
     sed -n "s/^[[:space:]]*\([0-9A-Fa-f]\{64\}\)[[:space:]][[:space:]]*\*\{0,1\}${archive_re}[[:space:]]*$/\1/p" |
-    head -n 1 | tr 'A-F' 'a-f')"
+    tr 'A-F' 'a-f')"
   [ -n "$expected_sha" ] || fail "${archive} is not listed in orca-server-sha256sums.txt for ${tag}."
 
   fetch_status=0; fetch_file "$archive_url" "${download_tmp}/${archive}" || fetch_status=$?
@@ -547,6 +565,9 @@ else
   rm -rf "$download_tmp"
   download_tmp=""
   [ -x "${extract_dir}/bin/orca-ide" ] || fail "Archive ${archive} is missing executable bin/orca-ide."
+  if [ "$https_only" = true ] || [ "$tag" != "v$version" ]; then
+    grep -Fxq "orca $version" "$extract_dir/VERSION" && grep -Fxq "target linux-$arch-glibc" "$extract_dir/VERSION" || fail "Server identity mismatch."
+  fi
   "${extract_dir}/bin/orca-ide" --version </dev/null >/dev/null || fail "Downloaded Orca Server (${version}) failed its --version smoke check."
   printf '%s\n' "$version" > "${extract_dir}/.install-complete"
 
