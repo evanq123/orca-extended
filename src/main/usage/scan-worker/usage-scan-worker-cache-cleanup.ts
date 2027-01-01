@@ -21,13 +21,11 @@ export function createUsageScanWorkerTransport(
     removeAllListeners: () => worker.removeAllListeners(),
     unref: () => worker.unref(),
     postMessage: (request: UsageScanWorkerRequest, transferList) => {
-      if (request.operation !== 'history') {
-        cachePaths.add(
-          request.operation === 'scan'
-            ? request.sourceCache.path
-            : usageSourceCachePath(request.cacheFile)
-        )
-      }
+      cachePaths.add(
+        request.operation === 'scan'
+          ? request.sourceCache.path
+          : usageSourceCachePath(request.cacheFile)
+      )
       worker.postMessage(request, transferList)
     },
     terminate: async () => {

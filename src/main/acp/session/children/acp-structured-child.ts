@@ -44,7 +44,6 @@ export type AcpStructuredChild = Pick<
   lane: AcpStructuredSession['lane'] | null
   turns: AcpStructuredSession['turns'] | null
   options: AcpStructuredSession['options']
-  managedAccountId?: string
   prompts: AcpStructuredSession['prompts']
   childStops?: AcpStructuredSession['childStops']
   unbindReadingControl?: () => void

@@ -1,6 +1,3 @@
-import { orcadUsageTracking } from '../host-usage-analytics'
-import { isAcpHistory } from '#shared/agent-usage/analytics/codex-history'
-import type { HistoryTask } from './usage-scan-worker-protocol'
 import { access } from 'node:fs/promises'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
@@ -135,17 +132,4 @@ export async function stopUsageScanWorker(): Promise<void> {
   sharedClient = null
   const opened = await client?.catch(() => null)
   await opened?.dispose()
-}
-
-export async function usageHistoryViaWorker(dir: string, task: HistoryTask): Promise<unknown> {
-  if (isAcpHistory(task.provider)) {
-    const serverTracking = orcadUsageTracking(dir, task.provider)
-    if (serverTracking === false) {
-      return task.kind === 'summary' ? { version: 1, disabled: true } : undefined
-    }
-    if (serverTracking) {
-      return (await getSharedClient()).history(dir, { ...task, serverTracking })
-    }
-  }
-  return (await getSharedClient()).history(dir, task)
 }

@@ -110,11 +110,9 @@ jobs:
         run: pnpm test src/main/orcad/updates/orcad-fork-release.test.ts --maxWorkers=2
       - name: Check dated release manifests and installer selection
         run: pnpm test src/main/updater/releases/fork-manifest.test.ts src/main/updater/releases/fork-platform.test.ts --maxWorkers=2
-      - name: Check Grok, Antigravity, Claude and Codex history, quota resets and paired-host cache isolation
+      - name: Check upstream usage analytics, quota readings and ACP sessions
         run: >-
           pnpm test
-          src/main/codex-history/dashboard.test.ts
-          src/main/acp/turns/acp-prompt-history.test.ts
           src/main/acp/turns/acp-structured-turns-steer.test.ts
           src/main/acp/session/start/acp-structured-handshake-session-open.test.ts
           src/main/acp/acp-dialects/grok-requests.test.ts

@@ -9,7 +9,6 @@ import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
 } from '../../wsl/discovery/wsl-default-distro'
-import { recordProviderQuota } from '../providers/quota-observation'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
   beforeUsage,
@@ -149,7 +148,6 @@ export async function executeAntigravityTargetUsageRead(
           isStillValid
         }
       : null
-  const startedAt = Date.now()
   const rawReading = await raceDeadline(
     fetchAntigravityReadingForTarget({
       signal: combinedSignal,
@@ -171,15 +169,6 @@ export async function executeAntigravityTargetUsageRead(
   if (!rawReading) {
     return EMPTY_READ
   }
-  const observed = (reading: ProviderRateLimits): ProviderRateLimits => {
-    if (ctx.target.runtime === 'host' && !combinedSignal.aborted) {
-      recordProviderQuota(reading, startedAt, {
-        provider: 'antigravity',
-        accountId: reading.usageMetadata?.account?.id ?? null
-      })
-    }
-    return reading
-  }
   if (!read && decision?.unreadable) {
     return {
       reading: unattributedAntigravityReading(rawReading, ctx.target, decision.unreadable),
@@ -187,7 +176,7 @@ export async function executeAntigravityTargetUsageRead(
     }
   }
   if (!read) {
-    return { reading: observed(rawReading), accounts: decision?.snapshot?.accounts ?? [] }
+    return { reading: rawReading, accounts: decision?.snapshot?.accounts ?? [] }
   }
   let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>>
   try {
@@ -211,13 +200,13 @@ export async function executeAntigravityTargetUsageRead(
   }
   // Never pair an unverified reading with pre-fetch accounts; a concurrent switch may have changed logins.
   if (!finish && !read.login) {
-    return { reading: observed(rawReading), accounts: decision?.snapshot?.accounts ?? [] }
+    return { reading: rawReading, accounts: decision?.snapshot?.accounts ?? [] }
   }
   if (!finish || finish.switched) {
     return { reading: null, accounts: finish?.accounts ?? [], switched: true }
   }
   return {
-    reading: observed(stampAttributedAntigravityReading(rawReading, ctx.target, finish.account)),
+    reading: stampAttributedAntigravityReading(rawReading, ctx.target, finish.account),
     accounts: finish.accounts
   }
 }

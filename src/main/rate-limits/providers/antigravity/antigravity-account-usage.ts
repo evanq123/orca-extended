@@ -26,7 +26,6 @@ import {
   type InactiveAntigravityCandidatesSnapshot,
   type InactiveAntigravityUsageRecordInput
 } from '../../../antigravity/accounts/native-account-inactive-usage'
-import { recordProviderQuota } from '../quota-observation'
 import { sweepStaleInactiveAntigravityHomes } from './antigravity-inactive-account-usage'
 import type { AntigravityAccountService } from '../../../antigravity/accounts/native-account-service'
 import {
@@ -129,22 +128,11 @@ export function createAntigravityAccountUsageRecorderForService(
         signal
       )) ?? { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] },
     readSavedLogin: async (_target, id, read) => service.readSavedLogin(id, read),
-    recordInactiveReadings: async (target, inputs) => {
-      const saved = await service.runPromptFreeUsageOp(
+    recordInactiveReadings: async (target, inputs) =>
+      (await service.runPromptFreeUsageOp(
         (deps) => recordInactiveAntigravityUsageReadings(deps, target, inputs),
         inputs.some((input) => input.refreshedCredentials) ? 'parallel' : 'skip'
-      )
-      if (saved && target.runtime === 'host') {
-        // A concurrent login or removal can cause the vault to reject an individual observation.
-        for (const { accountId, limits } of inputs) {
-          const account = saved.find((entry) => entry.accountId === accountId)
-          if (limits && account?.rateLimits?.updatedAt === limits.updatedAt) {
-            recordProviderQuota(limits, limits.updatedAt, { provider: 'antigravity', accountId })
-          }
-        }
-      }
-      return saved ?? null
-    }
+      )) ?? null
   }
 }
 

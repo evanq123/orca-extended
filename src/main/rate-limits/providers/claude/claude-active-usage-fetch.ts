@@ -25,7 +25,6 @@ import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
 import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
-import { claudeQuotaIdentity, recordClaudeQuota } from './claude-quota-observation'
 import * as A from './claude-usage-admission'
 import * as H from './claude-usage-holds'
 
@@ -62,8 +61,6 @@ async function readActiveClaudeRateLimits(
     return abortedClaudeRateLimitResult()
   }
   const [auth, prov] = [options?.authPreparation, options?.authPreparation?.provenance ?? 'system']
-  const startedAt = Date.now()
-  const quotaIdentity = claudeQuotaIdentity(auth?.readingAccount)
   const [home, credOpts] = [
     H.resolveClaudeUsageHomeKey(auth),
     resolveClaudeOAuthCredentialReadOptions(auth, () => getClaudeProfileRouter()?.userConfigDir())
@@ -204,21 +201,6 @@ async function readActiveClaudeRateLimits(
   emitOutcome(bRes.outcome)
   if (usage.status !== 'ok') {
     return usage
-  }
-  if (bRes.outcome === 'network-dispatched') {
-    const currentIdentity = claudeQuotaIdentity(auth?.readingAccount)
-    const sameIdentity =
-      quotaIdentity?.account === currentIdentity?.account &&
-      quotaIdentity?.authenticatedAt === currentIdentity?.authenticatedAt
-    if (sameIdentity) {
-      recordClaudeQuota(
-        usage,
-        startedAt,
-        quotaIdentity?.account ?? null,
-        auth?.runtime ?? auth?.readingAccount?.runtime,
-        auth?.configDir
-      )
-    }
   }
   return {
     ...usage,

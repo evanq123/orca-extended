@@ -43,11 +43,7 @@ import {
   writeBoundedUserBytes
 } from './antigravity-orca-home-config-sync'
 import { restoreSelectedAntigravityAccount } from '../accounts/native-account-launch'
-import {
-  ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,
-  ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER,
-  ANTIGRAVITY_CHAT_HOME_FOLDERS
-} from '../chat/antigravity-chat-home'
+import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../chat/antigravity-chat-home'
 import {
   AntigravitySignInSentence,
   writeAntigravityChatSettings
@@ -61,8 +57,15 @@ import {
 } from '../chat/antigravity-chat-user-skills'
 import { copyAntigravityUserHooks } from '../chat/antigravity-chat-user-hooks'
 
-export { ANTIGRAVITY_AGY_CHAT_HOME_FOLDER, ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER }
+/** Under Orca's data folder: new chats on any method but a Google account run here. */
+export const ANTIGRAVITY_AGY_CHAT_HOME_FOLDER = 'antigravity-api-v2'
+export const ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER = 'antigravity-agy-chat'
 const VARIABLE = 'GEMINI_HOME'
+const ORCA_HOME_FOLDERS = [
+  ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,
+  ANTIGRAVITY_UPSTREAM_CHAT_HOME_FOLDER,
+  ANTIGRAVITY_CHAT_HOME_FOLDER
+]
 
 export function antigravityAgyOrcaAccountHome(stateDirectory: string): AgentSessionAccountHome {
   return { variable: VARIABLE, path: join(stateDirectory, ANTIGRAVITY_AGY_CHAT_HOME_FOLDER) }
@@ -75,7 +78,7 @@ export function antigravityOrcaHomeFolder(home: AgentSessionAccountHome): string
     return null
   }
   const name = home.path.split(/[\\/]+/).findLast(Boolean)
-  return name && ANTIGRAVITY_CHAT_HOME_FOLDERS.includes(name) ? name : null
+  return name && ORCA_HOME_FOLDERS.includes(name) ? name : null
 }
 
 export function isAntigravityAgyOrcaAccountHome(home: AgentSessionAccountHome): boolean {

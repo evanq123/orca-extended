@@ -3,17 +3,6 @@ import type { UsageCall } from '#shared/backend/backend-service-contract'
 
 type HostUsageAnalytics = (call: UsageCall) => Promise<unknown>
 
-let headlessTracking: { dir: string; providers: Set<string> } | undefined
-
-// Only a standalone server's operator can opt in on behalf of that server.
-export function configureOrcadUsageTracking(dir: string, selection: string | undefined): void {
-  headlessTracking = { dir, providers: new Set(selection?.split(',').map((key) => key.trim())) }
-}
-
-export function orcadUsageTracking(dir: string, provider: string): boolean | undefined {
-  return headlessTracking?.dir === dir ? headlessTracking.providers.has(provider) : undefined
-}
-
 let hostUsageAnalytics: HostUsageAnalytics | null = null
 let hostUsageDataDir: (() => string) | null = null
 

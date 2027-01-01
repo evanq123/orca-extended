@@ -5,8 +5,8 @@ export const getStatsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.stats.stats.search.cb2430ae6a', 'Stats & Usage'),
     description: translate(
-      'fork.stats.description',
-      'Orca activity, agent token usage, and provider limits.'
+      'auto.components.stats.stats.search.26bb901fcd',
+      'Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.'
     ),
     keywords: [
       translate('fork.stats.search.projectSpending', 'project spending'),
@@ -24,8 +24,6 @@ export const getStatsPaneSearchEntries = createLocalizedCatalog(() => [
       translate('auto.components.stats.stats.search.eaf251e183', 'tokens'),
       translate('auto.components.stats.stats.search.cb6a9f0334', 'cache'),
       translate('auto.components.stats.stats.search.f8a1b2c3d4', 'grok'),
-      translate('fork.stats.search.antigravity', 'antigravity'),
-      translate('fork.stats.search.quota', 'quota'),
       translate('auto.components.stats.stats.search.e7f0a1b2c3', 'subscription'),
       translate('auto.components.stats.stats.search.d6e9f0a1b2', 'credits'),
       translate('auto.components.stats.stats.search.a3b6c7d8e9', 'grok usage'),

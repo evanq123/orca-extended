@@ -84,8 +84,6 @@ export type ClaudeUsagePersistedState = {
 export type ClaudeUsageDeferredTokenMax = [string, number, number, number, number, number]
 
 export type ClaudeUsagePersistedFile = ClaudeUsageProcessedFile & {
-  /** Set after the history batch commits, independent of ordinary aggregate validity. */
-  historyGeneration?: string
   sessions: ClaudeUsageSession[]
   dailyAggregates: ClaudeUsageDailyAggregate[]
   /** Exclusive turn ownership across files, using message/request IDs or message-ID/UUID fallbacks. */

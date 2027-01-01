@@ -1,15 +1,12 @@
 import * as fs from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison as normPath } from '#shared/file-access/cross-platform-path'
 import * as agyPaths from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { structuredAgentSessionHostRefusal } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import { hasPersistedStructuredAgentSessionDatabaseFile } from '../../runtime/agent-session/records/persisted-agent-session-database-file'
-import {
-  antigravitySessionSlotRoots,
-  type AntigravitySlotRootOptions
-} from './antigravity-session-slot-paths'
+import { antigravitySessionSlotsRoot } from '../login/agy-stranded-login'
 import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
 import { stageAntigravitySessionMigration } from './antigravity-session-migration'
@@ -70,7 +67,25 @@ export async function isAntigravityConversationOwnedOrUnknown(
         Boolean(dataDir && (await hasPersistedStructuredAgentSessionDatabaseFile(dataDir)))
 }
 
-export { antigravitySessionSlotRoots }
+export type AntigravitySlotRootOptions = { userHome?: string; platform?: NodeJS.Platform }
+
+export function antigravitySessionSlotRoots(
+  dataDir: string,
+  options?: AntigravitySlotRootOptions
+): string[] {
+  const primary = antigravitySessionSlotsRoot(dataDir)
+  const plat = options?.platform ?? process.platform
+  const home = options?.userHome ?? antigravityUserHome(process.env, plat)
+  if (plat !== 'win32' || !home) {
+    return [primary]
+  }
+  const geminiDir = join(home, '.gemini')
+  const fallback = join(geminiDir, 'sessions')
+  return isAbsolute(relative(resolve(geminiDir), resolve(primary))) &&
+    lockKey(fallback) !== lockKey(primary)
+    ? [primary, fallback]
+    : [primary]
+}
 
 export async function hasCommittedAntigravityConversationDb(
   storeDir: string,

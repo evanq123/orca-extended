@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { UsageHistoryProvider } from '#shared/agent-usage/analytics/codex-history'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
@@ -71,7 +70,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'opencode' | 'muse' | UsageHistoryProvider
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -109,12 +108,6 @@ const USAGE_ANALYTICS_OPTIONS = [
     get label() {
       return translate('auto.components.stats.StatsPane.grokUsageTab', 'Grok')
     }
-  },
-  {
-    id: 'antigravity',
-    get label() {
-      return translate('fork.stats.antigravity', 'Antigravity')
-    }
   }
 ] as const satisfies readonly { id: UsageTab; label: string }[]
 
@@ -130,12 +123,10 @@ const LOCAL_STATS_HOST: StatsHost = { target: { kind: 'local' }, name: null }
 /** Stats & Usage for the host picked in Settings; this computer when none is. */
 export function StatsPane({
   host = LOCAL_STATS_HOST,
-  localBudget,
-  localHistory
+  localBudget
 }: {
   host?: StatsHost
   localBudget?: React.ReactNode
-  localHistory?: Partial<Record<UsageHistoryProvider, React.ReactNode>>
 }): React.JSX.Element {
   return (
     <StatsHostScope host={host}>
@@ -144,7 +135,6 @@ export function StatsPane({
           key={usageHostKey(host.target)}
           hostName={host.name}
           localBudget={localBudget}
-          localHistory={host.target.kind === 'local' ? localHistory : undefined}
           usageSupport={usageSupport}
           view={view}
         />
@@ -156,13 +146,11 @@ export function StatsPane({
 function StatsPaneContent({
   hostName,
   localBudget,
-  localHistory,
   usageSupport,
   view
 }: {
   hostName: string | null
   localBudget?: React.ReactNode
-  localHistory?: Partial<Record<UsageHistoryProvider, React.ReactNode>>
   usageSupport: StatsHostUsageSupport
   /** The store's view of this host; a new one (contact returned) reads it again. */
   view: number
@@ -173,12 +161,10 @@ function StatsPaneContent({
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
-  const usageOptions = USAGE_ANALYTICS_OPTIONS.filter((option) => {
-    if (option.id === 'antigravity') {
-      return Boolean(localHistory?.antigravity)
-    }
-    return option.id !== 'grok' || hostName === null
-  })
+  // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
+  const usageOptions = hostName
+    ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
+    : USAGE_ANALYTICS_OPTIONS
   const activeUsageOption =
     usageOptions.find((option) => option.id === activeUsageTab) ?? usageOptions[0]
 
@@ -284,20 +270,18 @@ function StatsPaneContent({
             <ClaudeUsageLoadingState title={activeUsageOption.label} />
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
-          ) : activeUsageOption.id === 'overview' ? (
+          ) : activeUsageTab === 'overview' ? (
             <UsageOverviewPane />
-          ) : activeUsageOption.id === 'claude' ? (
-            (localHistory?.claude ?? <ClaudeUsagePane />)
-          ) : activeUsageOption.id === 'codex' ? (
-            (localHistory?.codex ?? <CodexUsagePane />)
-          ) : activeUsageOption.id === 'opencode' ? (
+          ) : activeUsageTab === 'claude' ? (
+            <ClaudeUsagePane />
+          ) : activeUsageTab === 'codex' ? (
+            <CodexUsagePane />
+          ) : activeUsageTab === 'opencode' ? (
             <OpenCodeUsagePane />
-          ) : activeUsageOption.id === 'muse' ? (
+          ) : activeUsageTab === 'muse' ? (
             <MuseUsagePane />
-          ) : activeUsageOption.id === 'grok' ? (
-            (localHistory?.grok ?? <GrokUsagePane />)
           ) : (
-            localHistory?.antigravity
+            <GrokUsagePane />
           )}
         </div>
       </div>

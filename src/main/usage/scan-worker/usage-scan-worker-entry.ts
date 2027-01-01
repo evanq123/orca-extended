@@ -1,10 +1,3 @@
-import { isAcpHistory } from '#shared/agent-usage/analytics/codex-history'
-import { backfillAcpHistory } from '../../codex-history/acp-backfill'
-import { acpTrackingEnabled, recordEvents } from '../../codex-history/events'
-import { dashboard, forgetHost } from '../../codex-history/dashboard'
-import { recordCodexQuota } from '../../codex-history/quota'
-import { summaryPage, cursorSchema } from '../../codex-history/summary'
-import { dirname } from 'node:path'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
@@ -22,7 +15,6 @@ import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
 import type {
-  HistoryTask,
   UsageScanWorkerProgress,
   UsageScanWorkerRequest,
   UsageScanWorkerResponse,
@@ -69,71 +61,10 @@ function createProgressReporter(id: number): (count: number) => void {
   }
 }
 
-async function runHistory(
-  dir: string,
-  task: HistoryTask,
-  progress: (count: number) => void
-): Promise<unknown> {
-  switch (task.kind) {
-    case 'prompt':
-      return recordEvents(dir, [task.event], task.provider, { serverTracking: task.serverTracking })
-    case 'dashboard': {
-      if (
-        isAcpHistory(task.provider) &&
-        task.request &&
-        typeof task.request === 'object' &&
-        'kind' in task.request &&
-        task.request.kind === 'read'
-      ) {
-        await backfillAcpHistory(dir, task.provider, progress)
-      }
-      return dashboard(dir, task.pairs, task.request, task.provider)
-    }
-    case 'forget':
-      return forgetHost(dir, task.host, task.provider)
-    case 'summary':
-      if (
-        isAcpHistory(task.provider) &&
-        !(task.serverTracking ?? acpTrackingEnabled(dir, task.provider))
-      ) {
-        return { version: 1, disabled: true }
-      }
-      if (
-        isAcpHistory(task.provider) &&
-        task.cursor &&
-        typeof task.cursor === 'object' &&
-        'includeSaved' in task.cursor &&
-        task.cursor.includeSaved === true &&
-        'cursor' in task.cursor
-      ) {
-        const cursor = cursorSchema.nullable().parse(task.cursor.cursor)
-        if (task.serverTracking) {
-          await backfillAcpHistory(dir, task.provider, progress, true)
-        }
-        return summaryPage(dir, cursor, task.provider, true)
-      }
-      return summaryPage(dir, cursorSchema.nullable().parse(task.cursor), task.provider)
-    case 'record':
-      if (
-        isAcpHistory(task.provider) &&
-        !(task.serverTracking ?? acpTrackingEnabled(dir, task.provider, task.startedAt))
-      ) {
-        return
-      }
-      return recordCodexQuota(dir, task.account, task.reading, task.startedAt, task.provider)
-  }
-}
-
 async function runRequest(
   request: UsageScanWorkerRequest,
   onFilesScanned: (count: number) => void
 ): Promise<UsageScanWorkerValue> {
-  if (request.operation === 'history') {
-    return {
-      operation: 'history',
-      result: await runHistory(request.dir, request.task, onFilesScanned)
-    }
-  }
   if (request.operation === 'splitCacheFile') {
     return {
       operation: 'splitCacheFile',
@@ -161,8 +92,7 @@ async function runScan(
         request.profileDirs,
         previous.verifiedSources,
         (files) =>
-          checkpointSourceCache(() => writeClaudeUsageSourceCache(request.sourceCache, files)),
-        dirname(request.sourceCache.path)
+          checkpointSourceCache(() => writeClaudeUsageSourceCache(request.sourceCache, files))
       )
       try {
         await persistClaudeUsageSourceCache(request.sourceCache, result.processedFiles, previous)
@@ -185,8 +115,7 @@ async function runScan(
         request.worktrees,
         previous.sources,
         onFilesScanned,
-        (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files)),
-        dirname(request.sourceCache.path)
+        (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
       if (
         !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))

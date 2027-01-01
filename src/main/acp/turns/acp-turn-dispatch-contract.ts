@@ -12,11 +12,7 @@ import type {
   AgentJournalNotAnswered
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionOptionsReportedEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type {
-  ContentBlock,
-  PromptResponse,
-  SessionConfigOption
-} from '../generated/acp-protocol.generated'
+import type { ContentBlock, SessionConfigOption } from '../generated/acp-protocol.generated'
 
 export type AcpDispatchSettlement = { clientMessageId: string } & (
   | {
@@ -49,7 +45,6 @@ export type AcpTurnSend = {
 export type AcpSteerMode = 'mail' | 'steer' | 'cancel' | 'wait'
 
 export type AcpStructuredTurnsDeps = {
-  observePromptUsage?: (id: string, adopted?: boolean) => (result: PromptResponse) => Promise<void>
   recordApiTurn?: ReturnType<typeof observeApiChat>
   connection: Pick<
     AcpStructuredConnection,

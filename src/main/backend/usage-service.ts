@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { historyProviders, isAcpHistory } from '#shared/agent-usage/analytics/codex-history'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { ClaudeUsageStore } from '../claude-usage/store'
 import { CodexUsageStore } from '../codex-usage/store'
@@ -11,10 +10,7 @@ import {
   type UsageCalendarRange
 } from '../usage/reporting/range-query/usage-calendar-range'
 import type { UsageStoreHost } from '../usage/usage-store-host'
-import {
-  usageHistoryViaWorker,
-  stopUsageScanWorker
-} from '../usage/scan-worker/usage-scan-worker-spawn'
+import { stopUsageScanWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { UsageProviderKey } from '../../shared/backend/backend-service-contract'
 import type { ProviderApiSpend } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -146,20 +142,6 @@ export function createUsageService(host: UsageStoreHost) {
       }
     )
   })
-  for (const provider of historyProviders) {
-    handlers.set(`${provider}Usage:historyV1`, async (params) => {
-      if (!isAcpHistory(provider)) {
-        const scan = await stores[`${provider}Usage`].refresh()
-        if (!scan.enabled) {
-          return { version: 1, disabled: true }
-        }
-        if (scan.lastScanError) {
-          throw new Error('Usage scan failed')
-        }
-      }
-      return usageHistoryViaWorker(host.userDataPath, { kind: 'summary', provider, cursor: params })
-    })
-  }
   registerUsageQueries(handlers, 'codexUsage', stores.codexUsage, async () => {
     const t = await stores.codexUsage.getTodayTotals()
     return (
@@ -219,39 +201,6 @@ export function createUsageService(host: UsageStoreHost) {
   ): Promise<unknown> => {
     if (!accepting) {
       throw new Error('Usage service is stopping. Try again after Orca reconnects.')
-    }
-    const provider =
-      privileged &&
-      historyProviders.find(
-        (id) => method === `${id}Usage:dashboard` || method === `${id}Usage:forgetHost`
-      )
-    if (provider && method === `${provider}Usage:dashboard`) {
-      const { pairs, request } = z
-        .object({
-          pairs: z.array(
-            z.object({
-              id: z.string(),
-              name: z.string(),
-              createdAt: z.number(),
-              pairingRevision: z.number().optional()
-            })
-          ),
-          request: z.unknown()
-        })
-        .parse(params)
-      return usageHistoryViaWorker(host.userDataPath, {
-        kind: 'dashboard',
-        provider,
-        pairs,
-        request
-      })
-    }
-    if (provider) {
-      return usageHistoryViaWorker(host.userDataPath, {
-        kind: 'forget',
-        provider,
-        host: z.string().parse(params)
-      })
     }
     if (privileged && method === 'claudeUsage:getAutomationRunUsage') {
       return stores.claudeUsage.getAutomationRunUsage(automationSchema.parse(params))

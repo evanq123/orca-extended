@@ -1,5 +1,4 @@
 import process from 'node:process'
-import { configureOrcadUsageTracking } from '../../usage/host-usage-analytics'
 import { startBackendCore } from '../../backend/core-runtime'
 import { resolveUserDataPath } from './orcad-app-paths'
 import { prepareOrcadCliLauncher } from '../serve-startup/orcad-cli-launcher'
@@ -22,7 +21,6 @@ export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandl
   const userDataPath = resolveUserDataPath()
   // Override inherited data roots so CLI-shared Codex homes resolve on this host.
   process.env.ORCA_USER_DATA_PATH = userDataPath
-  configureOrcadUsageTracking(userDataPath, process.env.ORCA_ACP_USAGE_HISTORY)
   startOrcadChildProcessHelper()
   return startBackendCore({
     userDataPath,

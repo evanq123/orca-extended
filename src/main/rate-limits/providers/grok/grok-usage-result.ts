@@ -165,13 +165,6 @@ export function parseGrokCliUsageStdout(
   stdout: string,
   session: Pick<GrokAuthSession, 'email' | 'userId'>
 ): ProviderRateLimits | null {
-  return parseGrokCliReading(stdout, session)?.limits ?? null
-}
-
-export function parseGrokCliReading(
-  stdout: string,
-  session: Pick<GrokAuthSession, 'email' | 'userId'>
-): { limits: ProviderRateLimits; knownPeriod: boolean } | null {
   const trimmed = stdout.trim()
   const start = trimmed.indexOf('{')
   const end = trimmed.lastIndexOf('}')
@@ -190,8 +183,7 @@ export function parseGrokCliReading(
   }
   const { plan, period, usedPercent, resetsAt } = parsed.data
   const resetsAtMs = resetsAt ? Date.parse(resetsAt) : Number.NaN
-  const periodName = period?.trim().toLowerCase()
-  const isMonthly = periodName === 'monthly'
+  const isMonthly = period?.trim().toLowerCase() === 'monthly'
   const window: RateLimitWindow = {
     usedPercent: Math.min(100, Math.max(0, usedPercent)),
     windowMinutes: isMonthly ? MONTHLY_WINDOW_MINUTES : WEEKLY_WINDOW_MINUTES,
@@ -201,7 +193,7 @@ export function parseGrokCliReading(
   const tier = plan?.trim()
   const authLabel = session.email?.trim() || session.userId || 'Grok account'
   const authProvenance = tier ? `${authLabel} (${tier})` : authLabel
-  const limits: ProviderRateLimits = {
+  return {
     provider: 'grok',
     session: null,
     weekly: isMonthly ? null : window,
@@ -212,5 +204,4 @@ export function parseGrokCliReading(
     status: 'ok',
     usageMetadata: { source: 'cli', authProvenance, loginIdentity: grokLoginIdentity(session) }
   }
-  return { limits, knownPeriod: isMonthly || periodName === 'weekly' }
 }

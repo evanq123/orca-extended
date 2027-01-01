@@ -1,6 +1,4 @@
-import { historyProviders } from '#shared/agent-usage/analytics/codex-history'
-import { onRuntimeEnvironmentRemoved } from '../runtime/environments/catalog/runtime-environment-removal-hooks'
-import { app, ipcMain, powerMonitor } from 'electron'
+import { app, powerMonitor } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
@@ -150,25 +148,6 @@ export function startUsageBackend(usageWorktrees: UsageWorktreeHistory): {
   // Main owns the core here, serve mode included: never a runtime child, whatever the env switch says.
   const backend = new BackendSupervisor(usageWorktrees, { role: 'usage' })
   state.backend = backend
-  for (const provider of historyProviders) {
-    ipcMain.handle(`rateLimits:${provider}History`, async (event, request: unknown) => {
-      const { isFullTrustUIRendererMainFrame } = await import('../ipc/ui')
-      if (!isFullTrustUIRendererMainFrame(event)) {
-        throw new Error('Desktop access required')
-      }
-      const { listEnvironments } =
-        await import('#shared/remote-runtime/host-store/runtime-environment-store')
-      const pairs = (await listEnvironments(app.getPath('userData'))).map(
-        ({ id, name, createdAt, pairingRevision }) => ({ id, name, createdAt, pairingRevision })
-      )
-      return backend.callControl(`${provider}Usage:dashboard`, { pairs, request })
-    })
-    onRuntimeEnvironmentRemoved((id) => {
-      void backend.callControl(`${provider}Usage:forgetHost`, id).catch(() => {
-        console.warn('[usage] Cannot purge remote summaries until next dashboard read.')
-      })
-    })
-  }
   // Paired clients get a renderer's usage privileges, never the automation-only methods.
   provideHostUsageAnalytics(
     (call) => backend.callControl(BACKEND_PUBLIC_USAGE_METHOD, call),

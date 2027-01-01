@@ -1,7 +1,5 @@
 import { ProviderBudgetSettings } from '../ProviderBudgetSettings'
 import { StatsPane } from '../../stats/StatsPane'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { UsageHistoryPane } from '../usage-history/UsageHistoryPane'
 import { AppearancePane } from '../appearance/AppearancePane'
 import { ChatSettingsSection } from '../chat/ChatSettingsSection'
 import { InputPane } from '../input/InputPane'
@@ -184,8 +182,8 @@ export function renderStatsSettingsSection(
       id="stats"
       title={t('auto.components.settings.Settings.084f34826d', 'Stats & usage')}
       description={t(
-        'fork.stats.description',
-        'Orca activity, agent token usage, and provider limits.'
+        'auto.components.settings.Settings.8acf3f22e0',
+        'Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.'
       )}
       searchEntries={navigation.getSectionSearchEntries('stats')}
     >
@@ -196,24 +194,6 @@ export function renderStatsSettingsSection(
           <StatsPane
             host={{ target: hostTarget, name: hostName }}
             localBudget={<ProviderBudgetSettings />}
-            localHistory={
-              !isWebClientLocation()
-                ? {
-                    codex: window.api?.rateLimits?.codexHistory ? (
-                      <UsageHistoryPane key="codex" provider="codex" />
-                    ) : undefined,
-                    claude: window.api?.rateLimits?.claudeHistory ? (
-                      <UsageHistoryPane key="claude" provider="claude" />
-                    ) : undefined,
-                    grok: window.api?.rateLimits?.grokHistory ? (
-                      <UsageHistoryPane key="grok" provider="grok" />
-                    ) : undefined,
-                    antigravity: window.api?.rateLimits?.antigravityHistory ? (
-                      <UsageHistoryPane key="antigravity" provider="antigravity" />
-                    ) : undefined
-                  }
-                : undefined
-            }
           />
         </SettingsGroup>
       )}

@@ -30,10 +30,6 @@ export async function buildCodexRolloutResumeState(
         currentModel: context.currentModel,
         currentTurnId: context.currentTurnId,
         currentServiceTier: context.currentServiceTier,
-        settingsServiceTier: context.settingsServiceTier,
-        currentEffort: context.currentEffort,
-        settingsEffort: context.settingsEffort,
-        agent: context.agent,
         previousTotals: context.previousTotals
       }
 }

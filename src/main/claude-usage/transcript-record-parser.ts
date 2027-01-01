@@ -1,7 +1,4 @@
-import { basename, dirname } from 'node:path'
-import { extractString } from '#shared/text/trimmed-string'
-import type { CodexEvent } from '#shared/agent-usage/analytics/codex-history'
-import { opaqueClaudeAccount } from '../codex-history/identity'
+import { basename } from 'node:path'
 import { readJsonlFileSnapshot } from '../usage/source-input/jsonl/jsonl-file-snapshot'
 import type {
   ClaudeUsageParseResumeState,
@@ -31,17 +28,10 @@ type ClaudeUsageSourceRecord = {
   uuid?: string
   isSidechain?: boolean
   agentId?: string
-  rootSessionId?: string
-  parentSessionId?: string
-  effort?: unknown
-  perTurnEffort?: unknown
-  claudeUser?: { id?: unknown; organizationUuid?: unknown }
   message?: {
     id?: string
     model?: unknown
-    output_config?: { effort?: unknown }
     usage?: {
-      effort?: unknown
       input_tokens?: number
       output_tokens?: number
       cache_read_input_tokens?: number
@@ -59,38 +49,6 @@ type ClaudeUsageSourceRecord = {
 
 export type ClaudeUsageParsedSourceTurn = ClaudeUsageParsedTurn & {
   dedupeKey: string | null
-  history: Pick<CodexEvent, 'agent' | 'session' | 'root' | 'effort' | 'tier' | 'account' | 'key'>
-}
-
-function historyFields(
-  parsed: ClaudeUsageSourceRecord,
-  key: string,
-  subagent: { id: string; root: string } | null
-): ClaudeUsageParsedSourceTurn['history'] {
-  const session = extractString(parsed.sessionId)
-  const agentId = extractString(parsed.agentId) ?? subagent?.id ?? null
-  const child = parsed.isSidechain === true || agentId !== null
-  const agent = child ? 'subagent' : parsed.isSidechain === false ? 'parent' : null
-  const speed = parsed.message?.usage?.speed
-  const user = extractString(parsed.claudeUser?.id)
-  const org = extractString(parsed.claudeUser?.organizationUuid)
-  return {
-    key,
-    agent,
-    session: agentId ?? session,
-    root:
-      extractString(parsed.rootSessionId) ??
-      subagent?.root ??
-      extractString(parsed.parentSessionId) ??
-      (agentId || agent === 'parent' ? session : null),
-    effort:
-      extractString(parsed.perTurnEffort) ??
-      extractString(parsed.effort) ??
-      extractString(parsed.message?.output_config?.effort) ??
-      extractString(parsed.message?.usage?.effort),
-    tier: speed === 'standard' || speed === 'fast' ? speed : null,
-    account: user && org ? opaqueClaudeAccount(JSON.stringify([user, org])) : null
-  }
 }
 
 function addClaudeUsageTurn(
@@ -107,9 +65,6 @@ function addClaudeUsageTurn(
       existing.cacheReadTokens = Math.max(existing.cacheReadTokens, turn.cacheReadTokens)
       existing.cacheWriteTokens = Math.max(existing.cacheWriteTokens, turn.cacheWriteTokens)
       existing.cacheWrite1hTokens = Math.max(existing.cacheWrite1hTokens, turn.cacheWrite1hTokens)
-      existing.history.effort ??= turn.history.effort
-      existing.history.tier ??= turn.history.tier
-      existing.history.account ??= turn.history.account
       return
     }
     byKey.set(turn.dedupeKey, turn)
@@ -124,9 +79,7 @@ function mayEncodeAssistantType(line: string): boolean {
 
 function parseClaudeUsageSourceRecord(
   line: string,
-  fallbackSessionId: string,
-  lineNumber: number,
-  subagent: { id: string; root: string } | null
+  fallbackSessionId: string | null = null
 ): ClaudeUsageParsedSourceTurn | null {
   // Skip large user/tool-result payloads before parsing; only assistant records carry usage.
   if (!mayEncodeAssistantType(line)) {
@@ -134,12 +87,12 @@ function parseClaudeUsageSourceRecord(
   }
   let parsed: ClaudeUsageSourceRecord
   try {
-    parsed = JSON.parse(line)
+    parsed = JSON.parse(line) as ClaudeUsageSourceRecord
   } catch {
     return null
   }
 
-  if (parsed?.type !== 'assistant') {
+  if (parsed.type !== 'assistant') {
     return null
   }
   const sessionId = parsed.sessionId ?? fallbackSessionId
@@ -163,7 +116,6 @@ function parseClaudeUsageSourceRecord(
     return null
   }
 
-  const dedupeKey = buildClaudeUsageDedupeKey(parsed)
   return {
     sessionId,
     timestamp: parsed.timestamp,
@@ -174,12 +126,7 @@ function parseClaudeUsageSourceRecord(
     cwd: typeof cwd === 'string' ? cwd : null,
     gitBranch: parsed.gitBranch ?? null,
     // Forks rewrite sessionId; message IDs and UUID fallbacks preserve ownership across files.
-    dedupeKey,
-    history: historyFields(
-      parsed,
-      dedupeKey ?? JSON.stringify([sessionId, parsed.timestamp, lineNumber]),
-      subagent
-    ),
+    dedupeKey: buildClaudeUsageDedupeKey(parsed),
     inputTokens,
     outputTokens,
     cacheReadTokens,
@@ -214,17 +161,12 @@ export async function readClaudeUsageScanFile(
       const turns: ClaudeUsageParsedSourceTurn[] = []
       const byKey = new Map<string, ClaudeUsageParsedSourceTurn>()
       const fallbackSessionId = basename(filePath, '.jsonl')
-      const directory = dirname(filePath)
-      const subagent =
-        basename(directory) === 'subagents' && fallbackSessionId.startsWith('agent-')
-          ? { id: fallbackSessionId.slice('agent-'.length), root: basename(dirname(directory)) }
-          : null
       await visitJsonlLinesFromOffset(
         filePath,
         startOffset,
         (line, endOffset, terminated) => {
           lineCount++
-          const parsed = parseClaudeUsageSourceRecord(line, fallbackSessionId, lineCount, subagent)
+          const parsed = parseClaudeUsageSourceRecord(line, fallbackSessionId)
           if (terminated) {
             parsedBytes = endOffset
             committedLineCount = lineCount

@@ -129,8 +129,8 @@ export function buildInterfaceSettingsSections(
       id: 'stats',
       title: t('auto.hooks.useSettingsNavigationMetadata.d72a58b5b9', 'Stats & Usage'),
       description: t(
-        'fork.stats.description',
-        'Orca activity, agent token usage, and provider limits.'
+        'auto.hooks.useSettingsNavigationMetadata.b351014180',
+        'Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.'
       ),
       icon: BarChart3,
       searchEntries: getStatsPaneSearchEntries(),

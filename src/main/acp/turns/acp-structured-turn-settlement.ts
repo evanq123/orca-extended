@@ -50,7 +50,7 @@ export type AcpEarlierPromptAnswer = (
 ) => Promise<PromptResponse>
 
 export function sendAcpTurnPrompt(
-  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane' | 'observePromptUsage'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'>,
   entry: AcpInFlightTurn,
   promptId: string,
   handlers: {
@@ -79,11 +79,7 @@ export function sendAcpTurnPrompt(
         handle(answer)
       }
     }
-  const observe = deps.observePromptUsage?.(entry.send.clientMessageId, entry.send.adopted)
-  const onResult = once<PromptResponse>((result) => {
-    void observe?.(result).catch(() => undefined)
-    handlers.onResult(result)
-  })
+  const onResult = once(handlers.onResult)
   const onError = once(handlers.onError)
   if (!earlier) {
     deps.lane.translator.context.hidden.makeWay()

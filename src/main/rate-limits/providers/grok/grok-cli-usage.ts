@@ -9,11 +9,10 @@ import {
   runGrokSubprocess,
   type GrokCliCommandOptions
 } from './grok-cli-binary'
-import { recordProviderQuota } from '../quota-observation'
 import {
   grokRefusedPlanUsage,
   grokRejectedUsageCommand,
-  parseGrokCliReading
+  parseGrokCliUsageStdout
 } from './grok-usage-result'
 
 export type { GrokCliCommandOptions } from './grok-cli-binary'
@@ -116,7 +115,6 @@ export async function fetchGrokCliUsage(
         if (resolved.kind === 'missing' || !resolved.capabilities.usage) {
           return { kind: 'unsupported' }
         }
-        const startedAt = Date.now()
         const proc = await runGrokSubprocess(
           options.runCommand ?? runProcess,
           { ...resolved, args: ['usage', '--json'], timeoutMs: GROK_USAGE_TIMEOUT_MS },
@@ -135,17 +133,10 @@ export async function fetchGrokCliUsage(
           }
           return { kind: 'error', message: 'Grok usage request failed' }
         }
-        const reading = parseGrokCliReading(proc.stdout, session)
-        if (!reading) {
-          return { kind: 'error', message: 'Grok usage response could not be parsed' }
-        }
-        const { limits, knownPeriod } = reading
-        recordProviderQuota(limits, startedAt, {
-          provider: 'grok',
-          teamId: session.teamId,
-          knownPeriod
-        })
-        return { kind: 'ok', limits }
+        const limits = parseGrokCliUsageStdout(proc.stdout, session)
+        return limits
+          ? { kind: 'ok', limits }
+          : { kind: 'error', message: 'Grok usage response could not be parsed' }
       } catch {
         return { kind: 'error', message: 'Grok usage request failed' }
       }

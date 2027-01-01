@@ -4,7 +4,6 @@ import type {
   RateLimitWindow
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { recordProviderQuota } from '../quota-observation'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import {
   isGrokAccessTokenFresh,
@@ -295,17 +294,6 @@ export async function fetchGrokRateLimits(
     )
   }
 
-  const startedAt = Date.now()
-  const observed = (limits: ProviderRateLimits): ProviderRateLimits => {
-    if (!options.signal?.aborted) {
-      recordProviderQuota(limits, startedAt, {
-        provider: 'grok',
-        teamId: session.teamId,
-        knownPeriod: true
-      })
-    }
-    return limits
-  }
   try {
     const outcome = await fetchBillingData(BILLING_CREDITS_URL, session, options.signal)
     if (outcome.kind === 'result') {
@@ -322,14 +310,12 @@ export async function fetchGrokRateLimits(
     // Do not synthesize 0% from the credits view before checking the default view when tier is omitted (#42145).
     const weekly = hasExplicitPercent || creditsTier !== undefined ? mapWeeklyCredits(config) : null
     if (weekly) {
-      // Inferred zero weeks are useful in the live bar but cannot establish a historical trend.
-      const limits = billingUsageResult({ weekly }, creditsTier, session)
-      return hasExplicitPercent ? observed(limits) : limits
+      return billingUsageResult({ weekly }, creditsTier, session)
     }
     // Credits responses may already carry monthly budgets; preserve their window and avoid a redundant request.
     const creditsMonthly = mapMonthlyUsage(config)
     if (creditsMonthly) {
-      return observed(billingUsageResult({ monthly: creditsMonthly }, creditsTier, session))
+      return billingUsageResult({ monthly: creditsMonthly }, creditsTier, session)
     }
     // A percent-free credits view may still have monthly quota in the default view.
     const fallback = await fetchMonthlyUsageFallback(session, options.signal)
@@ -346,12 +332,11 @@ export async function fetchGrokRateLimits(
       fallback.window !== null || reportsPositiveSpend({ ...fallback.config, used: weekUsed })
     const zeroWeekly = skipZeroWeekly ? null : mapWeeklyCredits({ used: weekUsed, ...weeklyConfig })
     if (fallback.window || zeroWeekly) {
-      const limits = billingUsageResult(
+      return billingUsageResult(
         { monthly: fallback.window, weekly: zeroWeekly },
         effectiveTier,
         session
       )
-      return fallback.window ? observed(limits) : limits
     }
     // Reported spend without a computable percent is unknown usage, not zero or quota-less.
     return reportsAnyUsageScalar(config) || reportsAnyUsageScalar(fallback.config)

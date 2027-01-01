@@ -16,10 +16,6 @@ import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-lim
 import type { PreloadApi } from '../../api-types'
 
 export const rateLimitsApi = {
-  grokHistory: (request) => ipcRenderer.invoke('rateLimits:grokHistory', request),
-  antigravityHistory: (request) => ipcRenderer.invoke('rateLimits:antigravityHistory', request),
-  claudeHistory: (request) => ipcRenderer.invoke('rateLimits:claudeHistory', request),
-  codexHistory: (request) => ipcRenderer.invoke('rateLimits:codexHistory', request),
   getProviderBudgets: () => ipcRenderer.invoke('rateLimits:providerBudgets'),
   onProviderBudgetsChanged: (listener) =>
     subscribeToIpc('rateLimits:budgetsChanged', () => listener()),
