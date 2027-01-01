@@ -1,3 +1,4 @@
+import { isAcpHistory } from '#shared/agent-usage/analytics/codex-history'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import type {
@@ -24,6 +25,7 @@ const label = lazyZodSchema(() =>
 const group = lazyZodSchema(() =>
   z.object({
     day: z.iso.date(),
+    saved: z.union([z.literal(0), z.literal(1)]).optional(),
     input: count,
     cached: count.nullable(),
     cacheWrite: count.nullable().optional(),
@@ -87,16 +89,17 @@ const local = lazyZodSchema(() =>
     root: z.string().nullable()
   })
 )
-function projection(provider: UsageHistoryProvider) {
+function projection(provider: UsageHistoryProvider, saved: boolean) {
   return provider !== 'codex'
-    ? `${totals},sum(cacheWrite) cacheWrite,sum(cacheWrite1h) cacheWrite1h`
+    ? `${totals}${saved ? ',saved' : ''},sum(cacheWrite) cacheWrite,sum(cacheWrite1h) cacheWrite1h`
     : totals
 }
 
 export function localGroups(db: SyncDatabase, provider: UsageHistoryProvider) {
+  const saved = isAcpHistory(provider)
   return db
     .prepare(
-      `SELECT ${projection(provider)},project,session,root FROM events GROUP BY ${by},project,session,root`
+      `SELECT ${projection(provider, saved)},project,session,root FROM events GROUP BY ${by},project,session,root${saved ? ',saved' : ''}`
     )
     .all()
     .map((row) => local.parse(row))
@@ -105,21 +108,28 @@ export function localGroups(db: SyncDatabase, provider: UsageHistoryProvider) {
 export function summaryPage(
   dir: string,
   previous: HistoryCursor | null,
-  provider: UsageHistoryProvider = 'codex'
+  provider: UsageHistoryProvider = 'codex',
+  includeSaved = false
 ) {
   const result = withHistory(
     dir,
     (db) => {
       const history = db.prepare('SELECT * FROM history').get()
-      const generation = String(history?.revision ?? history?.generation)
+      const saved = includeSaved && isAcpHistory(provider)
+      // Older receivers validate strict v1 groups. Give each projection its own cursor.
+      const archive = saved ? db.prepare('SELECT revision FROM acp_backfill').get() : null
+      const generation = String(archive?.revision ?? history?.revision ?? history?.generation)
+      const filter = isAcpHistory(provider) && !saved ? ' AND saved=0' : ''
       const source = String(history?.generation)
       const start = previous?.generation === generation ? previous.after : 0
       const bounds = db
-        .prepare('SELECT seq FROM events WHERE seq>? ORDER BY seq LIMIT ?')
+        .prepare(`SELECT seq FROM events WHERE seq>?${filter} ORDER BY seq LIMIT ?`)
         .all(start, pageSize + 1)
       const after = Number(bounds[Math.min(bounds.length, pageSize) - 1]?.seq ?? start)
       const groups = db
-        .prepare(`SELECT ${projection(provider)} FROM events WHERE seq>? AND seq<=? GROUP BY ${by}`)
+        .prepare(
+          `SELECT ${projection(provider, saved)} FROM events WHERE seq>? AND seq<=?${filter} GROUP BY ${by}${saved ? ',saved' : ''}`
+        )
         .all(start, after)
       return { generation, after, groups, source, more: bounds.length > pageSize }
     },

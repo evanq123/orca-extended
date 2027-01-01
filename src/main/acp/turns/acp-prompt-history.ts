@@ -1,8 +1,6 @@
-import { createHash } from 'node:crypto'
 import { win32 } from 'node:path'
-import { z } from 'zod'
 import type { AcpHistoryProvider, CodexEvent } from '#shared/agent-usage/analytics/codex-history'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { acpHistoryFingerprint, grokTotals } from '../../codex-history/acp-counters'
 import { opaqueAntigravityAccount } from '../../codex-history/identity'
 import type { PromptResponse, Usage } from '../generated/acp-protocol.generated'
 
@@ -13,43 +11,6 @@ type Prompt = {
   cwd: string
   model?: string
   accountId?: string
-}
-
-const grokUsage = lazyZodSchema(() => {
-  const count = z.number().int().nonnegative()
-  const counters = z.object({
-    inputTokens: count,
-    outputTokens: count,
-    totalTokens: count.optional(),
-    cachedReadTokens: count.optional(),
-    cacheCreationTokens: count.optional(),
-    reasoningTokens: count.optional()
-  })
-  return counters.extend({
-    modelUsage: z.record(z.string(), counters).optional(),
-    usageIsIncomplete: z.boolean().optional()
-  })
-})
-
-// Grok's outer _meta describes the last model call. Only _meta.usage covers the entire prompt.
-function grokTotals(value: unknown, model: string | null) {
-  const usage = grokUsage.safeParse(value).data
-  if (!usage || usage.usageIsIncomplete) {
-    return
-  }
-  const { inputTokens: input, outputTokens: output, totalTokens } = usage
-  if (totalTokens !== undefined && totalTokens !== input + output) {
-    return
-  }
-  const models = Object.keys(usage.modelUsage ?? {})
-  return {
-    model: models.length > 1 ? null : (models[0] ?? model),
-    input,
-    output,
-    cached: usage.cachedReadTokens ?? null,
-    cacheWrite: usage.cacheCreationTokens ?? null,
-    reasoning: usage.reasoningTokens ?? null
-  }
 }
 
 function acpTotals(usage: Usage, model: string | null) {
@@ -89,10 +50,6 @@ function acpTotals(usage: Usage, model: string | null) {
   }
 }
 
-function fingerprint(...parts: string[]): string {
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
-}
-
 export function acpPromptHistoryEvent(
   provider: AcpHistoryProvider,
   result: PromptResponse,
@@ -117,11 +74,11 @@ export function acpPromptHistoryEvent(
   ) {
     return
   }
-  const session = fingerprint(provider, sessionId)
+  const session = acpHistoryFingerprint(provider, sessionId)
   return {
     ...totals,
     at,
-    key: fingerprint(provider, sessionId, id),
+    key: acpHistoryFingerprint(provider, sessionId, id),
     session,
     root: session,
     project: win32.basename(cwd) || null,

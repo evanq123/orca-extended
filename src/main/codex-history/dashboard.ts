@@ -11,7 +11,14 @@ import type {
   SyncTarget
 } from '#shared/agent-usage/analytics/codex-history'
 import type SyncDatabase from '../sqlite/sync-database'
-import { historyPath, oldestDay, trackingSince, transaction, withHistory } from './events'
+import {
+  historyPath,
+  oldestDay,
+  rememberCutoff,
+  trackingSince,
+  transaction,
+  withHistory
+} from './events'
 import { clearWindows, isWindow, readWindows } from './quota'
 import { accountKey, cursorSchema, localGroups, pageSchema, type SummaryGroup } from './summary'
 
@@ -93,6 +100,7 @@ function validPage(page: z.infer<typeof pageSchema>, provider: UsageHistoryProvi
       !page.source &&
       page.groups.every(
         (row) =>
+          row.saved === undefined &&
           row.cached !== null &&
           row.reasoning !== null &&
           row.cacheWrite === undefined &&
@@ -109,7 +117,16 @@ function validPage(page: z.infer<typeof pageSchema>, provider: UsageHistoryProvi
         row.cacheWrite !== undefined &&
         row.cacheWrite1h !== undefined &&
         row.cacheWrite1h <= (row.cacheWrite ?? 0) &&
-        (row.cacheWrite ?? 0) + (row.cached ?? 0) <= row.input &&
+        (isAcpHistory(provider) || row.saved === undefined) &&
+        (row.saved !== 1 ||
+          (row.account === null &&
+            row.tier === null &&
+            row.agent === null &&
+            row.effort === null &&
+            row.costUsd === null)) &&
+        (provider === 'antigravity' && row.saved === 1
+          ? row.cacheWrite === null && row.reasoning === null
+          : (row.cacheWrite ?? 0) + (row.cached ?? 0) <= row.input) &&
         (isAcpHistory(provider)
           ? (row.reasoning ?? 0) <= row.output && row.cacheWrite1h === 0
           : row.cached !== null && row.cacheWrite !== null && row.reasoning === 0)
@@ -193,7 +210,13 @@ function readDashboard(
   provider: UsageHistoryProvider
 ): HistoryState {
   const result: HistoryState = {
-    ...(isAcpHistory(provider) ? { trackingEnabled: trackingSince(db) !== null } : {}),
+    ...(isAcpHistory(provider)
+      ? {
+          trackingEnabled: trackingSince(db) !== null,
+          backfillIncomplete:
+            db.prepare('SELECT incomplete FROM acp_backfill').get()?.incomplete === 1
+        }
+      : {}),
     partial: false,
     hosts: [],
     days: [],
@@ -360,18 +383,27 @@ export function dashboard(
               readWindows(dir, provider, !isAcpHistory(provider) || trackingSince(db) !== null),
               provider
             )
-          case 'tracking':
+          case 'tracking': {
             if (!isAcpHistory(provider)) {
               throw new Error('Use the transcript scanner to control tracking')
             }
+            // Remember the first opt-in even when the user switches tracking off before a scan.
+            const cutoff = trackingSince(db) ?? (op.enabled ? Date.now() : null)
+            if (cutoff !== null) {
+              rememberCutoff(db, cutoff)
+            }
             db.prepare(
               'UPDATE history SET trackingSince=CASE WHEN ? THEN coalesce(trackingSince,?) ELSE NULL END'
-            ).run(op.enabled ? 1 : 0, Date.now())
+            ).run(op.enabled ? 1 : 0, cutoff)
             return undefined
+          }
           case 'clear':
             db.exec('DELETE FROM events; DELETE FROM peers;')
             if (provider === 'claude') {
               db.exec('UPDATE history SET revision=NULL')
+            }
+            if (isAcpHistory(provider)) {
+              db.exec('DELETE FROM acp_backfill')
             }
             db.prepare('UPDATE history SET cleared=?,generation=?').run(Date.now(), randomUUID())
             return undefined

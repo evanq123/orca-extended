@@ -140,20 +140,25 @@ export function UsageChart({
           </div>
         </dl>
         <p className="text-xs text-muted-foreground">
-          {reported
+          {provider === 'antigravity'
             ? t(
-                'fork.stats.dashboard.reportedIncludes',
-                'Input includes cache reads and writes. Output includes reasoning. These breakdowns sum only reported values. A dash means no value was reported.'
+                'fork.stats.dashboard.savedResponseCache',
+                'Saved responses use the recorded input plus output. Cache reads can exceed input and are shown separately. Missing counts appear as a dash.'
               )
-            : provider === 'claude'
+            : reported
               ? t(
-                  'fork.stats.dashboard.claudeIncludes',
-                  'Input includes cache reads and writes. One-hour writes are part of cache writes. API estimates exclude subscription charges.'
+                  'fork.stats.dashboard.reportedIncludes',
+                  'Input includes cache reads and writes. Output includes reasoning. These breakdowns sum only reported values. A dash means no value was reported.'
                 )
-              : t(
-                  'fork.stats.dashboard.includes',
-                  'Input includes cached tokens. Output includes reasoning. API estimates exclude subscription charges.'
-                )}
+              : provider === 'claude'
+                ? t(
+                    'fork.stats.dashboard.claudeIncludes',
+                    'Input includes cache reads and writes. One-hour writes are part of cache writes. API estimates exclude subscription charges.'
+                  )
+                : t(
+                    'fork.stats.dashboard.includes',
+                    'Input includes cached tokens. Output includes reasoning. API estimates exclude subscription charges.'
+                  )}
           {!reported &&
             totals.partial &&
             ` ${t('fork.stats.dashboard.partialCost', 'Some usage has no price.')}`}

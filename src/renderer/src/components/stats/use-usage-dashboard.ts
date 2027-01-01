@@ -9,6 +9,7 @@ import {
   type SyncTarget
 } from '#shared/agent-usage/analytics/codex-history'
 import {
+  ACP_SAVED_USAGE_CAPABILITY,
   ANTIGRAVITY_HISTORY_CAPABILITY,
   CLAUDE_HISTORY_CAPABILITY,
   CODEX_HISTORY_CAPABILITY,
@@ -56,6 +57,17 @@ async function syncHost(
     if (!proof.supported) {
       return 'unsupported'
     }
+    const archive = isAcpHistory(provider)
+      ? await runtimeEnvironmentCapabilityProof(target.id, ACP_SAVED_USAGE_CAPABILITY, 8000, {
+          wake: false
+        })
+      : null
+    if (
+      archive &&
+      (archive.runtimeId !== proof.runtimeId || archive.pairingRevision !== proof.pairingRevision)
+    ) {
+      return 'offline'
+    }
     let cursor = target.cursor
     const pages: unknown[] = []
     for (;;) {
@@ -70,7 +82,7 @@ async function syncHost(
         'usage.call',
         {
           method: `${provider}Usage:historyV1`,
-          params: cursor
+          params: archive?.supported ? { includeSaved: true, cursor } : cursor
         },
         {
           signal,

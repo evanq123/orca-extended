@@ -38126,7 +38126,6 @@
         "weeklyUsage": "Weekly usage",
         "writes": "Writes",
         "year": "Last 12 months",
-        "reportedPrompts": "Reported prompts",
         "geminiPool": "Gemini",
         "thirdPartyPool": "Third-party models",
         "pool": "Pool {{id}}",
@@ -38141,11 +38140,18 @@
         "reportedRedaction": "CSV uses aliases for accounts, machines, projects, sessions, and models.",
         "noReportedRows": "No reported token usage matches these filters.",
         "reportedIncludes": "Input includes cache reads and writes. Output includes reasoning. These breakdowns sum only reported values. A dash means no value was reported.",
-        "reportedTrackingHelp": "Keep token counts reported by {{name}} for new Orca Chat prompts and quota readings already available to Orca on this computer.",
+        "reportedTrackingHelp": "Import up to 12 months of saved {{name}} usage on this computer once, then track new Orca Chat prompts and available quota readings.",
         "refreshHistory": "Refresh history",
         "reportedTracking": "Track {{name}} usage on this computer",
         "reportedTrackingOff": "Usage tracking is off on this computer.",
-        "reportedCoverage": "Totals cover Orca Chat prompts that returned token counts while tracking was enabled. Accounts appear as Unknown when the account could not be identified."
+        "savedRecords": "Saved history",
+        "liveRecords": "Live prompts",
+        "records": "Records",
+        "source": "Source",
+        "savedResponseCache": "Saved responses use the recorded input plus output. Cache reads can exceed input and are shown separately. Missing counts appear as a dash.",
+        "incompleteHistory": "Some saved records were unreadable or incomplete. Totals include only verified counts.",
+        "grokSavedCoverage": "Records include saved Grok turns and live Orca prompts. Group by Source to separate them.",
+        "agySavedCoverage": "Records include saved Antigravity responses and live Orca prompts. One prompt can produce several responses. Group by Source to separate them."
       },
       "search": {
         "projectSpending": "project spending",

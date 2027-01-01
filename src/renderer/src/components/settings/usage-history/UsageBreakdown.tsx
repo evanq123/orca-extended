@@ -91,6 +91,9 @@ export function UsageBreakdown({
   }, [days, start, end, filters, keys])
 
   const choices = dimensions.filter((key) => {
+    if (key === 'source') {
+      return reported
+    }
     if (key === 'effort' || key === 'tier' || (reported && (key === 'agent' || key === 'root'))) {
       return !reported && rows.some((row) => row[key] && row[key] !== 'unknown')
     }
@@ -110,6 +113,7 @@ export function UsageBreakdown({
     project: t('fork.stats.dashboard.project', 'Project'),
     account: t('fork.stats.dashboard.account', 'Account'),
     host: t('fork.stats.dashboard.machine', 'Machine'),
+    source: t('fork.stats.dashboard.source', 'Source'),
     day: t('fork.stats.dashboard.day', 'Day')
   }
   const drill = (value: string | null) => {

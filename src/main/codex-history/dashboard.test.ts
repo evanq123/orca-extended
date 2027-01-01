@@ -1,11 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CodexEvent, HistoryState } from '#shared/agent-usage/analytics/codex-history'
 import { dashboard } from './dashboard'
 import { opaqueAccount } from './identity'
-import { recordEvents } from './events'
+import { backfillAcpHistory } from './acp-backfill'
+import { recordEvents, withHistory } from './events'
 import { summaryPage } from './summary'
 
 const now = Date.parse('2026-11-19T15:12:34.567Z')
@@ -394,4 +395,208 @@ it('keeps provider quota aliases private and rejects mismatched windows on the s
   record()
   expect(summaryPage(remote, null, 'antigravity').windows).toEqual([])
   expect(summaryPage(remote, null, 'grok').windows).toHaveLength(1)
+})
+
+it('keeps the Grok import before first consent, including across pauses and old databases', async () => {
+  const root = join(remote, 'sessions', 'private-id')
+  mkdirSync(root, { recursive: true })
+  const turn = (turnId: string, at: number) => ({
+    turnId,
+    endedAt: new Date(at).toISOString(),
+    primaryModelId: 'grok',
+    inputTokens: 23,
+    outputTokens: 5,
+    totalTokens: 28,
+    cachedReadTokens: 8,
+    cacheCreationTokens: 2,
+    reasoningTokens: 4
+  })
+  writeFileSync(
+    join(root, 'usage.json'),
+    JSON.stringify({
+      sessionId: 'private-id',
+      session: { inputTokens: 200 },
+      turns: [
+        turn('agent:1', now - 5),
+        turn('agent:1', now - 5),
+        turn('old', now - 400 * 86400000),
+        turn('boundary', now),
+        turn('during-pause', now + 2),
+        { ...turn('partial', now - 10), usageIsIncomplete: true },
+        { ...turn('inconsistent', now - 8), totalTokens: 100 }
+      ]
+    })
+  )
+  let seen = 0
+  const scan = () =>
+    backfillAcpHistory(
+      remote,
+      'grok',
+      (n) => {
+        seen += n
+      },
+      false,
+      [[remote, ['sessions']]]
+    )
+  const toggle = (enabled: boolean) => dashboard(remote, [], { kind: 'tracking', enabled }, 'grok')
+  await scan()
+  expect(seen).toBe(0)
+  toggle(true)
+  recordEvents(
+    remote,
+    [{ ...original, account: null, tier: null, effort: null, costUsd: null }],
+    'grok'
+  )
+  // Upgrade a database created by a build that only recorded live prompts.
+  withHistory(
+    remote,
+    (db) => db.exec('DROP TABLE acp_backfill; ALTER TABLE events DROP COLUMN saved'),
+    'grok'
+  )
+  const previous = summaryPage(remote, null, 'grok')
+  vi.setSystemTime(now + 1)
+  toggle(false)
+  await scan()
+  expect(seen).toBe(0)
+  vi.setSystemTime(now + 3)
+  toggle(true)
+  await scan()
+  await scan()
+  expect(seen).toBe(1)
+  const history = dashboard(remote, [], { kind: 'read', scope: 'local' }, 'grok')
+  expect(history?.backfillIncomplete).toBe(true)
+  expect(history?.days).toHaveLength(2)
+  expect(history?.days.find((row) => row.saved)).toMatchObject({
+    count: 1,
+    model: 'grok',
+    input: 23,
+    output: 5,
+    cached: 8,
+    cacheWrite: 2,
+    reasoning: 4
+  })
+  expect(summaryPage(remote, null, 'grok')).toEqual(previous)
+  const updated = summaryPage(remote, previous.cursor, 'grok', true)
+  expect(updated.cursor.generation).not.toEqual(previous.cursor.generation)
+  expect(updated.groups).toHaveLength(2)
+  expect(JSON.stringify(updated)).not.toContain('private-')
+})
+
+it('counts completed Antigravity steps once across mirrors and keeps cache reads separate on peers', async () => {
+  const step = {
+    type: 'PLANNER_RESPONSE',
+    status: 'DONE',
+    step_index: 12,
+    created_at: new Date(now - 2).toISOString(),
+    model: 'example',
+    input_tokens: 3,
+    output_tokens: 2,
+    cache_read_tokens: 100,
+    text: 'private-message'
+  }
+  const logs = join(remote, 'brain', 'private-chat', '.system_generated', 'logs')
+  mkdirSync(logs, { recursive: true })
+  writeFileSync(
+    join(logs, 'transcript.jsonl'),
+    [
+      step,
+      { ...step, status: 'CANCELED', step_index: 13 },
+      { ...step, type: 'USER_INPUT', step_index: 14 },
+      { ...step, step_index: 15, created_at: new Date(now).toISOString() }
+    ]
+      .map((row) => JSON.stringify(row))
+      .join('\n')
+  )
+  const chunks = join(
+    remote,
+    'copy',
+    'private-chat',
+    '.system_generated',
+    'logs',
+    'chunks',
+    'transcript'
+  )
+  mkdirSync(chunks, { recursive: true })
+  writeFileSync(join(chunks, '0.jsonl'), JSON.stringify(step))
+  dashboard(remote, [], { kind: 'tracking', enabled: true }, 'antigravity')
+  await backfillAcpHistory(remote, 'antigravity', () => {}, false, [
+    [remote, ['brain']],
+    [remote, ['copy']]
+  ])
+  expect(summaryPage(remote, null, 'antigravity').groups).toEqual([])
+  const page = summaryPage(remote, null, 'antigravity', true)
+  expect(JSON.stringify(page)).not.toContain('private-')
+  dashboard(local, [peer], { kind: 'enable', id, enabled: true }, 'antigravity')
+  const snapshot = () => dashboard(local, [peer], { kind: 'read', scope: 'all' }, 'antigravity')
+  const target = snapshot()?.targets[0]
+  const receive = (p: unknown) =>
+    dashboard(local, [peer], { kind: 'receive', target, pages: [p] }, 'antigravity')
+  expect(() =>
+    receive({ ...page, groups: page.groups.map((row) => ({ ...row, saved: 0 })) })
+  ).toThrow()
+  receive(page)
+  expect(snapshot()?.days).toMatchObject([
+    { count: 1, saved: 1, input: 3, output: 2, cached: 100, reasoning: null, session: null }
+  ])
+})
+
+it.each(['tracking', 'clear'] as const)(
+  'discards a pending import after %s changes',
+  async (kind) => {
+    const root = join(remote, 'sessions', 'session')
+    mkdirSync(root, { recursive: true })
+    writeFileSync(
+      join(root, 'usage.json'),
+      JSON.stringify({
+        sessionId: 'session',
+        turns: [
+          { turnId: '1', endedAt: new Date(now - 1).toISOString(), inputTokens: 5, outputTokens: 2 }
+        ]
+      })
+    )
+    const enable = () => dashboard(remote, [], { kind: 'tracking', enabled: true }, 'grok')
+    const scan = (progress: () => void) =>
+      backfillAcpHistory(remote, 'grok', progress, false, [[remote, ['sessions']]])
+    enable()
+    await scan(() => {
+      dashboard(remote, [], kind === 'clear' ? { kind } : { kind, enabled: false }, 'grok')
+    })
+    expect(summaryPage(remote, null, 'grok', true).groups).toEqual([])
+    vi.setSystemTime(now + 5)
+    enable()
+    await scan(() => {})
+    expect(summaryPage(remote, null, 'grok', true).groups).toHaveLength(kind === 'clear' ? 0 : 1)
+  }
+)
+
+it('ignores a linked usage file and conflicting copies of the same turn on a standalone server', async () => {
+  for (const source of ['linked', 'a', 'b']) {
+    const dir = join(remote, source, 'chat')
+    mkdirSync(dir, { recursive: true })
+    const usage = JSON.stringify({
+      sessionId: 'chat',
+      turns: [
+        {
+          turnId: source === 'linked' ? 'unrelated' : 'shared',
+          endedAt: new Date(now - 5).toISOString(),
+          inputTokens: source === 'a' ? 5 : 15,
+          outputTokens: 2
+        }
+      ]
+    })
+    const path = join(dir, 'usage.json')
+    writeFileSync(path, usage)
+    if (source === 'linked') {
+      linkSync(path, join(remote, 'other.json'))
+    }
+  }
+  await backfillAcpHistory(remote, 'grok', () => {}, true, [
+    [remote, ['linked']],
+    [remote, ['a']],
+    [remote, ['b']]
+  ])
+  expect(summaryPage(remote, null, 'grok', true).groups).toEqual([])
+  expect(dashboard(remote, [], { kind: 'read', scope: 'local' }, 'grok')?.backfillIncomplete).toBe(
+    true
+  )
 })

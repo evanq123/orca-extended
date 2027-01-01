@@ -50,6 +50,14 @@ export function withHistory<T>(
       );
       CREATE INDEX IF NOT EXISTS events_day ON events(day);
     `)
+    if (acp) {
+      db.exec(`CREATE TABLE IF NOT EXISTS acp_backfill (
+        id INTEGER PRIMARY KEY CHECK(id=1), cutoff INTEGER NOT NULL, revision TEXT, incomplete INTEGER NOT NULL DEFAULT 0
+      )`)
+      if (!db.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name='saved'").get()) {
+        db.exec('ALTER TABLE events ADD COLUMN saved INTEGER NOT NULL DEFAULT 0')
+      }
+    }
     db.prepare('INSERT OR IGNORE INTO history(id,generation,cleared) VALUES (1,?,0)').run(
       randomUUID()
     )
@@ -58,6 +66,14 @@ export function withHistory<T>(
   } finally {
     db.close()
   }
+}
+
+export function rememberCutoff(db: SyncDatabase, since: number): void {
+  db.prepare(`INSERT OR IGNORE INTO acp_backfill (id, cutoff)
+    SELECT 1, min(?,coalesce((SELECT min(at) FROM events), ?)) FROM history WHERE cleared=0`).run(
+    since,
+    since
+  )
 }
 
 export function trackingSince(db: SyncDatabase): number | null {
@@ -100,7 +116,13 @@ function label(value: string | null): string | null {
   return value && /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(value) ? value : null
 }
 
-function validEvent(e: CodexEvent, min: number, max: number, acp: boolean): boolean {
+function validEvent(
+  e: CodexEvent,
+  min: number,
+  max: number,
+  acp: boolean,
+  separateCache: boolean
+): boolean {
   const writes = e.cacheWrite ?? 0
   const long = e.cacheWrite1h ?? 0
   return (
@@ -113,7 +135,7 @@ function validEvent(e: CodexEvent, min: number, max: number, acp: boolean): bool
       (n) => Number.isSafeInteger(n) && n >= 0
     ) &&
     long <= writes &&
-    writes + (e.cached ?? 0) <= e.input
+    (separateCache || writes + (e.cached ?? 0) <= e.input)
   )
 }
 
@@ -122,15 +144,19 @@ export function recordEvents(
   events: CodexEvent[],
   provider: UsageHistoryProvider = 'codex',
   options: {
+    backfill?: { cutoff: number; since: number; generation: string; incomplete: boolean }
     correctionsOnly?: boolean
     estimate?: (event: CodexEvent) => number | null
     serverTracking?: boolean
   } = {}
 ): void {
-  const { correctionsOnly, estimate, serverTracking } = options
+  const { correctionsOnly, estimate, serverTracking, backfill } = options
   const acp = isAcpHistory(provider)
   const extended = provider !== 'codex'
-  if (!events.length || (acp && !serverTracking && !existsSync(historyPath(dir, provider)))) {
+  if (
+    (!events.length && !backfill) ||
+    (acp && !serverTracking && !existsSync(historyPath(dir, provider)))
+  ) {
     return
   }
   withHistory(
@@ -141,18 +167,33 @@ export function recordEvents(
         if (since === null) {
           return
         }
+        if (backfill) {
+          if (!acp || since !== backfill.since) {
+            return
+          }
+          // A concurrent clear, opt-out or completed scan invalidates this entire batch.
+          const claimed = db
+            .prepare(`UPDATE acp_backfill SET revision=?,incomplete=?
+            WHERE revision IS NULL AND cutoff=? AND EXISTS (
+              SELECT 1 FROM history WHERE cleared=0 AND generation=?
+            )`)
+            .run(randomUUID(), Number(backfill.incomplete), backfill.cutoff, backfill.generation)
+          if (!claimed.changes) {
+            return
+          }
+        }
         const min = Math.max(
-          since,
+          backfill ? 0 : since,
           Date.parse(oldestDay()),
           Number(db.prepare('SELECT cleared FROM history').get()?.cleared) + 1
         )
-        const max = Date.now() + 300_000
+        const max = backfill ? backfill.cutoff - 1 : Date.now() + 300_000
         const correct = provider === 'claude' ? correctionWriter(db, estimate) : null
         const insert = db.prepare(`INSERT OR IGNORE INTO events
-      (fingerprint,at,day,model,effort,tier,agent,account,project,session,root,input,cached,output,reasoning,costUsd${extended ? ',cacheWrite,cacheWrite1h' : ''})
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?${extended ? ',?,?' : ''})`)
+      (fingerprint,at,day,model,effort,tier,agent,account,project,session,root,input,cached,output,reasoning,costUsd${extended ? ',cacheWrite,cacheWrite1h' : ''}${acp ? ',saved' : ''})
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?${extended ? ',?,?' : ''}${acp ? ',?' : ''})`)
         for (const e of events) {
-          if (!validEvent(e, min, max, acp)) {
+          if (!validEvent(e, min, max, acp, !!backfill && provider === 'antigravity')) {
             continue
           }
           const hash = createHash('sha256')
@@ -181,7 +222,8 @@ export function recordEvents(
             e.output,
             e.reasoning,
             e.costUsd,
-            ...(extended ? [e.cacheWrite ?? (acp ? null : 0), e.cacheWrite1h ?? 0] : [])
+            ...(extended ? [e.cacheWrite ?? (acp ? null : 0), e.cacheWrite1h ?? 0] : []),
+            ...(acp ? [backfill ? 1 : 0] : [])
           )
           if (correct && !result.changes) {
             correct(fingerprint, e)

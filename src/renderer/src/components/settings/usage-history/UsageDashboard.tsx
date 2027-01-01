@@ -76,7 +76,7 @@ export function UsageDashboard({
   const reported = isAcpHistory(provider)
   const trackingHelp = t(
     'fork.stats.dashboard.reportedTrackingHelp',
-    'Keep token counts reported by {{name}} for new Orca Chat prompts and quota readings already available to Orca on this computer.',
+    'Import up to 12 months of saved {{name}} usage on this computer once, then track new Orca Chat prompts and available quota readings.',
     { name }
   )
   const dates = useHistoryPeriod(now)
@@ -285,12 +285,25 @@ function HistoryFilters({
           </Button>
         </div>
       )}
+      {reported && data.backfillIncomplete && (scope === 'local' || scope === 'all') && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t(
+            'fork.stats.dashboard.incompleteHistory',
+            'Some saved records were unreadable or incomplete. Totals include only verified counts.'
+          )}
+        </p>
+      )}
       {reported && view === 'overview' && (
         <p className="text-xs text-muted-foreground">
-          {t(
-            'fork.stats.dashboard.reportedCoverage',
-            'Totals cover Orca Chat prompts that returned token counts while tracking was enabled. Accounts appear as Unknown when the account could not be identified.'
-          )}
+          {provider === 'grok'
+            ? t(
+                'fork.stats.dashboard.grokSavedCoverage',
+                'Records include saved Grok turns and live Orca prompts. Group by Source to separate them.'
+              )
+            : t(
+                'fork.stats.dashboard.agySavedCoverage',
+                'Records include saved Antigravity responses and live Orca prompts. One prompt can produce several responses. Group by Source to separate them.'
+              )}
         </p>
       )}
     </div>

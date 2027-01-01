@@ -28,6 +28,7 @@ export const dimensions = [
   'project',
   'account',
   'host',
+  'source',
   'day'
 ] as const
 export type Dimension = (typeof dimensions)[number]
@@ -47,6 +48,9 @@ export function providerMetrics(provider: UsageHistoryProvider): readonly Metric
 }
 
 export function dimensionValue(row: UsageDay, dimension: Dimension): string | null {
+  if (dimension === 'source') {
+    return row.saved ? 'saved' : 'live'
+  }
   if (dimension === 'account' && row.account === 'unknown') {
     return null
   }
@@ -169,7 +173,7 @@ export function redactedUsageCsv(provider: UsageHistoryProvider, rows: UsageDay[
   if (isAcpHistory(provider)) {
     const model = aliases('model')
     return [
-      'day_utc,machine,account,project,session,model,reported_prompts,input,output,total,cache_read,cache_write,reasoning_output',
+      'day_utc,machine,account,project,session,model,records,input,output,total,cache_read,cache_write,reasoning_output,source',
       ...rows.map((row) =>
         [
           utcDay(Date.parse(row.day)),
@@ -184,7 +188,8 @@ export function redactedUsageCsv(provider: UsageHistoryProvider, rows: UsageDay[
           row.input + row.output,
           row.cached,
           row.cacheWrite,
-          row.reasoning
+          row.reasoning,
+          row.saved ? (provider === 'grok' ? 'saved_turn' : 'saved_response') : 'live_prompt'
         ].join(',')
       )
     ].join('\r\n')

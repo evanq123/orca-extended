@@ -31,6 +31,7 @@ export const SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY =
   'runtime.settings-changed-event.v1' as const
 // Why: hosts without it never computed their own usage; clients say to update instead of showing zeros.
 export const USAGE_ANALYTICS_RUNTIME_CAPABILITY = 'usage.analytics.v1' as const
+export const ACP_SAVED_USAGE_CAPABILITY = 'usage.acp-saved.v1' as const
 export const GROK_HISTORY_CAPABILITY = 'usage.grok-history.v1' as const
 export const ANTIGRAVITY_HISTORY_CAPABILITY = 'usage.antigravity-history.v1' as const
 export const CLAUDE_HISTORY_CAPABILITY = 'usage.claude-history.v1' as const
@@ -60,6 +61,7 @@ export const HOST_RUNTIME_CAPABILITIES = [
   USAGE_ANALYTICS_RUNTIME_CAPABILITY,
   CODEX_HISTORY_CAPABILITY,
   CLAUDE_HISTORY_CAPABILITY,
+  ACP_SAVED_USAGE_CAPABILITY,
   GROK_HISTORY_CAPABILITY,
   ANTIGRAVITY_HISTORY_CAPABILITY,
   HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY,

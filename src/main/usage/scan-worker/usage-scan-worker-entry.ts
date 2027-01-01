@@ -1,4 +1,5 @@
 import { isAcpHistory } from '#shared/agent-usage/analytics/codex-history'
+import { backfillAcpHistory } from '../../codex-history/acp-backfill'
 import { acpTrackingEnabled, recordEvents } from '../../codex-history/events'
 import { dashboard, forgetHost } from '../../codex-history/dashboard'
 import { recordCodexQuota } from '../../codex-history/quota'
@@ -68,12 +69,26 @@ function createProgressReporter(id: number): (count: number) => void {
   }
 }
 
-function runHistory(dir: string, task: HistoryTask): unknown {
+async function runHistory(
+  dir: string,
+  task: HistoryTask,
+  progress: (count: number) => void
+): Promise<unknown> {
   switch (task.kind) {
     case 'prompt':
       return recordEvents(dir, [task.event], task.provider, { serverTracking: task.serverTracking })
-    case 'dashboard':
+    case 'dashboard': {
+      if (
+        isAcpHistory(task.provider) &&
+        task.request &&
+        typeof task.request === 'object' &&
+        'kind' in task.request &&
+        task.request.kind === 'read'
+      ) {
+        await backfillAcpHistory(dir, task.provider, progress)
+      }
       return dashboard(dir, task.pairs, task.request, task.provider)
+    }
     case 'forget':
       return forgetHost(dir, task.host, task.provider)
     case 'summary':
@@ -82,6 +97,20 @@ function runHistory(dir: string, task: HistoryTask): unknown {
         !(task.serverTracking ?? acpTrackingEnabled(dir, task.provider))
       ) {
         return { version: 1, disabled: true }
+      }
+      if (
+        isAcpHistory(task.provider) &&
+        task.cursor &&
+        typeof task.cursor === 'object' &&
+        'includeSaved' in task.cursor &&
+        task.cursor.includeSaved === true &&
+        'cursor' in task.cursor
+      ) {
+        const cursor = cursorSchema.nullable().parse(task.cursor.cursor)
+        if (task.serverTracking) {
+          await backfillAcpHistory(dir, task.provider, progress, true)
+        }
+        return summaryPage(dir, cursor, task.provider, true)
       }
       return summaryPage(dir, cursorSchema.nullable().parse(task.cursor), task.provider)
     case 'record':
@@ -100,7 +129,10 @@ async function runRequest(
   onFilesScanned: (count: number) => void
 ): Promise<UsageScanWorkerValue> {
   if (request.operation === 'history') {
-    return { operation: 'history', result: runHistory(request.dir, request.task) }
+    return {
+      operation: 'history',
+      result: await runHistory(request.dir, request.task, onFilesScanned)
+    }
   }
   if (request.operation === 'splitCacheFile') {
     return {

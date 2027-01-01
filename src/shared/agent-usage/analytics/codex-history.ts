@@ -27,7 +27,7 @@ export type CodexGroup = CodexTotals & {
   root: string | null
 }
 export type CodexEvent = CodexGroup & { at: number; key: string }
-export type CodexDay = CodexGroup & { day: string; count: number; host: string }
+export type CodexDay = CodexGroup & { day: string; count: number; host: string; saved?: 0 | 1 }
 export type CodexWindow = {
   account: string
   window: string
@@ -52,6 +52,7 @@ export type HistoryHost = {
 }
 export type CodexDashboardData = {
   trackingEnabled?: boolean
+  backfillIncomplete?: boolean
   partial: boolean
   hosts: HistoryHost[]
   days: CodexDay[]

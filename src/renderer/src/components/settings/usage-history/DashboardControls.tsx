@@ -67,6 +67,10 @@ export function displayValue(
     return unknown
   }
   switch (dimension) {
+    case 'source':
+      return value === 'saved'
+        ? t('fork.stats.dashboard.savedRecords', 'Saved history')
+        : t('fork.stats.dashboard.liveRecords', 'Live prompts')
     case 'host':
       return hosts.find((host) => host.id === value)?.name ?? unknown
     case 'account':
@@ -103,7 +107,7 @@ export function metricLabels(t: Translate, provider: UsageHistoryProvider): Reco
     output: t('fork.stats.dashboard.output', 'Output'),
     reasoning: t('fork.stats.dashboard.reasoning', 'Reasoning output'),
     count: isAcpHistory(provider)
-      ? t('fork.stats.dashboard.reportedPrompts', 'Reported prompts')
+      ? t('fork.stats.dashboard.records', 'Records')
       : provider === 'claude'
         ? t('fork.stats.dashboard.turns', 'Turns')
         : t('fork.stats.dashboard.events', 'Events'),
