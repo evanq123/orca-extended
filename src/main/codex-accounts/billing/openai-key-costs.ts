@@ -72,7 +72,7 @@ const costs = lazyZodSchema(() =>
 
 // Never transmit the model key. Require both visible ends and a single match across ALL pages.
 function matchesKey(key: string, redaction: string): boolean {
-  const match = /^(sk-[a-zA-Z0-9_-]*)(?:\.{3,}|…|\*{3,})([a-zA-Z0-9_-]{3,})$/.exec(redaction)
+  const match = /^(sk-[a-zA-Z0-9_-]*)(?:\.{3,}|\u2026|\*{3,})([a-zA-Z0-9_-]{3,})$/.exec(redaction)
   return (
     !!match &&
     key.startsWith(match[1]) &&

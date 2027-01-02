@@ -1,5 +1,5 @@
 import { forkReleaseUrl } from '#shared/updater/fork-release'
-import { matchesLinuxAsset } from './releases/fork-linux'
+import { matchesNativeAsset } from './releases/fork-manifest'
 import { app } from 'electron'
 import {
   isMacInstallerReady,
@@ -113,10 +113,10 @@ export function registerAutoUpdaterHandlers({
     clearUserInitiatedCheck()
 
     const forkOffer = fork?.offer
-    if (fork && (!forkOffer || !matchesLinuxAsset(info, forkOffer))) {
+    if (fork && (!forkOffer || !matchesNativeAsset(info, forkOffer))) {
       clearAvailableUpdateContext()
       void sendCheckFailureStatus(
-        'Linux update metadata does not match the fork release.',
+        'Update metadata does not match the fork release.',
         wasUserInitiated,
         'event'
       )
@@ -284,7 +284,7 @@ export function registerAutoUpdaterHandlers({
       if (
         !fork.offer ||
         getKnownReleaseUrl() !== forkReleaseUrl(fork.offer.tag) ||
-        !matchesLinuxAsset(info, fork.offer)
+        !matchesNativeAsset(info, fork.offer)
       ) {
         handleDownloadErrorEvent(new Error('Downloaded update does not match the fork release.'))
         return

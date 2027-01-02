@@ -87,7 +87,7 @@ function parseClaudeUsageSourceRecord(
   }
   let parsed: ClaudeUsageSourceRecord
   try {
-    parsed = JSON.parse(line) as ClaudeUsageSourceRecord
+    parsed = JSON.parse(line)
   } catch {
     return null
   }

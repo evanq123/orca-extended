@@ -10,8 +10,8 @@ import {
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_OPTIONS_RUNTIME_CAPABILITY as WORKER_OPTIONS,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
-} from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
+import { orchestrationMigrationData } from '#shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../orchestration-error'
 import {
   assertWorkerOptionsSupported,
@@ -28,8 +28,8 @@ import {
   isReadyRemoteFederatedWorkerStartReceipt,
   parseRemoteFederatedWorkerStartReceipt
 } from './federated-attach-receipt'
-import { isWorkerStartTimeoutWithinTimerLimit } from '../../../../shared/orchestration/orchestration-timing-budgets'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { isWorkerStartTimeoutWithinTimerLimit } from '#shared/orchestration/orchestration-timing-budgets'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   federatedFailedReceipt,
   federatedFailedStartReason,

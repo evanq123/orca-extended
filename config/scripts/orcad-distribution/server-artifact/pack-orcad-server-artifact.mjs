@@ -273,7 +273,12 @@ export async function packOrcaServerArtifact({
   // A dark build's template must never ship as a server either.
   assertNotDarkBuild([templateDir])
   const name = orcaServerArtifactName(target)
-  const { version: appVersion } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const appVersion =
+    process.env.ORCA_LOCAL_BUILD_VERSION ||
+    JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+  if (!/^[a-zA-Z0-9.+-]+$/.test(appVersion)) {
+    throw new Error('Invalid server build version')
+  }
   const topDir = `orca-server-${appVersion}-${name.slice('orca-server-'.length)}`
   const stagingRoot = join(outDir, '.staging')
   const staging = join(stagingRoot, topDir)

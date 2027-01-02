@@ -21,7 +21,9 @@ assert.equal(process.env.PUBLISH_HOSTED, 'true')
 assert.match(GITHUB_RUN_ID, /^[1-9]\d*$/)
 const installers = ['linux', 'win32', 'darwin'].map((os) => forkAssetName(os, 'x64'))
 const feed = 'latest-linux.yml'
-const builds = [...installers, feed]
+const server = 'orca-server-linux-x64.tar.gz'
+const serverSums = 'orca-server-sha256sums.txt'
+const builds = [...installers, feed, server, serverSums, 'install-orca-server.sh']
 const complete = [...builds, 'fork-release.json', 'SHA512SUMS']
 const endpoint = `/releases/${DRAFT_ID}`
 const draft = api(endpoint)
@@ -66,7 +68,7 @@ async function download(asset, isPublic) {
     assert.ok(size <= asset.size)
     github.update(chunk)
     digest.update(chunk)
-    if (asset.name === feed) {
+    if (asset.name === feed || asset.name === serverSums) {
       assert.ok(size < 1024 * 1024)
       chunks.push(chunk)
     }
@@ -88,7 +90,7 @@ let sums = ''
 for (const name of builds) {
   const asset = assets.get(name)
   assert.ok(asset, `Missing ${name}`)
-  const jobName = `Build ${name === feed ? installers[0] : name}`
+  const jobName = `Build ${installers.includes(name) ? name : installers[0]}`
   assert.ok(
     jobs.some(
       (job) =>
@@ -108,7 +110,16 @@ for (const name of builds) {
   const sha512 = hash.toString('base64')
   sums += `${hash.toString('hex')}  ${name}\n`
   if (name !== feed) {
-    files.push({ name, size: asset.size, sha512 })
+    if (name === serverSums) {
+      const digest = assets.get(server).digest.slice(7)
+      assert.equal(bytes.toString(), `# Orca ${version} ${TAG}\n${digest}  ${server}\n`)
+    }
+    files.push({
+      name,
+      size: asset.size,
+      sha512,
+      ...(name === server ? { sha256: asset.digest.slice(7) } : {})
+    })
   } else {
     const metadata = JSON.parse(bytes)
     assert.equal(metadata.version, version)

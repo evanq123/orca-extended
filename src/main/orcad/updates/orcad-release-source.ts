@@ -1,14 +1,21 @@
 import {
   isPrereleaseAppVersion,
   isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
-import { readFetchResponseBytesWithinLimit } from '../../../shared/network/fetch-response-body'
-import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '../../../shared/updater/release-channel'
+} from '#shared/app-lifecycle/identity/app-version'
+import {
+  FetchResponseBodyTooLargeError,
+  readFetchResponseBytesWithinLimit
+} from '#shared/network/fetch-response-body'
+import { FORK_RELEASES, parseForkTag } from '#shared/updater/fork-release'
+import { parseForkIdentity } from '../../updater/releases/fork-manifest'
+import { findForkServerTag } from './orcad-fork-release'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
+import { updaterFailureText } from '#shared/updater/updater-failure-copy'
 import { GITHUB_RELEASE_STORAGE_HOSTS } from '../../updater/releases/github-release-storage-hosts'
 
 export const ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV = 'ORCA_TEST_ORCAD_UPDATE_RELEASE_BASE_URL'
 
-const DEFAULT_RELEASES_BASE_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases`
+const DEFAULT_RELEASES_BASE_URL = FORK_RELEASES
 const CHECKSUMS_FILENAME = 'orca-server-sha256sums.txt'
 const MAX_CHECKSUMS_BYTES = 64 * 1024
 const MAX_REDIRECT_HOPS = 10
@@ -29,7 +36,10 @@ export type OrcadReleaseTarget = {
 }
 
 /** Version alone is not identity: a tag can be republished, and two releases can list one checksum. */
-function isSameOrcadRelease(staged: OrcadReleaseTarget, checked: OrcadReleaseTarget): boolean {
+export function isSameOrcadRelease(
+  staged: OrcadReleaseTarget,
+  checked: OrcadReleaseTarget
+): boolean {
   return (
     staged.tag === checked.tag &&
     staged.version === checked.version &&
@@ -55,7 +65,7 @@ export async function stagedOrcadReleaseStands(
   )
 }
 
-export type OrcadReleaseResolution =
+type OrcadReleaseResolution =
   | { available: true; release: OrcadReleaseTarget }
   | { available: false; reason: 'not-published' | 'asset-missing' | 'non-stable-latest' }
 
@@ -74,6 +84,13 @@ function assertVerifiedReleaseUrl(url: URL, fixtureOrigin?: string): void {
       LOOPBACK_HOSTS.has(url.hostname) &&
       url.origin === fixtureOrigin
     : url.protocol === 'https:' && !url.port && GITHUB_RELEASE_HOSTS.has(url.hostname)
+  if (
+    !fixtureOrigin &&
+    url.hostname === 'github.com' &&
+    !url.href.startsWith(`${FORK_RELEASES}/`)
+  ) {
+    throw new Error('Expected a trusted GitHub release URL within the fork')
+  }
   if (!allowed || url.username || url.password) {
     throw new Error(
       `Refusing release URL (${url.protocol}//${url.host}): expected ${fixtureOrigin ? 'the isolated loopback fixture origin' : 'a trusted GitHub HTTPS release host'}.`
@@ -97,6 +114,12 @@ export function resolveOrcadReleaseBaseUrl(override?: string): {
     }
   }
   return { baseUrl: DEFAULT_RELEASES_BASE_URL }
+}
+
+/** A dropped connection says "terminated" or "fetch failed"; the person updating gets words, the log the cause. */
+export function releaseConnectionLost(cause: unknown): Error {
+  console.warn('[orcad] Lost the connection to the release server:', cause)
+  return new Error(updaterFailureText('updateServerUnreachable'), { cause })
 }
 
 export async function fetchWithVerifiedRedirects(
@@ -134,6 +157,9 @@ export async function fetchWithVerifiedRedirects(
         redirect: 'manual',
         signal
       })
+    } catch (error) {
+      options.signal?.throwIfAborted()
+      throw releaseConnectionLost(error)
     } finally {
       if (hopTimer) {
         clearTimeout(hopTimer)
@@ -200,7 +226,7 @@ async function resolveLatestStableTag(
   fixtureOrigin: string | undefined,
   signal: AbortSignal | undefined,
   fetcher?: typeof fetch
-): Promise<{ tag: string; version: string } | null> {
+): Promise<string | null> {
   const { response, finalUrl } = await fetchWithVerifiedRedirects(`${baseUrl}/latest`, {
     method: 'HEAD',
     fixtureOrigin,
@@ -227,23 +253,71 @@ async function resolveLatestStableTag(
     throw new Error(`Latest release redirect did not name a tag (${finalUrl}).`)
   }
   const tag = decodeURIComponent(encodedTag)
-  return { tag, version: releaseTagVersion(tag) }
+  return tag
 }
 
-export async function resolveOrcadReleaseTarget(options: {
+type ServerReleaseOptions = {
   arch: LinuxServerArch
   targetTag?: string
   baseUrlOverride?: string
   signal?: AbortSignal
   fetcher?: typeof fetch
-}): Promise<OrcadReleaseResolution> {
+}
+
+async function serverIdentity(
+  options: ServerReleaseOptions,
+  tag: string,
+  assetName: string,
+  downloadBase: string
+): Promise<
+  | Exclude<OrcadReleaseResolution, { available: true }>
+  | { available: true; version: string; sha256: string }
+> {
+  const { response } = await fetchWithVerifiedRedirects(
+    `${downloadBase}/fork-release.json`,
+    options
+  )
+  if (!response.ok) {
+    await response.body?.cancel()
+    if (response.status === 404) {
+      return { available: false, reason: 'not-published' }
+    }
+    throw new Error(`Failed to fetch fork manifest (HTTP ${response.status}).`)
+  }
+  const bytes = await readFetchResponseBytesWithinLimit(response, MAX_CHECKSUMS_BYTES)
+  const manifest = parseForkIdentity(JSON.parse(new TextDecoder().decode(bytes)), tag)
+  const { version } = manifest
+  const pin = options.targetTag?.trim()
+  if (pin && pin !== tag && normalizeTagToVersion(pin) !== version) {
+    throw new Error('Server pin and manifest disagree')
+  }
+  const files = manifest.files.filter((file) => file.name === assetName)
+  if (files.length === 0) {
+    return { available: false, reason: 'asset-missing' }
+  }
+  if (files.length !== 1 || !files[0].sha256) {
+    throw new Error('Missing or ambiguous server digest')
+  }
+  return { available: true, version, sha256: files[0].sha256 }
+}
+
+export async function resolveOrcadReleaseTarget(
+  options: ServerReleaseOptions
+): Promise<OrcadReleaseResolution> {
   options.signal?.throwIfAborted()
   const { baseUrl, fixtureOrigin } = resolveOrcadReleaseBaseUrl(options.baseUrlOverride)
   let tag: string
   let version: string
   if (options.targetTag) {
     tag = options.targetTag.trim()
-    version = releaseTagVersion(tag)
+    if (!fixtureOrigin && !parseForkTag(tag)) {
+      const pin = releaseTagVersion(tag)
+      const dated = await findForkServerTag(pin, options.fetcher ?? fetch, options.signal)
+      if (!dated) {
+        return { available: false, reason: 'not-published' }
+      }
+      tag = dated
+    }
   } else {
     const latest = await resolveLatestStableTag(
       baseUrl,
@@ -254,15 +328,28 @@ export async function resolveOrcadReleaseTarget(options: {
     if (!latest) {
       return { available: false, reason: 'not-published' }
     }
-    if (isPrereleaseAppVersion(latest.version)) {
-      return { available: false, reason: 'non-stable-latest' }
-    }
-    tag = latest.tag
-    version = latest.version
+    tag = latest
   }
 
   const assetName = orcadLinuxServerAssetName(options.arch)
   const downloadBase = `${baseUrl}/download/${encodeURIComponent(tag)}`
+  let boundSha: string | undefined
+  if (parseForkTag(tag)) {
+    const identity = await serverIdentity(options, tag, assetName, downloadBase)
+    if (!identity.available) {
+      return identity
+    }
+    version = identity.version
+    boundSha = identity.sha256
+  } else {
+    if (!fixtureOrigin) {
+      return { available: false, reason: 'non-stable-latest' }
+    }
+    version = releaseTagVersion(tag)
+    if (!options.targetTag && isPrereleaseAppVersion(version)) {
+      return { available: false, reason: 'non-stable-latest' }
+    }
+  }
   const checksumsUrl = `${downloadBase}/${CHECKSUMS_FILENAME}`
   const { response } = await fetchWithVerifiedRedirects(checksumsUrl, {
     method: 'GET',
@@ -279,11 +366,22 @@ export async function resolveOrcadReleaseTarget(options: {
     await response.body?.cancel().catch(() => undefined)
     throw new Error(`Failed to fetch ${CHECKSUMS_FILENAME} (HTTP ${response.status}).`)
   }
-  const text = new TextDecoder().decode(
-    await readFetchResponseBytesWithinLimit(response, MAX_CHECKSUMS_BYTES)
+  const bytes = await readFetchResponseBytesWithinLimit(response, MAX_CHECKSUMS_BYTES).catch(
+    (error: unknown) => {
+      options.signal?.throwIfAborted()
+      throw error instanceof FetchResponseBodyTooLargeError ? error : releaseConnectionLost(error)
+    }
   )
   options.signal?.throwIfAborted()
+  const text = new TextDecoder().decode(bytes)
   const expectedSha256 = parseOrcadSha256Sums(text, assetName)
+  if (
+    boundSha &&
+    (boundSha !== expectedSha256 ||
+      text !== `# Orca ${version} ${tag}\n${boundSha}  ${assetName}\n`)
+  ) {
+    throw new Error('Server checksum and fork manifest disagree')
+  }
   if (!expectedSha256) {
     return { available: false, reason: 'asset-missing' }
   }

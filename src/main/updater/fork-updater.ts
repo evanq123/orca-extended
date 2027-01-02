@@ -1,7 +1,7 @@
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { app } from 'electron'
 import { readLinuxPackageType } from './linux-package/linux-update-package-type'
-import { matchesLinuxAsset, rememberManagedUpdate } from './releases/fork-linux'
+import { rememberManagedUpdate } from './releases/fork-linux'
 import { parse } from 'yaml'
 import { FORK_REPO, forkReleaseUrl } from '#shared/updater/fork-release'
 import type { ReleaseBuild, ReleaseChannel } from '#shared/updater/release-channel'
@@ -13,11 +13,15 @@ import { AUTO_UPDATE_CHECK_INTERVAL_MS, ReleaseFeedPreflightError } from './life
 import { compareVersions } from './releases/updater-fallback'
 import { releaseSelectionPolicy } from './releases/updater-release-policy'
 import { toDelayedUpdate } from './releases/updater-release-delay'
-import { forkReleaseSchema, resolveForkRelease, type ForkManifest } from './releases/fork-manifest'
+import {
+  matchesNativeAsset,
+  forkReleaseSchema,
+  resolveForkRelease,
+  type ForkManifest
+} from './releases/fork-manifest'
 import { downloadForkInstaller } from './releases/fork-download'
 
 const api = `https://api.github.com/repos/${FORK_REPO}/releases`
-const native = process.platform === 'linux'
 
 async function load(url: string): Promise<Response> {
   const response = await getMainHttpClient().fetch(url, { signal: AbortSignal.timeout(12_000) })
@@ -102,13 +106,15 @@ export class ForkUpdater extends UpdaterSetup {
       this.updater.check.recordDelayedUpdate({ ...delay, releaseUrl: build.releaseUrl })
       return 'not-available'
     }
-    if (native) {
-      if (!process.env.APPIMAGE || (await readLinuxPackageType()) !== 'non-root') {
+    if (manifest.nativeAsset) {
+      const linux = process.platform === 'linux'
+      if (linux && (!process.env.APPIMAGE || (await readLinuxPackageType()) !== 'non-root')) {
         return 'not-available'
       }
-      const doc = parse(await (await load(`${feed}/latest-linux.yml`)).text(), { maxAliasCount: 0 })
-      if (!matchesLinuxAsset(doc, manifest)) {
-        throw new Error('Linux update metadata does not match the fork release.')
+      const metadata = linux ? 'latest-linux.yml' : 'latest-mac.yml'
+      const doc = parse(await (await load(`${feed}/${metadata}`)).text(), { maxAliasCount: 0 })
+      if (!matchesNativeAsset(doc, manifest)) {
+        throw new Error('Update metadata does not match the fork release.')
       }
     }
     if (!this.updater.check.attempts.isActive(attempt)) {
@@ -121,7 +127,7 @@ export class ForkUpdater extends UpdaterSetup {
   }
 
   async launch(attempt: number): Promise<unknown> {
-    if (native) {
+    if (this.offer?.nativeAsset) {
       return this.updater.check.launch(attempt)
     }
     if (!this.offer || !this.updater.check.attempts.isActive(attempt)) {
@@ -154,20 +160,23 @@ export class ForkUpdater extends UpdaterSetup {
     return undefined
   }
 
-  async prepareLinuxDownload(version: string): Promise<void> {
+  async prepareNativeDownload(version: string): Promise<void> {
     const { available, teamRules } = this.updater
     const offer = this.offer
     if (
-      !native ||
-      !offer ||
+      !offer?.nativeAsset ||
       offer.version !== version ||
       available.releaseUrl !== forkReleaseUrl(offer.tag) ||
-      !(await rememberManagedUpdate(offer)) ||
+      (process.platform === 'linux' && !(await rememberManagedUpdate(offer))) ||
       this.offer !== offer ||
       available.version !== version ||
       !teamRules.allows(version)
     ) {
       throw new Error('Cannot verify the fork update or save its receipt.')
+    }
+    if (process.platform === 'darwin') {
+      // The signed ZIP has no blockmap. Avoid fetching one from a different dated release.
+      this.updater.feed.autoUpdater().disableDifferentialDownload = true
     }
   }
 

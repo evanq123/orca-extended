@@ -41,7 +41,9 @@ export class QuitTimeInstall {
   isMacStagingDeferred(): boolean {
     return (
       process.platform === 'darwin' &&
-      (this.isMacStagingHeldForTeam ||
+      // Never give Squirrel a fork archive until the verified download is explicitly accepted.
+      (this.updater.feed.fork?.offer?.nativeAsset != null ||
+        this.isMacStagingHeldForTeam ||
         this.updater.settings.installMode === 'supervised-headless-serve')
     )
   }

@@ -66,11 +66,16 @@ it('checks the dated manifest before using the installer for the running host', 
   const name = forkAssetName(system, process.arch)
   expect(name).toBeTruthy()
   const file = { name, sha512: `${'a'.repeat(86)}==`, size: 1234567 }
+  const mac = system === 'darwin' && process.arch === 'arm64'
+  const managed = system === 'linux' || mac
+  const payload = mac ? { ...file, name: 'orca-macos-arm64.zip', size: 2345678 } : file
+  const files = mac ? [file, payload] : [file]
+  const metadata = mac ? 'latest-mac.yml' : 'latest-linux.yml'
   const info = {
     version,
-    files: [{ ...file, url: name }],
+    files: [{ ...payload, url: payload.name }],
     vendor: { daemonProtocolVersion: PROTOCOL_VERSION },
-    path: name,
+    path: payload.name,
     sha512: file.sha512
   }
   const release = {
@@ -79,7 +84,7 @@ it('checks the dated manifest before using the installer for the running host', 
     draft: false,
     prerelease: false,
     published_at: '2027-02-09T12:00:00Z',
-    assets: [file, { name: 'latest-linux.yml' }, { name: 'fork-release.json' }]
+    assets: [...files, { name: metadata }, { name: 'fork-release.json' }]
   }
   const url = forkDownloadFeed(tag)
   read.mockImplementation(async (request) => {
@@ -87,9 +92,9 @@ it('checks the dated manifest before using the installer for the running host', 
       return Response.json(release)
     }
     if (request === `${url}/fork-release.json`) {
-      return Response.json({ ...manifest, files: [file] })
+      return Response.json({ ...manifest, files })
     }
-    if (request === `${url}/latest-linux.yml`) {
+    if (request === `${url}/${metadata}`) {
       return Response.json(info)
     }
     throw new Error('Unexpected update source')
@@ -111,7 +116,7 @@ it('checks the dated manifest before using the installer for the running host', 
     version,
     releaseUrl: forkReleaseUrl(tag)
   })
-  if (system === 'linux') {
+  if (managed) {
     native.downloadUpdate.mockImplementationOnce(async () => {
       native.emit('update-downloaded', { ...info, sha512: 'wrong' })
       return []
@@ -119,11 +124,11 @@ it('checks the dated manifest before using the installer for the running host', 
   }
   updater.downloadUpdate()
   await vi.advanceTimersByTimeAsync(1)
-  expect(native.checkForUpdates).toHaveBeenCalledTimes(system === 'linux' ? 1 : 0)
-  expect(native.downloadUpdate).toHaveBeenCalledTimes(system === 'linux' ? 1 : 0)
-  expect(install).toHaveBeenCalledTimes(system === 'linux' ? 0 : 1)
+  expect(native.checkForUpdates).toHaveBeenCalledTimes(managed ? 1 : 0)
+  expect(native.downloadUpdate).toHaveBeenCalledTimes(managed ? 1 : 0)
+  expect(install).toHaveBeenCalledTimes(managed ? 0 : 1)
   expect(native.quitAndInstall).not.toHaveBeenCalled()
-  if (system === 'linux') {
+  if (managed) {
     expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', failurePhase: 'download' })
     native.emit('update-downloaded', info)
     updater.applyTeamPolicyBeforeQuit()
@@ -139,6 +144,6 @@ it('checks the dated manifest before using the installer for the running host', 
       version,
       releaseUrl: forkReleaseUrl(tag)
     })
-    expect(native.autoInstallOnAppQuit).toBe(true)
+    expect(native.autoInstallOnAppQuit).toBe(!mac)
   }
 })

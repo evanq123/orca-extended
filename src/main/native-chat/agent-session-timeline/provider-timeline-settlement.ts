@@ -68,7 +68,7 @@ export function endedProviderTimelineTurn(
 export type ProviderTimelineSettlementScope = { turnItemId: string } | 'session'
 
 /** Without ending, settle prompts only; running tools remain the provider’s responsibility. */
-export type ProviderTimelineSettlementEnding = {
+type ProviderTimelineSettlementEnding = {
   turns: readonly { identity: AgentJournalItemIdentity; itemId: string }[]
   end: ProviderTimelineTurnEnd
   /** Observed session-end time marks live subagents’ contact loss. */

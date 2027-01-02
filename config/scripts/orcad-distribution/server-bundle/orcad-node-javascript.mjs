@@ -66,7 +66,12 @@ export async function buildOrcadNodeJavaScript(outDir) {
   const children = await buildForkedChildren(outDir)
   const result = await buildOrcadEntry(join(outDir, ORCAD_SERVER_ENTRY_FILENAME))
   const cliResult = await buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
-  const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  const cliVersion =
+    process.env.ORCA_LOCAL_BUILD_VERSION ||
+    JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
+  if (!/^[a-zA-Z0-9.+-]+$/.test(cliVersion)) {
+    throw new Error('Invalid server build version')
+  }
   // Why commit: the stamp keys one serve-supervisor snapshot per build.
   const cliPackage = {
     type: 'commonjs',

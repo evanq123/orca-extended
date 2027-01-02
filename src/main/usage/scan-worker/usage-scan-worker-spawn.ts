@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs'
-import type { Worker } from 'node:worker_threads'
+import { access } from 'node:fs/promises'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -27,22 +26,33 @@ import {
 
 export const USAGE_SCAN_WORKER_ENTRY_FILENAME = 'usage-scan-worker-entry.js'
 
-function defaultWorkerFactory(): Worker {
+async function openClient(): Promise<UsageScanWorkerClient> {
   const workerPath = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     USAGE_SCAN_WORKER_ENTRY_FILENAME
   )
-  // Reject missing entries synchronously; never await a worker that cannot become ready.
-  if (!existsSync(workerPath)) {
-    throw new Error(`Usage scan worker entry not found: ${workerPath}`)
+  try {
+    await access(workerPath)
+  } catch (cause) {
+    throw new Error(`Usage scan worker entry not found: ${workerPath}`, { cause })
   }
-  return spawnWorkerThread(workerPath, { name: 'orca-usage-scan' })
+  return new UsageScanWorkerClient({
+    workerFactory: () => spawnWorkerThread(workerPath, { name: 'orca-usage-scan' })
+  })
 }
 
-let sharedClient: UsageScanWorkerClient | null = null
+let sharedClient: Promise<UsageScanWorkerClient> | null = null
 
-function getSharedClient(): UsageScanWorkerClient {
-  sharedClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
+function getSharedClient(): Promise<UsageScanWorkerClient> {
+  if (!sharedClient) {
+    const opening = openClient()
+    sharedClient = opening
+    void opening.catch(() => {
+      if (sharedClient === opening) {
+        sharedClient = null
+      }
+    })
+  }
   return sharedClient
 }
 
@@ -55,8 +65,10 @@ export function scanClaudeUsageFilesViaWorker(
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
   return scanClaudeUsageOnWorker(
-    (body) =>
-      getSharedClient().scan(body.providerId === 'claude' ? { ...body, profileDirs } : body),
+    async (body) =>
+      (await getSharedClient()).scan(
+        body.providerId === 'claude' ? { ...body, profileDirs } : body
+      ),
     worktrees,
     sourceCache
   )
@@ -69,7 +81,11 @@ export function scanCodexUsageFilesViaWorker(
   sessions: CodexUsageSession[]
   dailyAggregates: CodexUsageDailyAggregate[]
 }> {
-  return scanCodexUsageOnWorker((body) => getSharedClient().scan(body), worktrees, sourceCache)
+  return scanCodexUsageOnWorker(
+    async (body) => (await getSharedClient()).scan(body),
+    worktrees,
+    sourceCache
+  )
 }
 
 export function scanOpenCodeUsageDatabasesViaWorker(
@@ -81,8 +97,10 @@ export function scanOpenCodeUsageDatabasesViaWorker(
   dailyAggregates: OpenCodeUsageDailyAggregate[]
 }> {
   return scanOpenCodeUsageOnWorker(
-    (body) =>
-      getSharedClient().scan(body.providerId === 'opencode' ? { ...body, accountDataDirs } : body),
+    async (body) =>
+      (await getSharedClient()).scan(
+        body.providerId === 'opencode' ? { ...body, accountDataDirs } : body
+      ),
     worktrees,
     sourceCache
   )
@@ -95,18 +113,23 @@ export function scanMuseUsageFilesViaWorker(
   sessions: MuseUsageSession[]
   dailyAggregates: MuseUsageDailyAggregate[]
 }> {
-  return scanMuseUsageOnWorker((body) => getSharedClient().scan(body), worktrees, sourceCache)
+  return scanMuseUsageOnWorker(
+    async (body) => (await getSharedClient()).scan(body),
+    worktrees,
+    sourceCache
+  )
 }
 
 /** Split source records on the worker; return only report JSON and whether migration occurred. */
-export function splitUsageCacheFileViaWorker(
+export async function splitUsageCacheFileViaWorker(
   request: UsageCacheSplitRequest
 ): Promise<UsageCacheSplitResult> {
-  return getSharedClient().splitCacheFile(request)
+  return (await getSharedClient()).splitCacheFile(request)
 }
 
 export async function stopUsageScanWorker(): Promise<void> {
   const client = sharedClient
   sharedClient = null
-  await client?.dispose()
+  const opened = await client?.catch(() => null)
+  await opened?.dispose()
 }

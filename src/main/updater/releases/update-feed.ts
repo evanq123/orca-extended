@@ -13,7 +13,7 @@ export class UpdateFeed {
   // The desktop fork binds the offer to an immutable, platform-specific release manifest.
   fork?: Pick<
     ForkUpdater,
-    'pin' | 'launch' | 'offer' | 'prepareLinuxDownload' | 'downloadInstaller'
+    'pin' | 'launch' | 'offer' | 'prepareNativeDownload' | 'downloadInstaller'
   >
   private currentSource: FeedSource = 'release'
   private pinned = false

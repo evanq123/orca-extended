@@ -91,7 +91,7 @@ function localTitle(messages: string[]): string | null {
     if (!message.startsWith('User: ')) {
       continue
     }
-    for (const sentence of message.slice(6).split(/\n+|(?<=[.!?。])\s+/u)) {
+    for (const sentence of message.slice(6).split(/\n+|(?<=[.!?\u3002])\s+/u)) {
       if (!sentence.trim()) {
         continue
       }
