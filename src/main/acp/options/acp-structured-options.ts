@@ -1,4 +1,9 @@
-import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
+import {
+  acpEffortOption,
+  acpPermissionSelect,
+  acpSelectByCategory,
+  acpWithCurrentMode
+} from './acp-select-choices'
 import { AcpSharedPlanMode } from './acp-shared-plan-mode'
 import * as menu from './acp-model-menu'
 import { AcpSessionModelListing } from './acp-session-model-listing'
@@ -26,8 +31,11 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {
+    this.contextReport = dialect.contextReport
     this.sharedPlan = new AcpSharedPlanMode(dialect, () => this.configOptions)
   }
+
+  contextReport: AcpDialect['contextReport']
 
   private forkSupport: AgentSessionOptionsResult['forkSupport'] = 'unknown'
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
@@ -202,11 +210,19 @@ export class AcpStructuredOptions {
     return true
   }
 
-  adoptCurrentMode(modeId: string): void {
+  adoptCurrentMode(
+    modeId: string,
+    permissionValues?: Readonly<Partial<Record<string, string>>>
+  ): void {
     if (this.modes) {
       this.modes = { ...this.modes, currentModeId: modeId }
     }
-    this.configOptions = acpWithCurrentMode(this.configOptions, modeId) ?? this.configOptions
+    // A declared permission config is separate from modes, though ids such as `default` can overlap.
+    const permission = this.dialect.permissionConfig
+      ? null
+      : this.permissionSelect(permissionValues)
+    this.configOptions =
+      acpWithCurrentMode(this.configOptions, modeId, permission) ?? this.configOptions
     this.sharedPlan.note()
   }
 
@@ -317,6 +333,9 @@ export class AcpStructuredOptions {
     const hadSteer = this.hasSteerCommand
     this.hasSteerCommand = !!this.dialect.steerCommand && commands.some((c) => c.name === 'steer')
     this.reportedCommands = commands
+    const advertised = this.dialect.advertisedContextReport
+    this.contextReport =
+      this.dialect.contextReport ?? (advertised?.enabled(commands) ? advertised.command : undefined)
     this.commands = commands
       .filter((command) => !isAcpWithheldCommand(this.dialect, command.name))
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
@@ -382,14 +401,32 @@ export class AcpStructuredOptions {
   reportedPermissionMode = (
     values: Readonly<Partial<Record<string, string>>> | undefined
   ): string | null =>
-    this.sharedPlan.reportedPermissionMode(values, this.applied.get('permissionMode'))
+    this.sharedPlan.reportedPermissionMode(
+      values,
+      this.applied.get('permissionMode'),
+      this.permissionSelect(values)
+    )
 
   // Match the mode category rather than assuming an agent's config ID.
   modeConfigId = (): string => this.sharedPlan.modeConfigId()
 
-  permissionConfigId = (): string => this.sharedPlan.permissionConfigId()
+  private permissionCategory = (): string => this.dialect.permissionConfig?.category ?? 'mode'
 
-  hasPermissionConfigOption = (): boolean => this.sharedPlan.hasPermissionConfigOption()
+  private permissionSelect = (
+    values?: Readonly<Partial<Record<string, string>>>
+  ): SelectOption | null =>
+    acpPermissionSelect(
+      this.configOptions,
+      this.permissionCategory(),
+      this.dialect.permissionConfig?.defaultId,
+      values
+    )
+
+  permissionConfigId = (values?: Readonly<Partial<Record<string, string>>>): string =>
+    this.permissionSelect(values)?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+
+  hasPermissionConfigOption = (values?: Readonly<Partial<Record<string, string>>>): boolean =>
+    this.permissionSelect(values) !== null
 
   concreteModelId = (): string | undefined => {
     const { model, effort } = this.currentValues()

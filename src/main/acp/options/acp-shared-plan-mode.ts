@@ -62,7 +62,8 @@ export class AcpSharedPlanMode {
 
   reportedPermissionMode(
     values: Readonly<Partial<Record<string, string>>> | undefined,
-    appliedPermissionMode: string | undefined
+    appliedPermissionMode: string | undefined,
+    selected?: Extract<SessionConfigOption, { type: 'select' }> | null
   ): string | null {
     if (!values) {
       return appliedPermissionMode ?? null
@@ -70,7 +71,9 @@ export class AcpSharedPlanMode {
     const category = this.dialect.permissionConfig?.category ?? 'mode'
     const current = this.active()
       ? this.beforePlan
-      : acpSelectByCategory(this.configOptions(), category)?.currentValue
+      : selected !== undefined
+        ? selected?.currentValue
+        : acpSelectByCategory(this.configOptions(), category)?.currentValue
     return current
       ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
       : null
@@ -78,22 +81,5 @@ export class AcpSharedPlanMode {
 
   modeConfigId(): string {
     return acpSelectByCategory(this.configOptions(), 'mode')?.id ?? 'mode'
-  }
-
-  permissionConfigId(): string {
-    const category = this.dialect.permissionConfig?.category ?? 'mode'
-    return (
-      acpSelectByCategory(this.configOptions(), category)?.id ??
-      this.dialect.permissionConfig?.defaultId ??
-      'mode'
-    )
-  }
-
-  hasPermissionConfigOption(): boolean {
-    const options = this.configOptions()
-    const category = this.dialect.permissionConfig?.category ?? 'mode'
-    const defaultId = this.dialect.permissionConfig?.defaultId
-    const byId = defaultId ? options.find((entry) => entry.id === defaultId) : undefined
-    return acpSelectByCategory(options, category) !== null || byId?.type === 'select'
   }
 }

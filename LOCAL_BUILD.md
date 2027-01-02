@@ -52,7 +52,7 @@ The supervised, unmanaged standalone Linux x64 server checks this fork for stabl
 
 Download `install-orca-server.sh` from the same fork release, verify its SHA-512 against `SHA512SUMS` and run it with `--version` followed by the full dated tag to select that release. The verify-only workflow builds and exercises the archive against an isolated profile without uploading it. Use the matching private coordinator revision before approving publication.
 
-The mobile source tree follows the pinned upstream release exactly. Keep fork features in desktop and server code, retain protocol compatibility with stock clients and compare `git diff v1.4.329 -- mobile/` before submitting an upstream merge.
+The mobile source tree follows the pinned upstream release exactly. Keep fork features in desktop and server code, retain protocol compatibility with stock clients and compare `git diff v1.4.330 -- mobile/` before submitting an upstream merge.
 
 ### Hosted x64 release when Apple silicon is unavailable
 

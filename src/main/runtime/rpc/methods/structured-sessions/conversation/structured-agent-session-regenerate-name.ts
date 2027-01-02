@@ -2,7 +2,7 @@
 
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
-import { RegenerateNameParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
+import { OptionsParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const STRUCTURED_AGENT_SESSION_REGENERATE_NAME_METHODS = [
@@ -10,13 +10,11 @@ export const STRUCTURED_AGENT_SESSION_REGENERATE_NAME_METHODS = [
     name: 'agentSession.regenerateName',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: RegenerateNameParams,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: OptionsParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.regenerateName']> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      return {
-        accepted: host.mutations.regenerateConversationName(params.sessionId, params.conversation)
-      }
+      return { accepted: host.mutations.regenerateConversationName(params.sessionId) }
     }
   })
 ]

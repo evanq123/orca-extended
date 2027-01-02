@@ -1,4 +1,5 @@
 import { access } from 'node:fs/promises'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -19,23 +20,22 @@ import {
   scanCodexUsageOnWorker,
   scanMuseUsageOnWorker,
   scanOpenCodeUsageOnWorker,
-  UsageScanWorkerClient
+  UsageScanWorkerClient,
+  UsageScanWorkerUnavailableError
 } from './usage-scan-worker-client'
 
 // Keep built-entry layout and the shared singleton outside provider stores and the transport client.
 
 export const USAGE_SCAN_WORKER_ENTRY_FILENAME = 'usage-scan-worker-entry.js'
 
-async function openClient(): Promise<UsageScanWorkerClient> {
+async function openUsageScanWorker(): Promise<UsageScanWorkerClient> {
   const workerPath = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     USAGE_SCAN_WORKER_ENTRY_FILENAME
   )
-  try {
-    await access(workerPath)
-  } catch (cause) {
-    throw new Error(`Usage scan worker entry not found: ${workerPath}`, { cause })
-  }
+  await access(workerPath).catch(() => {
+    throw new UsageScanWorkerUnavailableError(`Usage scan worker entry not found: ${workerPath}`)
+  })
   return new UsageScanWorkerClient({
     workerFactory: () => spawnWorkerThread(workerPath, { name: 'orca-usage-scan' })
   })
@@ -45,13 +45,13 @@ let sharedClient: Promise<UsageScanWorkerClient> | null = null
 
 function getSharedClient(): Promise<UsageScanWorkerClient> {
   if (!sharedClient) {
-    const opening = openClient()
-    sharedClient = opening
-    void opening.catch(() => {
+    const opening = openUsageScanWorker().catch((error: unknown) => {
       if (sharedClient === opening) {
         sharedClient = null
       }
+      throw error
     })
+    sharedClient = opening
   }
   return sharedClient
 }
@@ -72,6 +72,18 @@ export function scanClaudeUsageFilesViaWorker(
     worktrees,
     sourceCache
   )
+}
+
+export async function readClaudeChatTurnUsageViaWorker(
+  turn: AutomationClaudeChatTurn,
+  profileDirs: string[]
+): Promise<ClaudeUsageSession | null> {
+  return (await getSharedClient()).readClaudeChatTurn({
+    operation: 'claudeChatTurn',
+    providerId: 'claude',
+    turn,
+    profileDirs
+  })
 }
 
 export function scanCodexUsageFilesViaWorker(
@@ -128,8 +140,8 @@ export async function splitUsageCacheFileViaWorker(
 }
 
 export async function stopUsageScanWorker(): Promise<void> {
-  const client = sharedClient
+  const opening = sharedClient
   sharedClient = null
-  const opened = await client?.catch(() => null)
-  await opened?.dispose()
+  const client = await opening?.catch(() => null)
+  await client?.dispose()
 }

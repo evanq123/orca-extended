@@ -5,10 +5,6 @@ import { z } from 'zod'
 import { OptionsParams } from './structured-agent-session-params'
 import { SessionId } from './structured-agent-session-identifiers'
 
-export const RegenerateNameParams = lazyZodSchema(() =>
-  OptionsParams.extend({ conversation: z.literal(true).optional() }).strict()
-)
-
 export const AdoptCodexThreadNamesParams = lazyZodSchema(() =>
   z.strictObject({ sessionIds: z.array(SessionId).min(1).max(1000) })
 )

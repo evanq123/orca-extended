@@ -14,6 +14,7 @@ import { launchAcceptsChoice } from '../../agent-session/options/launch/agent-se
 import { isNumericEffort } from '../../agent-session/options/model-catalog/terminal-effort-range'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
 import { isTerminalWrapperAgent } from './terminal-wrapper-launch'
+import { codexModelIdRefusal } from '../../agent-session/options/model-catalog/codex-provider-model'
 import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -98,10 +99,15 @@ export function checkAgentLaunchModelPreferences(
     return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
   }
 
-  const piRefusal =
-    args.agent === 'pi' && args.model ? piModelOptionIdRefusal(args.model) : undefined
-  if (piRefusal) {
-    return refuse('invalid_argument', piRefusal)
+  const modelIdRefusal = args.model
+    ? args.agent === 'pi'
+      ? piModelOptionIdRefusal(args.model)
+      : args.agent === 'codex'
+        ? codexModelIdRefusal(args.model)
+        : undefined
+    : undefined
+  if (modelIdRefusal) {
+    return refuse('invalid_argument', modelIdRefusal)
   }
 
   const selection = catalogPreferences(args, catalog)

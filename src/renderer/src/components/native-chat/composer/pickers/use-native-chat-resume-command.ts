@@ -1,21 +1,10 @@
 import { useCallback, useContext, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { appStoreActions } from '@/store/actions'
-import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
-import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import {
-  executionHostIdForStructuredTarget,
-  findChatTabOnHost
-} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { requestTerminalTabRename } from '@/lib/workspace/tabs/terminal-tab-rename-request'
-import { regenerateStructuredAgentSessionName } from '@/runtime/native-chat/naming/structured-agent-session-name-regeneration'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { SlashCommandSuggestion } from '#shared/native-chat/input/commands/native-chat-slash-commands'
 import {
   NATIVE_CHAT_RESUME_COMMAND,
-  parseChatRename,
-  type ChatRenameCommand,
   withNativeChatOrcaCommands
 } from '#shared/native-chat/input/commands/native-chat-orca-commands'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
@@ -38,23 +27,14 @@ const FORK_DRAFT = /^\/fork(?:\s+([\s\S]*))?$/i
 const FORK_DRAFT_MATCH = /^\s*\/fork(?:\s|$)/i
 const MCP_DRAFT = /^\/mcp\s*$/i
 
-/** Orca’s /resume, /usage, /fork and /rename rows in this app’s words. */
+/** Orca’s /resume, /usage and /fork rows in this app’s words. */
 export function withNativeChatResumeCommand(
   commands: readonly SlashCommandSuggestion[],
   accountUsage = false,
   fork = false,
-  t: Translate = translate,
-  allowRename = true
+  t: Translate = translate
 ): SlashCommandSuggestion[] {
   return withNativeChatOrcaCommands(commands, {
-    ...(allowRename
-      ? {
-          rename: t(
-            'components.native-chat.rename.description',
-            'Rename this chat or use auto to name it from the full conversation'
-          )
-        }
-      : {}),
     resume: t('components.native-chat.resumeCommand.description', 'Open Agent Session History'),
     resumeArgumentHint: t('components.native-chat.resumeCommand.argumentHint', '[search]'),
     ...(accountUsage
@@ -87,7 +67,7 @@ function parseNativeChatResumeDraft(draft: string): string | null {
 
 export type NativeChatResumeCommand = {
   matchesDraft: (draft: string) => boolean
-  /** Returns false when the draft belongs to the agent. */
+  /** Opens Session History for a `/resume` draft; false means the draft is not Orca's. */
   consume: (draft: string) => boolean
   /** Choosing the draft-leading Orca row runs it; mid-prompt it stays an ordinary completion. */
   interceptPick: <TItem extends NativeChatPickerItem>(
@@ -95,20 +75,15 @@ export type NativeChatResumeCommand = {
   ) => (item: TItem) => void
 }
 
-type NativeChatCommandArgs = {
+/** In a structured chat, `/resume [search]` opens its Session History and `/fork` forks it; neither
+ *  reaches the agent. */
+export function useNativeChatResumeCommand(args: {
   structuredTransport:
     | Pick<
         NativeChatStructuredComposerTransport,
-        | 'sessionId'
-        | 'runtimeEnvironmentId'
-        | 'sessionPending'
-        | 'worktreeId'
-        | 'accountUsage'
-        | 'fork'
-        | 'mcpPanel'
+        'worktreeId' | 'accountUsage' | 'fork' | 'mcpPanel'
       >
     | undefined
-  allowRename: boolean
   agent: AgentType
   terminalTabId: string
   /** Picked skills still reach the agent, even when named resume. */
@@ -120,84 +95,7 @@ type NativeChatCommandArgs = {
     setActiveSuggestion: Dispatch<SetStateAction<number>>
   }
   setNotice: (notice: string | null) => void
-}
-
-function useChatRenameCommand(
-  { structuredTransport, allowRename, terminalTabId, setNotice }: NativeChatCommandArgs,
-  openPanel: (rest: string, panel: { open: () => void } | undefined) => void
-) {
-  const structuredWorktreeId = structuredTransport?.worktreeId
-  const blocked = useMemberChatReason(
-    useBotForWorkspace(structuredWorktreeId ?? null),
-    structuredTransport?.sessionId ?? null
-  )
-  return useCallback(
-    (command: ChatRenameCommand) => {
-      if (blocked) {
-        setNotice(blocked)
-        return
-      }
-      const state = useAppStore.getState()
-      const workspace =
-        structuredWorktreeId ?? findNativeChatTabOwnerWorktreeId(state, terminalTabId)
-      const environmentId = structuredTransport?.runtimeEnvironmentId
-      const target = environmentId
-        ? { kind: 'environment' as const, environmentId }
-        : { kind: 'local' as const }
-      const tab =
-        workspace && structuredTransport?.sessionId
-          ? findChatTabOnHost(
-              state,
-              workspace,
-              structuredTransport.sessionId,
-              executionHostIdForStructuredTarget(target)
-            )
-          : undefined
-      if (!allowRename || !tab || !structuredTransport || structuredTransport.sessionPending) {
-        setNotice(
-          translate('components.native-chat.rename.unavailable', 'Open a saved chat to rename it.')
-        )
-        return
-      }
-      if (command.kind === 'empty') {
-        setNotice(translate('components.native-chat.rename.empty', 'Enter a chat name.'))
-        return
-      }
-      openPanel('', undefined)
-      if (command.kind === 'edit') {
-        requestTerminalTabRename(tab.id)
-      } else if (command.kind === 'name') {
-        appStoreActions.setTabCustomTitle(tab.id, command.name)
-      } else {
-        void regenerateStructuredAgentSessionName(target, structuredTransport.sessionId, true).then(
-          (accepted) => {
-            if (!accepted) {
-              setNotice(
-                translate(
-                  'components.native-chat.rename.failed',
-                  'Could not start naming. Check the connection and update the chat host.'
-                )
-              )
-            }
-          }
-        )
-      }
-    },
-    [
-      allowRename,
-      blocked,
-      openPanel,
-      setNotice,
-      structuredTransport,
-      structuredWorktreeId,
-      terminalTabId
-    ]
-  )
-}
-
-/** In a structured chat, `/resume [search]` opens its Session History and `/fork` forks it; neither
- *  reaches the agent. */
-export function useNativeChatResumeCommand(args: NativeChatCommandArgs): NativeChatResumeCommand {
+}): NativeChatResumeCommand {
   const { structuredTransport, agent, terminalTabId } = args
   const { autocomplete, isPickedSkill, clearSkillOrigin } = args.picker
   const { textareaRef, setDraft, setCaret, setActiveSuggestion } = args.editor
@@ -227,8 +125,6 @@ export function useNativeChatResumeCommand(args: NativeChatCommandArgs): NativeC
     },
     [setDraft, setCaret, setActiveSuggestion, setNotice, textareaRef]
   )
-
-  const runRename = useChatRenameCommand(args, openPanel)
 
   const runFork = useCallback(
     (draft: string): void => {
@@ -311,8 +207,7 @@ export function useNativeChatResumeCommand(args: NativeChatCommandArgs): NativeC
   const matchesDraft = useCallback(
     (draft: string): boolean =>
       structured &&
-      (parseChatRename(draft) !== null ||
-        parseNativeChatResumeDraft(draft) !== null ||
+      (parseNativeChatResumeDraft(draft) !== null ||
         (usage !== undefined && /^\/usage\s*$/i.test(draft)) ||
         // Before goal mode too, so `/mcp` never becomes an objective.
         (mcp !== undefined && MCP_DRAFT.test(draft)) ||
@@ -325,10 +220,7 @@ export function useNativeChatResumeCommand(args: NativeChatCommandArgs): NativeC
       if (!matchesDraft(draft)) {
         return false
       }
-      const rename = parseChatRename(draft)
-      if (rename) {
-        runRename(rename)
-      } else if (/^\/usage\s*$/i.test(draft)) {
+      if (/^\/usage\s*$/i.test(draft)) {
         openPanel('', usage)
       } else if (MCP_DRAFT.test(draft)) {
         openPanel('', mcp)
@@ -339,7 +231,7 @@ export function useNativeChatResumeCommand(args: NativeChatCommandArgs): NativeC
       }
       return true
     },
-    [fork, matchesDraft, mcp, open, openPanel, runFork, runRename, usage]
+    [fork, matchesDraft, mcp, open, openPanel, runFork, usage]
   )
 
   const interceptPick = useCallback(
@@ -349,7 +241,6 @@ export function useNativeChatResumeCommand(args: NativeChatCommandArgs): NativeC
         // An explicit Orca command pick overrides an earlier same-named skill pick.
         if (leading && item.kind === 'command' && item.orcaOwned) {
           if (
-            item.name !== 'rename' &&
             item.name !== 'resume' &&
             !(item.name === 'usage' && usage) &&
             !(item.name === 'mcp' && mcp) &&
@@ -360,14 +251,6 @@ export function useNativeChatResumeCommand(args: NativeChatCommandArgs): NativeC
           }
           clearSkillOrigin()
           const rest = textAfterPickedCommand(textareaRef.current, item).trimStart()
-          if (item.name === 'rename') {
-            const command = parseChatRename(textareaRef.current?.value ?? '')
-            if (!command && rest) {
-              return pick(item)
-            }
-            runRename(command ?? { kind: 'edit' })
-            return
-          }
           if (item.name === 'usage' || item.name === 'mcp') {
             openPanel(rest, item.name === 'usage' ? usage : mcp)
             return
@@ -388,18 +271,7 @@ export function useNativeChatResumeCommand(args: NativeChatCommandArgs): NativeC
         }
         pick(item)
       },
-    [
-      autocomplete,
-      clearSkillOrigin,
-      fork,
-      mcp,
-      open,
-      openPanel,
-      runFork,
-      runRename,
-      textareaRef,
-      usage
-    ]
+    [autocomplete, clearSkillOrigin, fork, mcp, open, openPanel, runFork, textareaRef, usage]
   )
 
   return { consume, interceptPick, matchesDraft }

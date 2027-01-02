@@ -3,12 +3,15 @@ import {
   withoutBlockedFullAccessSpawn
 } from '../permissions/agent-full-access-args'
 import { isAgentFullAccessBlocked } from '../permissions/agent-full-access-policy'
+import { argvPromptSeparator } from './argv-prompt-separator'
 import { getAgentForkArgv, getAgentResumeArgv } from './agent-resume-argv'
 import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent
 } from '../../agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import { withCustomAgentLaunch } from '../../agent-session/lifecycle/resume/custom-agent-resume'
+import type { CustomCliAgentConfig } from '../custom-cli-agents'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import {
   launchesStockMuse,
@@ -30,6 +33,7 @@ import {
   peelRecordedAgentCommand,
   resolveAntigravityLiveResumeBaseCommand
 } from './antigravity-live-resume-model'
+import { withLiveClaudeModel } from './claude-live-resume-model'
 import { withPowerShellCallOperator } from './powershell-call-operator'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -51,12 +55,16 @@ const OPENS_SESSION_BY_PATH: ReadonlySet<TuiAgent> = new Set(['pi', 'prime-agent
 export function buildAgentResumeStartupPlan(requested: {
   agent: ResumableTuiAgent
   providerSession: AgentProviderSessionMetadata
+  /** One launch only. Restoring the saved command must never replay the task. */
+  workerBrief?: string
   cmdOverrides: Partial<Record<TuiAgent, string>>
   platform: NodeJS.Platform
   shell?: AgentStartupShell
   agentArgs?: string | null
   agentEnv?: Record<string, string> | null
   agentCommand?: string | null
+  /** The launch host's custom agents; unset reads this process's own Settings. */
+  customCliAgents?: readonly CustomCliAgentConfig[]
   ompResumeFilePath?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
   listedEfforts?: readonly string[]
@@ -82,7 +90,11 @@ export function buildAgentResumeStartupPlan(requested: {
   typedLineShell?: string
 }): AgentStartupPlan | null {
   const shell = resolveStartupShell(requested.platform, requested.shell)
-  const args = withoutBlockedFullAccess(requested, {
+  const launch = withCustomAgentLaunch(requested, shell)
+  if (!launch) {
+    return null
+  }
+  const args = withoutBlockedFullAccess(launch, {
     agent: requested.agent,
     platform: requested.platform,
     shell
@@ -123,7 +135,9 @@ export function buildAgentResumeStartupPlan(requested: {
   const recorded =
     args.agent === 'codex' && (explicitlyAsks || (!args.fork && !isAgentFullAccessBlocked()))
       ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
-      : args
+      : args.agent === 'claude'
+        ? withLiveClaudeModel(args, args.providerSession.model, shell)
+        : args
   const resolvedAgentCommand = recorded.agentCommand?.trim()
   if (
     args.agent === 'openmuse' &&
@@ -193,6 +207,11 @@ export function buildAgentResumeStartupPlan(requested: {
   if (!baseCommand.ok) {
     return null
   }
+  const brief = args.agent === 'codebuddy' && args.workerBrief
+  // An override that ended option parsing would turn --resume itself into prompt text.
+  if (brief && !argvPromptSeparator(args.agent, baseCommand.command, recorded.agentArgs, shell)) {
+    return null
+  }
   // The applied effort replaces the one the session last reported, so Claude gets a single --effort.
   const effectiveResumeArgv =
     overridesSession && args.providerSession.effort && 'effort' in baseCommand.appliedSessionOptions
@@ -222,7 +241,7 @@ export function buildAgentResumeStartupPlan(requested: {
         command: buildAgentResumeLaunchCommand(
           args.agent,
           suppressedCommand,
-          argv,
+          brief ? [...argv, '--', brief] : argv,
           shell,
           args.keepForkArg
         )

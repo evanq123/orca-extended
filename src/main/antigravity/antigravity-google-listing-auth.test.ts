@@ -51,12 +51,10 @@ it('authenticates personal Google discovery only when a stored login is confirme
       oauthPresent: true
     }
   })
-  expect(signedIn.start).toHaveBeenCalledWith(
-    expect.objectContaining({
-      authMethodId: 'oauth-personal',
-      authenticateBeforeSession: true
-    })
-  )
+  expect(signedIn.start.mock.calls[0]?.[0]).toMatchObject({
+    authMethodId: 'oauth-personal',
+    authenticateBeforeSession: true
+  })
 })
 
 it('never authenticates personal Google discovery when no stored login is confirmed', async () => {

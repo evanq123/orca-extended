@@ -9,6 +9,8 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import { storedApiKey } from '../../../codex-accounts/credentials/codex-api-key'
 import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { codexProvidersRunningSignedOut } from './codex-model-provider-config'
+import { labelFromModelId } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 
@@ -23,6 +25,10 @@ type CodexConfiguredLaunchDefaults = {
   hostCredentials?: boolean
   authCredentialStore?: string
   usesLocalModelCatalog?: true
+  modelProviders?: ReadonlyMap<string, string>
+  signedOutProviders?: ReadonlyMap<string, string | null>
+  /** The provider Codex starts on, when config names one other than OpenAI. */
+  ownProvider?: string
 }
 
 const workloadMarkers = [
@@ -104,6 +110,26 @@ function configuredText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
+function configuredModelProviders(providers: unknown): Map<string, string> {
+  const names = new Map<string, string>()
+  if (typeof providers === 'object' && providers !== null && !Array.isArray(providers)) {
+    for (const [id, provider] of Object.entries(providers)) {
+      if (
+        id !== 'openai' &&
+        typeof provider === 'object' &&
+        provider !== null &&
+        'name' in provider
+      ) {
+        const name = configuredText(provider.name)
+        if (name) {
+          names.set(id, name)
+        }
+      }
+    }
+  }
+  return names
+}
+
 export async function readCodexConfiguredLaunchDefaults(
   connection: Pick<CodexAppServerConnection, 'request'>,
   timeoutMs: number | null = CONFIG_READ_TIMEOUT_MS,
@@ -138,6 +164,7 @@ export async function readCodexConfiguredLaunchDefaults(
         : null
     const modelCatalogJson =
       'model_catalog_json' in config ? configuredText(config.model_catalog_json) : null
+    const ownProvider = 'model_provider' in config ? configuredText(config.model_provider) : null
     return {
       hostCredentials:
         'model_provider' in config &&
@@ -149,7 +176,14 @@ export async function readCodexConfiguredLaunchDefaults(
       ...(modelCatalogJson ? { usesLocalModelCatalog: true as const } : {}),
       model: 'model' in config ? configuredText(config.model) : null,
       effort:
-        'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null
+        'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null,
+      ...(ownProvider && ownProvider !== 'openai' ? { ownProvider } : {}),
+      ...('model_providers' in config
+        ? {
+            modelProviders: configuredModelProviders(config.model_providers),
+            signedOutProviders: codexProvidersRunningSignedOut(config.model_providers)
+          }
+        : {})
     }
   } catch {
     // Refusal and transport failure leave configuration unknown.
@@ -162,15 +196,31 @@ export function applyCodexConfiguredLaunchDefaults(
   models: AgentSessionModelOption[],
   configured: CodexConfiguredLaunchDefaults | null
 ): AgentSessionModelOption[] {
-  const configuredModel = configured?.model
-    ? models.find((model) => model.id === configured.model)
+  const configuredId = configured?.model
+  const configuredModel = configuredId
+    ? models.find((model) => model.id === configuredId)
     : undefined
-  if (configured?.model && !configuredModel) {
+  if (configuredId && !configuredModel) {
     // Codex runs a configured model the listing omits, so no listed row is what a launch runs.
-    return models.map(({ defaultFastMode: _priorFast, ...model }) => ({
+    const listed = models.map(({ defaultFastMode: _priorFast, ...model }) => ({
       ...model,
       isDefault: false
     }))
+    if (!configured?.ownProvider) {
+      return listed
+    }
+    // Codex never lists another provider's models, so config is the only proof of this one.
+    return [
+      ...listed,
+      {
+        id: configuredId,
+        label: labelFromModelId(configuredId),
+        isDefault: true,
+        efforts: [],
+        declaredDefaultEffort: null,
+        effortsKnown: false
+      }
+    ]
   }
   const defaultModel = configuredModel ?? models.find((model) => model.isDefault)
   const effort = configured?.effort ?? null

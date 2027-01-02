@@ -153,6 +153,19 @@ export class AgentSessionRecordStore {
   )
   moveChat = (move: ChatMoveCommand) => this.transactions.command({ kind: 'chat-move', move })
   chatMove = (id: string) => readSavedMove(id, this.state.unreadableRecords.get(id)?.raw)?.move
+  /** The copies here that still point at a chat which has moved on. */
+  copiesOfMovedChat = (installationId: string, sessionId: string) =>
+    [...this.state.unreadableRecords.keys()]
+      .flatMap((id) => this.chatMove(id) ?? [])
+      .filter(
+        ({ targetInstallationId: to, targetSessionId, state }) =>
+          state === 'moved' && to === installationId && targetSessionId === sessionId
+      )
+  /** The chats here that are locked for the move of their bot. */
+  chatsLockedForBot = (botMove: string) =>
+    [...this.state.unreadableRecords.keys()]
+      .flatMap((id) => this.chatMove(id) ?? [])
+      .filter((move) => move.state === 'locked' && move.botMove === botMove)
   workspaceChatStatus = (id: string, operation: 'sleep' | 'retain') =>
     workspaceChatStatus(this.state, id, operation)
   private movedChats = () =>
@@ -196,6 +209,17 @@ export class AgentSessionRecordStore {
   /** Include unreadable records in presence queries. */
   listHeldSessionIds = (): string[] => heldAgentSessionIds(this.state)
 
+  /** Cancelling a pending transfer restores the original chat and its launch folder. */
+  retainedLaunchDirectory = (id: string): string | undefined => {
+    const { records, unreadableRecords } = this.state
+    const record = records.get(id)
+    if (record) {
+      return record.launchDirectory
+    }
+    const saved = readSavedMove(id, unreadableRecords.get(id)?.raw)
+    return saved?.move.state === 'locked' ? saved.restored.launchDirectory : undefined
+  }
+
   /** Includes unreadable rows; workspace cleanup can delete the last chat. */
   holdsRecords = (): boolean => this.state.records.size > 0 || this.state.unreadableRecords.size > 0
 
@@ -215,6 +239,8 @@ export class AgentSessionRecordStore {
   setUserConversationName: SetAgentSessionStoreUserName = (sessionId, name, write, expectation) =>
     this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now(), expectation })
 
+  userNameVersion = (sessionId: string): number => this.transactions.userNameVersion(sessionId)
+
   // A teammate's Home keeps the title reads give it: never renamed.
   compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
     this.titles.isHome(id) ? Promise.resolve(null) : this.nameIfCurrent(id, ...rest)
@@ -224,14 +250,15 @@ export class AgentSessionRecordStore {
     name,
     expected,
     contextId = null,
-    pinFromSource
+    options
   ) =>
     this.updateRecord(id, {
       kind: 'name-if-current',
       name,
       expected,
       contextId,
-      pinFromSource,
+      allowUserSource: options?.allowUserSource,
+      expectedUserNameVersion: options?.expectedUserNameVersion,
       now: Date.now()
     })
 
@@ -240,6 +267,16 @@ export class AgentSessionRecordStore {
 
   /** Unreadable records still count as present and can never grant writers. */
   isSessionUnreadable = (sessionId: string): boolean => this.state.unreadableRecords.has(sessionId)
+
+  /** An unreadable chat in the current schema with no saved placement never ran under a daemon. */
+  holdsUnreadablePlacement = (): boolean =>
+    [...this.state.unreadableRecords.values()].some(
+      ({ reason, raw }) =>
+        reason === 'unsupported_schema' ||
+        typeof raw !== 'object' ||
+        raw === null ||
+        Object.hasOwn(raw, 'lastRunPlacement')
+    )
 
   readonly founding: ReturnType<typeof createAgentSessionFoundingStore>
 

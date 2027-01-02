@@ -128,10 +128,10 @@ jobs:
           --maxWorkers=2
       - name: Check budget permissions and account isolation
         run: pnpm test src/main/agent-usage/plugin-budgets.test.ts --maxWorkers=2
-      - name: Check chat naming, transcript privacy and DSH model switch recovery
+      - name: Check settings validation, record store and DSH model switch recovery
         run: >-
           pnpm test
-          src/main/native-chat/agent-session-journal/items/journal-items-by-kind-preview-page.test.ts
+          src/main/ipc/settings/settings-set-validation.test.ts
           src/main/runtime/agent-session/records/agent-session-record-store.test.ts
           src/main/acp/acp-dialects/dsh-dialect.test.ts
           --maxWorkers=2

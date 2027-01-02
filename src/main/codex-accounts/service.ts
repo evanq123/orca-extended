@@ -35,7 +35,7 @@ import type {
 import { toCodexManagedAccountSummary } from './account-management/codex-account-service-types'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
-import { createSignInTracker } from '../telemetry/account-sign-in-telemetry'
+import { createSignInTracker, type PendingSignIn } from '../telemetry/account-sign-in-telemetry'
 
 export class CodexAccountService {
   // Serialize settings read-modify-write operations to prevent overlapping account changes losing updates.
@@ -48,7 +48,7 @@ export class CodexAccountService {
   private readonly renameListeners = new Set<() => void>()
   private pendingLoginUrl: string | null = null
   private readonly pendingLoginUrlListeners = new Set<(url: string | null) => void>()
-  private openWslLoginUrl: ((url: string) => void) | null = null
+  private openLoginUrl: ((url: string) => void) | null = null
   private readonly signIn = createSignInTracker(
     'codex',
     () => this.store.getSettings().codexManagedAccounts
@@ -120,7 +120,6 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       managedHomePaths: this.managedHomePaths,
       managedHomes: this.managedHomes,
-      login: (managedHomePath) => this.runCodexLogin(managedHomePath),
       onAccountReauthenticated: lifecycle.onAccountReauthenticated
     })
     // Host homes finish within this tick; a WSL home's check runs in the distro, off the main thread.
@@ -141,12 +140,13 @@ export class CodexAccountService {
   }
 
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin(true)
+    const attempt = this.signIn.begin()
     const way = target?.copyLink ? 'copy_link' : 'browser'
-    const login = (home: string) => this.runCodexLogin(home, undefined, target?.copyLink)
-    return this.serializeMutation(() =>
-      this.signIn.watch(way, target ?? {}, this.registration.add(target, login))
+    const login = (home: string) => this.runCodexLogin(attempt, home, undefined, target?.copyLink)
+    const queued = this.serializeMutation(() =>
+      attempt.watch(way, target ?? {}, () => this.registration.add(target, login))
     )
+    return queued.finally(attempt.end)
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a device code opened on another device. */
@@ -154,14 +154,16 @@ export class CodexAccountService {
     channel: HostAccountSignInChannel,
     accountId?: string
   ): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin(true)
-    const login = (home: string): Promise<void> => this.runCodexLogin(home, channel)
-    return this.serializeMutation(() => {
-      const done = accountId
-        ? this.registration.reauthenticate(accountId, undefined, login)
-        : this.registration.add({ runtime: 'host' }, login)
-      return this.signIn.watch('device', { accountId }, done, channel)
+    const attempt = this.signIn.begin()
+    const login = (home: string): Promise<void> => this.runCodexLogin(attempt, home, channel)
+    const queued = this.serializeMutation(() => {
+      const done = () =>
+        accountId
+          ? this.registration.reauthenticate(accountId, undefined, login)
+          : this.registration.add({ runtime: 'host' }, login)
+      return attempt.watch('device', { accountId }, done, channel)
     })
+    return queued.finally(attempt.end)
   }
 
   cancelPendingLogin(): boolean {
@@ -181,9 +183,9 @@ export class CodexAccountService {
     }
   }
 
-  /** The desktop supplies a WSL link opener; orcad leaves it unset. */
-  setWslLoginUrlOpener(opener: ((url: string) => void) | null): void {
-    this.openWslLoginUrl = opener
+  /** The desktop supplies a link opener; orcad leaves it unset. */
+  setLoginUrlOpener(opener: ((url: string) => void) | null): void {
+    this.openLoginUrl = opener
   }
 
   private setPendingLoginUrl(url: string | null): void {
@@ -209,9 +211,11 @@ export class CodexAccountService {
     accountId: string,
     options?: CodexAccountReauthenticateOptions
   ): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin(true)
-    const run = () => this.registration.reauthenticate(accountId, options)
-    return this.serializeMutation(() => this.signIn.watch('browser', { accountId }, run()))
+    const attempt = this.signIn.begin()
+    const login = (home: string) => this.runCodexLogin(attempt, home)
+    const run = () => this.registration.reauthenticate(accountId, options, login)
+    const queued = this.serializeMutation(() => attempt.watch('browser', { accountId }, run))
+    return queued.finally(attempt.end)
   }
 
   async removeAccount(accountId: string): Promise<CodexRateLimitAccountsState> {
@@ -289,34 +293,30 @@ export class CodexAccountService {
   }
 
   private async runCodexLogin(
+    attempt: PendingSignIn,
     managedHomePath: string,
     deviceChannel?: HostAccountSignInChannel,
     copyLink = false
   ): Promise<void> {
+    attempt.check()
     // A device flow cancelled while queued must never spawn a login.
     if (deviceChannel?.signal.aborted) {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     }
-    // Capture this login so a late abort cannot cancel a newer flow.
-    let cancelThisLogin: (() => boolean) | null = null
-    const cancelForChannel = (): void => {
-      cancelThisLogin?.()
-    }
-    deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
+    deviceChannel?.signal.addEventListener('abort', attempt.cancel, { once: true })
     try {
+      const settings = this.store.getSettings()
       await runCodexLoginSession(managedHomePath, {
         resolveBaseEnvironment: this.resolveBaseEnvironment,
-        proxyEnv: buildCodexLoginProxyEnv(this.store.getSettings()),
+        configuredCommand: settings.agentCmdOverrides?.codex,
+        proxyEnv: buildCodexLoginProxyEnv(settings),
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: spawnLogin,
         killProcessTree: killLoginProcessTree,
-        setCancel: (cancel) => {
-          this.signIn.setCancel(cancel)
-          cancelThisLogin = cancel
-        },
+        setCancel: attempt.setCancel,
         onAuthUrl: (url) => this.setPendingLoginUrl(url),
         copyLink,
-        openWslAuthUrl: copyLink ? null : this.openWslLoginUrl,
+        openAuthUrl: copyLink ? null : this.openLoginUrl,
         ...(deviceChannel
           ? {
               deviceAuth: {
@@ -327,9 +327,9 @@ export class CodexAccountService {
           : {})
       })
     } finally {
-      deviceChannel?.signal.removeEventListener('abort', cancelForChannel)
+      deviceChannel?.signal.removeEventListener('abort', attempt.cancel)
       // Clear the link and cancellation handle when their login server ends.
-      this.signIn.setCancel(null)
+      attempt.setCancel(null)
       this.setPendingLoginUrl(null)
     }
   }
