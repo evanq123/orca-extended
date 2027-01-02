@@ -139,12 +139,7 @@ export function GrokUsagePane(): React.JSX.Element {
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2 px-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-auto gap-1 px-0 text-xs"
-          onClick={openGrokAccounts}
-        >
+        <Button variant="ghost" size="inlineText" onClick={openGrokAccounts}>
           {t('auto.components.stats.GrokUsagePane.a7b8c9d0e1', 'Grok account settings')}
           <ExternalLink className="size-3" />
         </Button>

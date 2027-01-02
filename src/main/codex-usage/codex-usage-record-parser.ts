@@ -1,4 +1,5 @@
 import { extractString } from '#shared/text/trimmed-string'
+import { asPlainRecord } from '#shared/validation/plain-record'
 import {
   buildCodexUsageEventKey,
   normalizeRawUsage,
@@ -27,41 +28,16 @@ export type CodexUsageParseContext = {
 }
 
 function extractModel(value: unknown): string | null {
-  if (value == null || typeof value !== 'object') {
-    return null
-  }
-
-  const record = value as Record<string, unknown>
-  const direct = [extractString(record.model), extractString(record.model_name)].find(
-    (candidate) => candidate !== null
+  const record = asPlainRecord(value)
+  const info = asPlainRecord(record?.info)
+  return (
+    extractString(record?.model) ??
+    extractString(record?.model_name) ??
+    extractString(info?.model) ??
+    extractString(info?.model_name) ??
+    extractString(asPlainRecord(info?.metadata)?.model) ??
+    extractString(asPlainRecord(record?.metadata)?.model)
   )
-  if (direct) {
-    return direct
-  }
-
-  if (record.info && typeof record.info === 'object') {
-    const info = record.info as Record<string, unknown>
-    const infoDirect = [extractString(info.model), extractString(info.model_name)].find(
-      (candidate) => candidate !== null
-    )
-    if (infoDirect) {
-      return infoDirect
-    }
-    if (info.metadata && typeof info.metadata === 'object') {
-      const metadata = info.metadata as Record<string, unknown>
-      const metadataModel = extractString(metadata.model)
-      if (metadataModel) {
-        return metadataModel
-      }
-    }
-  }
-
-  if (record.metadata && typeof record.metadata === 'object') {
-    const metadata = record.metadata as Record<string, unknown>
-    return extractString(metadata.model)
-  }
-
-  return null
 }
 
 /** Settings are a full snapshot: without a tier, Codex sends none and the standard price applies. */
@@ -89,7 +65,7 @@ export function parseCodexUsageRecord(
   }
   let parsed: CodexUsageRawRecord
   try {
-    parsed = JSON.parse(line) as CodexUsageRawRecord
+    parsed = JSON.parse(line)
   } catch {
     return null
   }
@@ -126,13 +102,12 @@ export function parseCodexUsageRecord(
     return null
   }
 
-  const info = parsed.payload.info
-  if (info == null || typeof info !== 'object') {
+  const record = asPlainRecord(parsed.payload.info)
+  if (!record) {
     // Rate-limit updates legitimately emit token_count records with null info.
     return null
   }
 
-  const record = info as Record<string, unknown>
   const totalUsage = normalizeRawUsage(record.total_token_usage)
   const lastUsage = normalizeRawUsage(record.last_token_usage)
   if (context.totalOnlyBaselinePending) {
