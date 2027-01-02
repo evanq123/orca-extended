@@ -15,9 +15,6 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY =
 // Offer Regenerate name only to hosts implementing agentSession.regenerateName.
 export const STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY =
   'agent-session.structured.regenerate-name.v1' as const
-// Older hosts only know how to retry naming from the first request.
-export const STRUCTURED_AGENT_SESSION_NAME_FROM_CONVERSATION_CAPABILITY =
-  'agent-session.structured.name-from-conversation.v1' as const
 // Save names only on rename-capable hosts; older hosts retain the local tab alias.
 export const STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY =
   'agent-session.structured.rename.v1' as const
@@ -77,6 +74,10 @@ export const AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY =
 export const AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY =
   'agent-session.coherent-model-catalog.v1' as const
 
+// Older renderers can reuse a chat's listing to build terminal arguments.
+export const AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY =
+  'agent-session.codex-provider-models.v1' as const
+
 // Older hosts reject unknown catalog keys; this observation never writes a chat option.
 export const AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY =
   'agent-session.model-catalog.model-efforts.v1' as const
@@ -105,7 +106,6 @@ export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_NAME_FROM_CONVERSATION_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY,
   CODEX_THREAD_NAMES_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY,

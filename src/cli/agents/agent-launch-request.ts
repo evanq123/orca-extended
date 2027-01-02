@@ -35,6 +35,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalPromptFlag,
+  getOptionalStringFlag,
   getPresentNonBlankStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
@@ -180,6 +181,71 @@ function modelOptionsCheck(
         return params
       }
     }
+  }
+}
+
+export function hasLaunchModelFlags(flags: Flags): boolean {
+  return (
+    flags.has('model') ||
+    flags.has('effort') ||
+    flags.get('fast') === true ||
+    flags.get('thinking') === true
+  )
+}
+
+export function readCliLaunchSurface(flags: Flags): AgentLaunchSurface | undefined {
+  return readSurfaceFlag(flags)
+}
+
+export function readCliCustomCliLaunch(flags: Flags): { prompt?: string } {
+  const surface = readSurfaceFlag(flags)
+  if (surface === 'chat') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Custom CLI agents launch in a terminal. Omit --surface or pass --surface terminal.'
+    )
+  }
+  if (hasLaunchModelFlags(flags)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Custom CLI agents do not support --model or --effort. Put model flags in the custom CLI agent Arguments in Settings → Agents.'
+    )
+  }
+  if (flags.has('retry-launch')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--retry-launch is not supported for custom CLI agents.'
+    )
+  }
+  const prompt = getOptionalPromptFlag(flags)
+  return prompt !== undefined ? { prompt } : {}
+}
+
+export function readCliCustomAcpLaunch(flags: Flags): {
+  prompt?: string
+  model?: string
+  effort?: string
+} {
+  const surface = readSurfaceFlag(flags)
+  if (surface === 'terminal') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Custom ACP agents launch in Chat UI. Omit --surface or pass --surface chat.'
+    )
+  }
+  if (flags.has('retry-launch')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--retry-launch is not supported for custom ACP agents.'
+    )
+  }
+  const prompt = getOptionalPromptFlag(flags)
+  const model = getOptionalStringFlag(flags, 'model')
+  const effort = getOptionalStringFlag(flags, 'effort')
+  return {
+    ...(prompt !== undefined ? { prompt } : {}),
+    ...(model !== undefined ? { model } : {}),
+    ...(effort !== undefined ? { effort } : {})
   }
 }
 

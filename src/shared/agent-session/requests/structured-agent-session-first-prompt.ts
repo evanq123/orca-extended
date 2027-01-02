@@ -19,9 +19,8 @@ export function hasStructuredChatPromptText(prompt: string): boolean {
 
 export function firstStructuredAgentSessionPrompt(
   items: readonly AgentJournalRenderItem[],
-  purpose: 'title' | 'submission' | 'conversation' = 'title'
+  purpose: 'title' | 'submission' = 'title'
 ): string {
-  const limit = purpose === 'conversation' ? Infinity : STRUCTURED_CHAT_NAME_PROMPT_LIMIT
   for (const item of items) {
     const body = item.body
     if (
@@ -52,7 +51,7 @@ export function firstStructuredAgentSessionPrompt(
         }
         const text = isWorkerTask
           ? block.text.slice(orcaDispatchTaskBodyOffset(block.text) ?? 0)
-          : purpose !== 'submission'
+          : purpose === 'title'
             ? withoutRecentChatsForTitle(block.text)
             : block.text
         // A title names what was asked; `[Image #N]` only says where an image sat.
@@ -62,14 +61,14 @@ export function firstStructuredAgentSessionPrompt(
               .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
               .join('')
           ),
-          limit - prompt.length
+          STRUCTURED_CHAT_NAME_PROMPT_LIMIT - prompt.length
         )
-        if (prompt.length >= limit) {
+        if (prompt.length >= STRUCTURED_CHAT_NAME_PROMPT_LIMIT) {
           break
         }
       }
     }
-    if (purpose === 'conversation' ? prompt.trim() !== '' : hasStructuredChatPromptText(prompt)) {
+    if (hasStructuredChatPromptText(prompt)) {
       return prompt.trim()
     }
   }

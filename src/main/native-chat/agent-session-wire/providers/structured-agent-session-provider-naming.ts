@@ -148,8 +148,6 @@ export function withProviderNaming(
 ): StructuredAgentSessionConversationNaming {
   return {
     ...naming,
-    regenerate: (sessionId, conversation) =>
-      naming.regenerate(sessionId, conversation, conversation ? nameProvider : undefined),
     setUserName: (sessionId, name, write, onApplied, expectation) =>
       naming.setUserName(
         sessionId,

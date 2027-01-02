@@ -167,15 +167,34 @@ export function requestAcpSteerCancel(
   )
 }
 
-export function bindAcpFlightObservers(deps: AcpStructuredTurnsDeps, flight: AcpTurnFlight) {
-  if (deps.dialect?.promptSteers) {
+export function bindAcpFlightObservers(
+  deps: AcpStructuredTurnsDeps,
+  flight: AcpTurnFlight,
+  inputWait?: {
+    observe(
+      update: Parameters<
+        NonNullable<AcpStructuredTurnsDeps['lane']['translator']['beforeUpdate']>
+      >[0]
+    ): void
+  }
+) {
+  const observeInputWait = Boolean(deps.dialect?.inputWait && inputWait)
+  const observeSteers = deps.dialect?.promptSteers === true
+  if (observeInputWait || observeSteers) {
     deps.lane.translator.beforeUpdate = (update) => {
-      flight.observe(update, false)
-      const send = flight.active?.send
-      if (deps.recordApiTurn && update && send && !send.adopted) {
-        deps.recordApiTurn.update(send.clientMessageId, update)
+      if (observeInputWait) {
+        inputWait?.observe(update)
+      }
+      if (observeSteers) {
+        flight.observe(update, false)
+        const send = flight.active?.send
+        if (deps.recordApiTurn && update && send && !send.adopted) {
+          deps.recordApiTurn.update(send.clientMessageId, update)
+        }
       }
     }
+  }
+  if (observeSteers) {
     deps.lane.translator.beforeRequest = (request) => flight.observe(request)
   }
 }

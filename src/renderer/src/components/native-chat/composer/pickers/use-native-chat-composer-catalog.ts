@@ -21,8 +21,7 @@ export function useNativeChatComposerCatalog(
   agent: AgentType,
   structuredTransport: NativeChatStructuredComposerTransport | undefined,
   menuAgent: AgentType,
-  reported: NativeChatStructuredComposerTransport['sessionCommands'],
-  allowRename: boolean
+  reported: NativeChatStructuredComposerTransport['sessionCommands']
 ): NativeChatComposerCatalog {
   const structured = Boolean(structuredTransport)
   const conversationCommands = structuredTransport?.conversationCommands
@@ -46,14 +45,11 @@ export function useNativeChatComposerCatalog(
         menuAgent
       }),
       accountUsage,
-      fork,
-      undefined,
-      allowRename
+      fork
     )
     return sideChat ? withNativeChatSideChatRows(commands, sideChatNotReady) : commands
   }, [
     accountUsage,
-    allowRename,
     agent,
     menuAgent,
     fork,

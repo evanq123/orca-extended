@@ -7,8 +7,8 @@ import type {
   SessionOptionValue
 } from '#shared/native-chat/input/native-chat-session-options'
 import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
-import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
-import { AgentLaunchEffortColumn } from './AgentLaunchEffortColumn'
+import { AgentLaunchSetupPermission } from './launch-setup/AgentLaunchSetupPermission'
+import { AgentLaunchEffortColumn } from './launch-setup/AgentLaunchEffortColumn'
 import { TerminalEffortControl } from './TerminalEffortControl'
 import { terminalRangeForModel } from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
@@ -43,6 +43,7 @@ export function AgentLaunchSetupSelectFooter({
   optionWriteInFlight,
   density = 'model',
   effortSlot,
+  unpicked,
   onEdit,
   children
 }: {
@@ -57,6 +58,7 @@ export function AgentLaunchSetupSelectFooter({
   density?: 'model' | 'switcher'
   /** The column beside the models; effort and speed go there, so the tray holds only the rest. */
   effortSlot?: HTMLElement | null
+  unpicked?: boolean
   onEdit: (edit: AgentPickerEdit) => void
   children?: ReactNode
 }): React.JSX.Element | null {
@@ -101,6 +103,7 @@ export function AgentLaunchSetupSelectFooter({
           <AgentLaunchEffortColumn
             options={optionRows}
             numericControl={numeric}
+            unpicked={unpicked}
             onSet={(option, value) => {
               const edit = optionEdit(entry, option, value, currentModel)
               if (edit) {

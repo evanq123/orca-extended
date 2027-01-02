@@ -171,6 +171,12 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   },
   // DSH ACP renders resource links directly as [resource_link name=... uri=...] references.
   linksFileMentions: true,
+  // A goal's later rounds run after session/prompt resolved.
+  reactiveWakeups: true,
+  sendsWholeMessages: true,
+  takesPromptsBetweenRounds: true,
+  // DSH refuses a second prompt, so input can't end this wait; a cancel keeps its subagents running.
+  inputWait: { tool: 'wait_agent', ownRoundTools: ['create_goal', 'update_goal'] },
   unlistedChatModel: resolveDshUnlistedChatModel,
   listedSelection: dshListedModelSelection,
   modelSwitchFailure: dshModelSwitchFailure,

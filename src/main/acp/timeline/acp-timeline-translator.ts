@@ -38,7 +38,7 @@ import type { NativeChatSubagentState } from '../../../shared/native-chat/native
 export class AcpTimelineTranslator {
   readonly providerSessionId: string
   readonly injectsPromptIdentity: boolean
-  private readonly dialect: AcpDialect
+  readonly dialect: AcpDialect
   private readonly prompts: AcpPromptTurns
   private readonly inference?: AcpInference
   readonly backgroundTasks: AcpBackgroundTaskTimeline
@@ -123,9 +123,16 @@ export class AcpTimelineTranslator {
   }
 
   /** The lane ends unprompted work on quiet, Stop or a send. */
-  endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel) {
+  endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel, durationMs?: number) {
     const turn = this.agentTurns.take(this.activeTurn, at, stopReason)
-    return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
+    return turn
+      ? this.endTurn(turn, {
+          stopReason,
+          at,
+          ...(cancel ? { cancel } : {}),
+          ...(durationMs === undefined ? {} : { durationMs })
+        })
+      : []
   }
 
   usageLimitWork(now: number) {

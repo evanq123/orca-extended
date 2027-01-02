@@ -1,4 +1,3 @@
-import { readNamingConversation } from '../../conversation-naming/conversation-title'
 import { serialize } from 'node:v8'
 import { afterEach, expect, it } from 'vitest'
 import type Database from '../../../sqlite/sync-database'
@@ -29,33 +28,6 @@ function message(itemId: string, sequence: number, role: 'user' | 'assistant', t
   }
   return item
 }
-
-it('keeps hidden rows, internal messages and child transcripts out of chat naming across pages', async () => {
-  const db = previewJournalDatabase()
-  databases.push(db)
-  insertPreviewRow(db, message('first', 1, 'user', 'Plan a move'))
-  insertPreviewRow(db, message('hidden', 2, 'user', 'Removed'))
-  db.prepare("UPDATE journal_items SET hidden=1 WHERE item_id='hidden'").run()
-  for (let index = 3; index < 263; index++) {
-    insertPreviewRow(db, {
-      ...message(String(index), index, 'assistant', 'Private worker reply'),
-      agentId: 'worker'
-    })
-  }
-  insertPreviewRow(db, {
-    ...message('thought', 263, 'assistant', ''),
-    body: {
-      kind: 'message',
-      role: 'reasoning',
-      blocks: [{ type: 'text', text: 'Private reasoning' }]
-    }
-  })
-  insertPreviewRow(db, message('last', 264, 'assistant', 'Move completed'))
-  expect(await readNamingConversation(previewJournalReads(db))).toEqual([
-    'User: Plan a move',
-    'Assistant: Move completed'
-  ])
-})
 
 it('pages previews within the reply budget, every row once in order, at whole revisions', async () => {
   const db = previewJournalDatabase()

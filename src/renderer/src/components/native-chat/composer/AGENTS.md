@@ -11,6 +11,8 @@ below it, must consider every component around it:
 - composer tray stack (`tray/NativeChatComposerTrayStack.tsx`): Tasks (portaled from the transcript), goal banner, MCP tray, and queued messages, tucked behind the composer when joined or standalone when detached
 - the composer itself (`editor/NativeChatComposerField.tsx`)
 - the workspace footer, including the Codex sign-in picker
+- notices in their own box above the composer and any usage-limit card (`controls/NativeChatComposerNotices.tsx`), a shared chat that was
+  taken back among them (`../../bots/chat-tree/use-ended-chat-share-notices.ts`, in a bot's Home Chat only)
 - the usage-limit card (`../usage/NativeChatUsageLimitCard.tsx`), joined to the top of the composer or of the
   question card standing in for it (`../pane/dock/native-chat-dock-joined-card.tsx`)
 - the "Press Esc again to stop" toast (`controls/NativeChatEscapeStopToast.tsx`): floats for two seconds above

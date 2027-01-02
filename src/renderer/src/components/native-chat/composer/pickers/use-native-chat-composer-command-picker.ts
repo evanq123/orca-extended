@@ -69,8 +69,7 @@ export function useNativeChatComposerCommandPicker(
     agent,
     structuredTransport,
     menuAgent,
-    reported,
-    mode === undefined && !room
+    reported
   )
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
   const hostSetsInteractionMode =
@@ -128,7 +127,6 @@ export function useNativeChatComposerCommandPicker(
     structuredTransport,
     agent,
     terminalTabId,
-    allowRename: mode === undefined && !room,
     picker,
     editor,
     setNotice

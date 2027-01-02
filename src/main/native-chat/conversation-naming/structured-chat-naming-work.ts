@@ -3,10 +3,8 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 export type NamingRequest = {
   record: AgentSessionRecord
   automatic: boolean
-  conversation?: boolean
-  superseded?: boolean
-  onApplied?: ((record: AgentSessionRecord) => void) | undefined
   firstPrompt?: string
+  userNameVersion?: number
 }
 type NamingJob = {
   desired?: NamingRequest
@@ -44,7 +42,7 @@ export function createStructuredChatNamingWork(deps: {
           }
           if (job.desired === request) {
             job.desired = prepared ?? undefined
-          } else if (prepared && job.desired && !prepared.superseded) {
+          } else if (prepared && job.desired) {
             job.desired = prepared
           }
         } catch (error) {
@@ -120,18 +118,10 @@ export function createStructuredChatNamingWork(deps: {
     }
   }
   return {
-    run(
-      record: AgentSessionRecord,
-      automatic: boolean,
-      conversation = false,
-      onApplied?: NamingRequest['onApplied']
-    ) {
+    run(record: AgentSessionRecord, automatic: boolean, userNameVersion?: number) {
       const { sessionId } = record
       const job: NamingJob = jobs.get(sessionId) ?? { preparing: false, lastRecord: record }
       const pending = job.desired ?? job.executing
-      if (conversation && pending && !pending.conversation) {
-        pending.superseded = true
-      }
       const explicitRequestSupersedesPendingAutomatic =
         !automatic && pending?.automatic === true && pending.firstPrompt === undefined
       if (
@@ -143,21 +133,16 @@ export function createStructuredChatNamingWork(deps: {
         return
       }
       job.lastRecord = record
-      job.desired = { record, automatic, conversation, onApplied }
+      job.desired = {
+        record,
+        automatic,
+        ...(userNameVersion !== undefined ? { userNameVersion } : {})
+      }
       jobs.set(sessionId, job)
       if (!job.preparing && !job.settling) {
         startPrepare(sessionId, job)
       }
       deps.changed(record)
-    },
-    cancelConversation(sessionId: string) {
-      const job = jobs.get(sessionId)
-      if (job?.desired?.conversation) {
-        job.desired.superseded = true
-      }
-      if (job?.executing?.conversation) {
-        job.executing.superseded = true
-      }
     },
     activeSessionIds: () =>
       [...jobs]
